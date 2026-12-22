@@ -290,7 +290,8 @@ def write_atomic(path: Path, data: str | bytes) -> None:
     os.replace(tmp, path)
 
 
-def cached(path: Path, op: str, params: dict, compute: Callable[[Path], Any]) -> tuple[Any, bool]:
+def cached(path: Path, op: str, params: dict, compute: Callable[[Path], Any],
+           keep: Callable[[Any], bool] | None = None) -> tuple[Any, bool]:
     """Retorna (resultado, veio_do_cache). `compute` recebe o diretório de artefatos.
 
     A chave inclui conteúdo do arquivo, operação, parâmetros e versão do pacote;
@@ -309,7 +310,9 @@ def cached(path: Path, op: str, params: dict, compute: Callable[[Path], Any]) ->
                 out.unlink()
         art.mkdir(exist_ok=True)
         result = compute(art)
-        write_atomic(out, json.dumps(result, ensure_ascii=False))
+        # `keep` evita eternizar um resultado parcial (ex.: modelo ausente)
+        if keep is None or keep(result):
+            write_atomic(out, json.dumps(result, ensure_ascii=False))
     return result, False
 
 

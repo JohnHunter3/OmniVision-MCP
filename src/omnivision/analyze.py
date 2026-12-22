@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import unicodedata
 
 from . import audio, music, ocr, transcribe, video, vision
-from .core import (IMAGE_EXT, Job, OmniError, cached, content_id, current_job, db, digest, log,
-                   ram_available_mb, safe_path)
+from .core import (IMAGE_EXT, Job, OmniError, cached, content_id, current_job, db, digest,
+                   ffmpeg_input, log, ram_available_mb, run, safe_path, tool)
 from .media import fmt_time, get_metadata, parse_time
 from .models import path_of
 
@@ -59,6 +60,8 @@ def _events(res: dict) -> list[dict]:
     for x in (res.get("ocr") or {}).get("texts", []):
         add("texto", x["start"], x["end"], x["text"], confidence=x["confidence"], bbox=x["bbox"],
             tags=x.get("tags") or None)
+    for s in res.get("captions") or []:
+        add("legenda", s["start"], s["end"], s["text"])
     a = res.get("audio") or {}
     for s in a.get("silences", []):
         add("silencio", s["start"], s["end"], "silêncio")
@@ -92,6 +95,24 @@ def _events(res: dict) -> list[dict]:
     return sorted(ev, key=lambda e: (e["t"], e["type"]))
 
 
+# memória aproximada (MB) de cada etapa com modelo, para respeitar max_memory
+STAGE_MB = {"transcript": 900, "ocr": 700, "music": 900, "objects": 500, "sounds": 250}
+
+
+def read_captions(path: str) -> list[dict]:
+    """Legendas de um arquivo .srt/.vtt/.ass ou da primeira trilha embutida."""
+    p = safe_path(path)
+    r = run([tool("ffmpeg"), "-v", "error", "-nostdin", *ffmpeg_input(p), "-map", "0:s:0", "-f", "srt",
+             "pipe:1"], timeout=300)
+    cues = []
+    for block in re.split(r"\n\s*\n", r.stdout.decode("utf-8", errors="replace").replace("\r", "")):
+        m = re.search(r"([\d:,]+) --> ([\d:,]+)\n(.*)", block, re.S)
+        if m:
+            text = re.sub(r"<[^>]+>|\{[^}]*\}", "", m.group(3)).replace("\n", " ").strip()
+            cues.append({"start": parse_time(m.group(1)), "end": parse_time(m.group(2)), "text": text})
+    return cues
+
+
 def cuts_on_beats(cuts: list[dict], beats: list[float], tolerance: float = 0.1) -> dict:
     if not cuts or not beats:
         return {"available": False}
@@ -114,8 +135,9 @@ def _run(path: str, mode: str, start: float, end: float | None, max_frames: int,
         if model and not path_of(model):
             warnings.append(f"{key}: modelo {model} não instalado")
             return
-        if max_memory_mb and ram_available_mb() < 200:
-            warnings.append(f"{key}: pulado por falta de RAM")
+        need = STAGE_MB.get(key, 0)
+        if need and ((max_memory_mb and need > max_memory_mb) or ram_available_mb() < need // 3):
+            warnings.append(f"{key}: pulado por limite de memória (precisa de ~{need} MB)")
             return
         t0 = time.monotonic()
         try:
@@ -159,6 +181,8 @@ def _run(path: str, mode: str, start: float, end: float | None, max_frames: int,
             stage("sounds", lambda: audio.classify_audio(path), "audio-tagger")
         if mode == "deep" and (res.get("sounds") or {}).get("music_present", True):
             stage("music", lambda: music.analyze_music(path))
+    if meta.get("subtitle_tracks"):
+        stage("captions", lambda: read_captions(path))
     if "music" in res and "scenes" in res:
         res["edit_sync"] = cuts_on_beats(res["scenes"]["cuts"], res["music"].get("beats_s", []))
     res["warnings"] = warnings
@@ -197,6 +221,8 @@ def summarize(data: dict, max_output_tokens: int = 1800) -> dict:
                          "uncertain_segments": sum(s["uncertain"] for s in tr["segments"])}
         if tr.get("note"):
             out["speech"]["note"] = tr["note"]
+    if caps := res.get("captions"):
+        out["captions"] = {"cues": len(caps), "text": _clip(" ".join(c["text"] for c in caps), budget // 5)}
     if o := res.get("ocr"):
         out["on_screen_text"] = [f"{fmt_time(x['start'])[3:]}-{fmt_time(x['end'])[3:]} {_clip(x['text'], 90)}"
                                  for x in o["texts"]][:25]
@@ -248,19 +274,13 @@ def analyze(path: str, mode: str = "auto", request: str = "", start_time=None, e
         token = current_job.set(Job(deadline=time.monotonic() + max_processing_time, cancel=job.cancel))
     try:
         res, hit = cached(p, "analysis", params, lambda _a: _run(
-            str(p), chosen, start, end, max_frames, language, max_memory_mb))
+            str(p), chosen, start, end, max_frames, language, max_memory_mb),
+            keep=lambda r: not r.get("warnings"))
     finally:
         if token:
             current_job.reset(token)
     sha = content_id(p)
     aid = "ov_" + digest([sha, params])
-    if res.get("warnings"):
-        # falha parcial não fica no cache final: a próxima chamada tenta as etapas que faltaram
-        for f in (p, ):
-            from .core import work_dir
-            for stale in work_dir(sha).glob("analysis-*.json"):
-                if json.loads(stale.read_text()).get("warnings"):
-                    stale.unlink()
     data = {"analysis_id": aid, "mode": chosen, "mode_reason": why, "path": str(p), "params": params,
             "results": res, "events": _events(res)}
     with db() as con:

@@ -96,7 +96,7 @@ def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 12
         stop = min(end if end is not None else duration, duration)
         scenes = detect_scenes(str(p), start=start, end=end)["scenes"]
         step = max(interval, (stop - start) / max_frames)
-        times = {round(float(t), 3) for t in np.arange(start + min(0.1, step / 2), stop, step)}
+        times = {round(float(t), 3) for t in np.arange(start, stop, step)}
         times |= {s["key_time"] for s in scenes}
         times = sorted(times)[: max_frames + len(scenes)]
         tracks: list[dict] = []
@@ -105,7 +105,10 @@ def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 12
         target = next(wanted, None)
         with heavy_slot():
             # uma decodificação só; OCR apenas quando a imagem muda
-            for t, frame in iter_frames(p, 960, start, end):
+            # o ffmpeg descarta os quadros intermediários antes de escalar/copiar
+            shortest = min((s["duration"] for s in scenes), default=step)
+            every = max(0.1, min(step, shortest / 2) * 0.95)
+            for t, frame in iter_frames(p, 960, start, end, every=every):
                 if target is None:
                     break
                 if t + 1e-3 < target:

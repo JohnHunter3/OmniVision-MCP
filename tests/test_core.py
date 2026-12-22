@@ -302,6 +302,25 @@ def test_file_change_invalidates(media):
     assert a["content_id"] != b["content_id"] and b["duration_s"] == pytest.approx(2, abs=0.1)
 
 
+def test_subtitle_file_and_embedded_track(media):
+    folder = Path(media["vertical"]).parent
+    srt = folder / "legenda.srt"
+    srt.write_text("1\n00:00:01,000 --> 00:00:02,500\nOlá <i>mundo</i>\n", encoding="utf-8")
+    d = az.analyze(str(srt))
+    assert d["results"]["metadata"]["type"] == "subtitle"
+    assert d["events"] == [{"t": 1.0, "end": 2.5, "type": "legenda", "text": "Olá mundo"}]
+    muxed = folder / "com_legenda.mkv"
+    run(["ffmpeg", "-v", "error", "-y", "-i", media["noaudio"], "-i", str(srt), "-c", "copy",
+         str(muxed)])
+    assert az.search(str(muxed), "mundo")["total"] == 1
+
+
+def test_memory_limit_skips_models_and_is_not_cached(media):
+    d = az.analyze(media["vertical"], "standard", max_memory_mb=300, max_frames=5)
+    assert any("limite de memória" in w for w in d["results"]["warnings"])
+    assert not az.analyze(media["vertical"], "standard", max_memory_mb=300, max_frames=5)["cached"]
+
+
 def test_zz_cache_lru():
     assert cache_status()["files"] > 3
     assert cache_clean(limit_gb=0.00001)["removed"] > 0

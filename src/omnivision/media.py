@@ -112,7 +112,8 @@ def get_metadata(path: str, full_check: bool = False) -> dict:
         meta: dict = {"file": p.name, "extension": p.suffix.lower().lstrip("."),
                       "container": fmt.get("format_name"), "size_bytes": int(fmt.get("size", 0)),
                       "content_id": content_id(p),
-                      "type": "image" if is_image else "video" if video else "audio"}
+                      "type": "image" if is_image else "video" if video else "audio" if audio else
+                      "subtitle"}
         duration = _num(fmt.get("duration"))
         if duration is not None and not is_image:
             meta["duration_s"] = round(duration, 3)
@@ -181,7 +182,7 @@ def duration_of(path: Path) -> float:
 
 # ------------------------------------------------------------------------ decodificação
 def iter_frames(path: Path, width: int = 192, start: float = 0.0, end: float | None = None,
-                fps: float | None = None):
+                fps: float | None = None, every: float | None = None):
     """Gera (tempo_s, quadro BGR) reduzidos, com o PTS real de apresentação."""
     meta = get_metadata(str(path))
     v = meta.get("video")
@@ -192,7 +193,9 @@ def iter_frames(path: Path, width: int = 192, start: float = 0.0, end: float | N
     h = max(2, int(round(v["height"] * w / v["width"] / 2)) * 2)
     seek = ["-ss", f"{start:.3f}"] if start > 0 else []
     limit = ["-to", f"{end + offset:.3f}"] if end is not None else []
-    chain = ([f"fps={fps}"] if fps else []) + [f"scale={w}:{h}", "showinfo"]
+    chain = ([f"fps={fps}"] if fps else []) + \
+        ([f"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,{every:.4f})'"] if every else []) + \
+        [f"scale={w}:{h}", "showinfo"]
     with tempfile.TemporaryFile() as err:
         cmd = [tool("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats",
                *seek, "-copyts", *limit, *ffmpeg_input(path), "-map", "0:v:0", "-vf", ",".join(chain),

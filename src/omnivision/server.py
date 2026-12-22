@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import secrets
-from functools import partial
 from typing import Any
 
 import anyio
@@ -62,13 +61,14 @@ def _frames(path: str, times: list[float], width: int) -> list:
 async def analyze_video(path: str, request: str = "", mode: str = "auto", start_time: str = "",
                         end_time: str = "", max_frames: int = 12, language: str = "",
                         max_processing_time: float = 0, max_output_tokens: int = 1800,
+                        max_memory_mb: int = 0,
                         include_contact_sheet: bool = True) -> list:
     """Análise sincronizada de vídeo/áudio/imagem (cenas, falas, textos, som, música).
     Devolve resumo + analysis_id + mosaico de quadros. mode: auto|quick|standard|deep|forensic.
     request: o que o usuário quer saber (orienta o modo auto)."""
     def work():
         data = az.analyze(path, mode, request, start_time or None, end_time or None, max_frames,
-                          language or None, max_processing_time or None)
+                          language or None, max_processing_time or None, max_memory_mb or None)
         content: list = [_json(az.summarize(data, max_output_tokens) | {"cached": data["cached"]})]
         times = data["results"].get("keyframes_s")
         if include_contact_sheet and times:
@@ -231,4 +231,4 @@ def serve(transport: str = "stdio", port: int = 8765) -> None:
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 
-__all__ = ["mcp", "serve", "partial"]
+__all__ = ["mcp", "serve"]
