@@ -3,7 +3,7 @@
 Formato (tempos em segundos; na renderização tudo vira quadros inteiros):
 
     {"schema": "omnivision.timeline", "version": 1, "fps": 30, "width": 1080, "height": 1920,
-     "video":    [clipes em sequência, com transição de entrada opcional],
+     "video":    [clipes em sequência: `src`, `in` e `out` (na mídia) ou `duration` (na tela), transição de entrada opcional],
      "overlays": [imagens/vídeos sobrepostos com `at`, `rect` e `opacity`],
      "audio":    [clipes de música, voz e efeitos com `at`, ganho, fades e automação],
      "titles":   [textos com `at` e `duration`],
@@ -57,11 +57,32 @@ def _span(c: dict, src: str) -> tuple[float, float]:
         return 0.0, _num(c, "duration", c.get("out", 3.0), 0.04, 3600)
     total = get_metadata(src).get("duration_s", 0.0)
     a = _num(c, "in", 0.0, 0, 1e6)
-    b = _num(c, "out", total, 0, 1e6)
+    if "duration" in c and "out" not in c:  # tempo na tela; a velocidade muda quanto da mídia é usado
+        b = a + _num(c, "duration", 0, 0.04, 3600) * _num(c, "speed", 1, 0.1, 10)
+    else:
+        b = _num(c, "out", total, 0, 1e6)
+        if "duration" in c and abs(b - a - float(c["duration"]) * float(c.get("speed", 1))) > 0.05:
+            raise OmniError(f"{Path(src).name}: 'out' e 'duration' se contradizem; informe só um deles.")
     b = min(b, total)
     if b - a < 0.03:
         raise OmniError(f"Trecho vazio em {Path(src).name}: {a:.3f}–{b:.3f} s (duração {total:.3f} s).")
     return a, b
+
+
+CLIP = {"id", "src", "in", "out", "duration"}
+FIELDS = {"video": CLIP | {"speed", "gain_db", "mute", "fit", "focus", "zoom", "freeze", "stabilize", "note", "transition"},
+          "overlays": CLIP | {"at", "rect", "opacity", "fade", "shape"},
+          "audio": CLIP | {"role", "at", "gain_db", "fade_in", "fade_out", "pan", "loop", "duck", "automation"},
+          "titles": {"text", "at", "duration", "style"}}
+
+
+def _known_fields(tl: dict) -> None:
+    for part, allowed in FIELDS.items():
+        for i, c in enumerate(tl.get(part) or []):
+            if not isinstance(c, dict):
+                raise OmniError(f"{part}[{i}] deve ser um objeto.")
+            if extra := set(c) - allowed:
+                raise OmniError(f"Campos desconhecidos em {part}[{i}]: {', '.join(sorted(map(str, extra)))}. Aceitos: {', '.join(sorted(allowed))}")
 
 
 def validate(tl: dict) -> dict:
@@ -74,6 +95,7 @@ def validate(tl: dict) -> dict:
              "captions", "markers", "look", "mix", "meta"}
     if extra := set(tl) - known:
         raise OmniError(f"Campos desconhecidos na timeline: {', '.join(sorted(extra))}")
+    _known_fields(tl)
     out: dict = {"schema": SCHEMA, "version": VERSION, "name": str(tl.get("name", "sem nome"))[:120],
                  "fps": _num(tl, "fps", 30, 1, 120),
                  "width": int(_num(tl, "width", 1080, 64, 4096)) // 2 * 2,

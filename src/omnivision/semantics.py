@@ -395,8 +395,13 @@ def spatial_relations(path: str, time_s: float = 0.0) -> dict:
             ix = max(0, min(a["bbox"][0] + a["bbox"][2], b["bbox"][0] + b["bbox"][2]) - max(a["bbox"][0], b["bbox"][0]))
             iy = max(0, min(a["bbox"][1] + a["bbox"][3], b["bbox"][1] + b["bbox"][3]) - max(a["bbox"][1], b["bbox"][1]))
             small = min(a["bbox"][2] * a["bbox"][3], b["bbox"][2] * b["bbox"][3])
-            word = "sobreposto a" if ix * iy > 0.4 * small else \
+            inside = ix * iy > 0.85 * small and max(a["bbox"][2] * a["bbox"][3], b["bbox"][2] * b["bbox"][3]) > 1.5 * small
+            if inside and a["bbox"][2] * a["bbox"][3] > small:  # o menor vem primeiro: "colher na área de mesa"
+                a_, b_ = b, a
+            else:
+                a_, b_ = a, b
+            word = "na área de" if inside else "sobreposto a" if ix * iy > 0.4 * small else \
                 ("à esquerda de" if ax < bx else "à direita de") if abs(ax - bx) > abs(ay - by) else \
                 ("acima de" if ay < by else "abaixo de")
-            rel.append(f"{a['label']} {word} {b['label']}")
-    return {"time_s": ts, "objects": objs, "relations": rel[:20]}
+            rel.append(f"{a_['label']} {word} {b_['label']}")
+    return {"time_s": ts, "objects": objs, "relations": list(dict.fromkeys(rel))[:20]}

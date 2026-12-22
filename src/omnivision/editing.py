@@ -166,8 +166,9 @@ def _classify_cut(p: Path, t: float, dt: float) -> dict:
             m, inl = cv2.estimateAffinePartial2D(np.float32([ka[g.queryIdx].pt for g in good]),
                                                  np.float32([kb[g.trainIdx].pt for g in good]))
             count = int(inl.sum()) if inl is not None else 0
-            if m is not None and count >= 10 and count / len(good) > 0.5:
-                zoom = float(np.hypot(m[0, 0], m[1, 0]))
+            zoom = float(np.hypot(m[0, 0], m[1, 0])) if m is not None else 0.0
+            # fora dessa faixa o ajuste degenerou (textura repetida que colapsa num ponto), não é reenquadramento
+            if 0.4 < zoom < 2.5 and count >= 10 and count / len(good) > 0.5:
                 ev = {"escala": round(zoom, 3), "pontos_em_comum": count}
                 conf = round(min(0.95, 0.5 + count / 100), 2)
                 if abs(zoom - 1) > 0.05:

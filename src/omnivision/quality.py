@@ -116,6 +116,18 @@ def _speech_cuts(tl: dict) -> list[dict]:
     return out
 
 
+def _unread(tl: dict, items: list[dict]) -> tuple[int, int] | None:
+    """Palavras da legenda que deveriam estar na tela e o OCR não achou. Só acusa quando some a maioria."""
+    from .ocr import _norm
+    want = {_norm(w["w"]) for w in tl["captions"]["words"]}
+    want = {w for w in want if len(w) >= 4}
+    if len(want) < 4:
+        return None
+    seen = " ".join(_norm(i["text"]) for i in items)
+    found = sum(w in seen for w in want)
+    return (found, len(want)) if found < 0.35 * len(want) else None
+
+
 def _text_issues(p: str, tl: dict | None) -> list[dict]:
     from .typography import analyze_typography
     t = analyze_typography(p)
@@ -128,6 +140,8 @@ def _text_issues(p: str, tl: dict | None) -> list[dict]:
             code, sev = table[prob]
             mine = bool(ours) and i["text"].lower().split()[0].strip(".,!?") in ours if i["text"].split() else False
             out.append(_issue(code, sev, f"{prob}: “{i['text'][:40]}”", at=i["start"], ours=mine))
+    if tl and (lost := _unread(tl, t["items"])):
+        out.append(_issue("unreadable_captions", "alta", f"legenda ilegível: a leitura automática achou só {lost[0]} de {lost[1]} palavras", found=lost[0], expected=lost[1]))
     out += [_issue("text_overlap", "alta", f"textos sobrepostos: “{a[:30]}” e “{b[:30]}”") for a, b in t["overlapping"]]
     seen: dict[str, dict] = {}
     for x in out:  # um item por tipo, com contagem
@@ -243,10 +257,10 @@ def _dark_spans(tl: dict) -> list[tuple[float, float]]:
 
 # ------------------------------------------------------------------------------ correção
 FIX = {"loudness": "ajustar o volume final ao alvo", "clipping": "baixar o limite de pico", "true_peak": "baixar o limite de pico",
-       "cut_word": "mover o corte para fora da fala", "low_contrast_text": "legenda com fundo", "small_text": "aumentar o texto",
+       "cut_word": "mover o corte para fora da fala", "unreadable_captions": "legenda branca com fundo, maior e na área segura", "low_contrast_text": "legenda com fundo", "small_text": "aumentar o texto",
        "unsafe_text": "levar o texto para a área segura", "text_cut": "diminuir e recentralizar o texto", "fast_text": "menos palavras por bloco",
        "text_overlap": "separar títulos e legendas", "black_frames": "retirar o trecho preto da mídia", "phase": "somar o clipe em mono"}
-AUTO = {"loudness", "clipping", "true_peak", "cut_word", "low_contrast_text", "small_text", "unsafe_text", "text_cut", "fast_text",
+AUTO = {"unreadable_captions", "loudness", "clipping", "true_peak", "cut_word", "low_contrast_text", "small_text", "unsafe_text", "text_cut", "fast_text",
         "text_overlap", "black_frames"}
 
 
@@ -293,6 +307,10 @@ def apply_corrections(timeline: dict, corrections: list[dict]) -> dict:
             for t in tl["titles"]:
                 t["style"] |= {"color": "#FFFFFF", "outline": "#000000"}
             done.append("texto branco com fundo escuro")
+        elif code == "unreadable_captions":
+            st |= {"style": "box", "color": "#FFFFFF", "outline": "#000000", "size": max(1.0, float(st.get("size", 1))),
+                   "position": float(np.clip(st.get("position", .7), .2, .72))}
+            done.append("legenda branca com fundo, em tamanho legível e na área segura")
         elif code == "small_text":
             st["size"] = min(1.8, float(st.get("size", 1)) * 1.25)
             for t in tl["titles"]:

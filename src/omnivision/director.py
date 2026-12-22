@@ -381,6 +381,10 @@ def _best_shots(path: str, length: float, count: int) -> list[tuple[float, float
             t1 = min(s["end"] - 0.05, t0 + length)
             if t1 - t0 >= min(length, 0.8) * 0.8:
                 cands.append((t0, t1))
+    if not cands:  # mídia sem plano contínuo do tamanho pedido: usa janelas corridas em vez de descartar a mídia
+        total = get_metadata(path)["duration_s"]
+        n = max(1, min(12, int(total // length)))
+        cands = [(k * total / n, min(total, k * total / n + length)) for k in range(n)]
     if len(cands) > 40:
         cands = [cands[i] for i in np.linspace(0, len(cands) - 1, 40).astype(int)]
     scored = []
@@ -390,6 +394,36 @@ def _best_shots(path: str, length: float, count: int) -> list[tuple[float, float
         motion = np.mean([v for t, v in d["motion_series"] if a <= t <= b] or [0])
         scored.append((min(q["sharpness_laplacian"], 600) / 600 + light + min(1.0, motion / 3) * 0.5, a, b))
     return [(a, b) for _, a, b in sorted(sorted(scored, reverse=True)[:count], key=lambda x: x[1])]
+
+
+def _montage(media: list[tuple[str, dict]], shot: float, need: int, zoom: float, mute: bool) -> list[dict]:
+    """Distribui os planos entre as mídias e as intercala; o que falta numa é compensado pelas outras."""
+    pools: list[list[dict]] = []
+    for p, meta in media:
+        if meta["type"] == "image":
+            pools.append([{"src": p, "duration": max(shot, 2.0), "zoom": [1.0, 1 + max(zoom, 0.05)]}])
+        else:
+            pools.append([{"src": p, "in": a, "out": b, "mute": mute} for a, b in _best_shots(p, shot, need)])
+    take = [0] * len(pools)
+    while sum(take) < need and any(t < len(q) for t, q in zip(take, pools)):
+        for i, q in enumerate(pools):
+            if take[i] < len(q) and sum(take) < need:
+                take[i] += 1
+    queues = []
+    for n, q in zip(take, pools):  # espalha a escolha pela mídia, em ordem de tempo
+        queues.append([q[round(i * (len(q) - 1) / max(1, n - 1))] for i in range(n)] if n < len(q) else list(q))
+    clips: list[dict] = []
+    while any(queues):  # quem tem mais planos sobrando entra primeiro, sem repetir a mídia anterior se der
+        order = sorted((q for q in queues if q), key=lambda q: -len(q))
+        q = next((q for q in order if not clips or q[0]["src"] != clips[-1]["src"]), order[0])
+        clips.append(q.pop(0))
+    for i, c in enumerate(clips):
+        joined = i and c["src"] == clips[i - 1]["src"] and "in" in c and abs(c["in"] - clips[i - 1]["out"]) < 0.25
+        if joined and "zoom" not in clips[i - 1]:  # trecho contínuo: sem reenquadrar, o corte não existiria
+            c["zoom"] = [1 + max(zoom, 0.12)] * 2
+        elif zoom > 0 and i % 3 == 1 and "zoom" not in c:
+            c["zoom"] = [1.0, 1 + zoom]
+    return clips
 
 
 def generate_timeline(sources: list[str], brief: dict | None = None, style: dict | None = None, music: str = "",
@@ -459,15 +493,9 @@ def generate_timeline(sources: list[str], brief: dict | None = None, style: dict
     else:
         goal = target or min(30.0, sum(m.get("duration_s", 3) for _, m in broll))
         need = max(1, round(goal / shot))
-        per = [need // len(broll) + (i < need % len(broll)) for i in range(len(broll))]
-        for (p, meta), n in zip(broll, per):
-            if meta["type"] == "image":
-                clips.append({"src": p, "duration": max(shot, 2.0), "zoom": [1.0, 1 + max(zoom, 0.05)]})
-            elif n:
-                clips += [{"src": p, "in": a, "out": b, "mute": bool(music)} for a, b in _best_shots(p, shot, n)]
-        for i, c in enumerate(clips):
-            if zoom > 0 and i % 3 == 1 and "zoom" not in c:
-                c["zoom"] = [1.0, 1 + zoom]
+        clips = _montage(broll, shot, need, zoom, bool(music))
+        if len({c["src"] for c in clips}) < len(broll):
+            decisions.append(f"{len(broll) - len({c['src'] for c in clips})} mídia(s) sem espaço na duração pedida")
         decisions.append(f"montagem de {len(clips)} planos escolhidos por nitidez, luz e movimento")
     if not clips:
         raise OmniError("Nenhum trecho aproveitável nas mídias.")

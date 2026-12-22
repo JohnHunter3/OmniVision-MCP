@@ -133,7 +133,7 @@ def analyze_typography(path: str, max_items: int = 24) -> dict:
         overlaps = []
         for i, a in enumerate(items):
             for b in items[i + 1:]:
-                if min(a["end"], b["end"]) >= max(a["start"], b["start"]) and _overlap(a["bbox"], b["bbox"]) > 0.15:
+                if min(a["end"], b["end"]) >= max(a["start"], b["start"]) and _overlap(a["bbox"], b["bbox"]) > 0.15 and not _stacked(a["bbox"], b["bbox"]):
                     overlaps.append([a["text"], b["text"]])
         sizes = sorted((i["height_pct"] for i in items), reverse=True)
         colors: dict[str, int] = {}
@@ -159,6 +159,14 @@ def analyze_typography(path: str, max_items: int = 24) -> dict:
             "note": "A família da fonte não é identificada. Erros de grafia podem ser do OCR; confira no quadro."}
 
     return cached(p, "typography", {"n": max_items}, compute)[0]
+
+
+def _stacked(a: list[float], b: list[float]) -> bool:
+    """Linhas seguidas do mesmo bloco: as caixas do OCR têm folga e se tocam, mas as letras não."""
+    hi, lo = max(a[3], b[3]), max(1e-9, min(a[3], b[3]))
+    shared = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    aligned = abs(a[0] - b[0]) < 0.03 or abs(a[0] + a[2] / 2 - b[0] - b[2] / 2) < 0.03 or abs(a[0] + a[2] - b[0] - b[2]) < 0.03
+    return aligned and hi / lo < 1.6 and shared < 0.45 * lo
 
 
 def _overlap(a: list[float], b: list[float]) -> float:

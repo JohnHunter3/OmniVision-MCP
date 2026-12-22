@@ -130,6 +130,35 @@ def test_timeline_validation_messages(textures):
             T.validate(bad)
 
 
+def test_clip_duration_and_unknown_fields(media):
+    src = str(media["horizontal"])
+    c = T.validate({"video": [{"src": src, "in": 1, "duration": .5}]})["video"][0]
+    assert (c["in"], c["out"]) == (1, 1.5)
+    c = T.validate({"video": [{"src": src, "duration": .5, "speed": 2}]})
+    assert c["video"][0]["out"] == 1 and abs(T.duration(c) - .5) < .04
+    with pytest.raises(OmniError, match="contradizem"):
+        T.validate({"video": [{"src": src, "in": 0, "out": 2, "duration": 1}]})
+    with pytest.raises(OmniError, match=r"video\[0\]: durasion"):
+        T.validate({"video": [{"src": src, "durasion": 1}]})
+
+
+def test_unreadable_captions_are_found_and_fixed(textures):
+    words = [{"w": w, "start": .1 + i * .3, "end": .35 + i * .3} for i, w in enumerate("legenda minúscula cinza colada embaixo".split())]
+    pid = projects.create_project("ilegivel")["project"]
+    projects.save_timeline(pid, {"width": 720, "height": 1280, "video": [{"src": textures[0], "duration": 2}],
+                                 "captions": {"style": {"color": "#303030", "accent": "#303030", "outline": "#303030", "size": .4, "position": .95}, "words": words}})
+    r = quality.run_quality_cycle(pid, checks=["text"])
+    assert "unreadable_captions" in r["rounds"][0]["issues"] and r["score"] > r["rounds"][0]["score"]
+    assert not {"unreadable_captions", "text_overlap"} & {i["code"] for i in r["remaining"]}
+
+
+def test_stacked_lines_are_not_overlapping_text():
+    line1, line2 = [.3, .70, .4, .04], [.28, .73, .44, .04]
+    assert typography._overlap(line1, line2) > .15 and typography._stacked(line1, line2)
+    assert not typography._stacked(line1, [.3, .71, .4, .04])  # quase a mesma altura: colisão
+    assert not typography._stacked(line1, [.05, .72, .5, .10])  # tamanhos e alinhamentos diferentes
+
+
 def test_render_frame_count_cache_and_no_overwrite(textures, media):
     tl = {"width": 270, "height": 480, "video": [{"src": textures[0], "duration": 1.2}, {"src": textures[1], "duration": 1.3, "transition": {
         "type": "dissolve", "duration": .4}}], "audio": [{"src": media["music"], "role": "music"}], "titles": [{"text": "Olá, \"mundo\": 100%", "at": 0}]}
@@ -316,6 +345,15 @@ def test_brief_and_script_keep_every_point():
         assert all(p in text for p in points) and cta in text
         assert abs(s["blocks"][-1]["end"] - 25) < .2
     assert director.generate_storyboard(s)["shots"] and director.production_plan(b, s)["checklist"]
+
+
+def test_montage_fills_target_and_interleaves(textures):
+    r = director.generate_timeline(textures[:3], {"format": "reels", "duration_s": 6}, {"pacing": {"shot_median_s": .8}})
+    clips = r["timeline"]["video"]
+    assert abs(r["summary"]["duration_s"] - 6) < 1
+    if get_metadata(textures[0])["type"] == "video":
+        assert {c["src"] for c in clips} == set(map(str, textures[:3]))
+        assert all(a["src"] != b["src"] for a, b in zip(clips, clips[1:]))
 
 
 def test_music_sync_moves_cuts_to_beats(textures, media):
