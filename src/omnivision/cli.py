@@ -111,7 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     md.add_argument("action", choices=["list", "install"])
     md.add_argument("names", nargs="*", help="nome(s), 'all' ou 'demucs'")
     add("benchmark", "benchmark reproduzível com mídia sintética")
-    add("update", "atualiza a instalação (git pull + dependências + testes)")
+    up = add("update", "atualiza a instalação (git pull + dependências + testes), com volta automática se falhar")
+    up.add_argument("--yes", action="store_true", help="não pergunta antes de aplicar")
     add("version", "mostra a versão")
     add("worker", "executa a fila de tarefas até esvaziar (uso interno)")
     j = add("jobs", "lista, acompanha, cancela ou retoma tarefas")
@@ -128,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
     ins.add_argument("--no-models", action="store_true")
     add("repair", "reinstala dependências e confere banco, modelos e integrações")
     un = add("uninstall", "remove integrações e executável (memória e projetos ficam)")
+    un.add_argument("--no-clients", action="store_true", help="não mexe nas configurações dos clientes")
+    un.add_argument("--yes", action="store_true", help="com --purge, não pergunta")
     un.add_argument("--purge", action="store_true", help="pergunta antes de apagar também os dados")
     sv = add("serve", "inicia o servidor MCP")
     sv.add_argument("--http", action="store_true", help="Streamable HTTP em localhost com token")
@@ -200,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
             _print(restore(args.name) if args.name else {"backups": list_backups()})
         elif cmd in ("install", "repair", "uninstall"):
             script = "uninstall.sh" if cmd == "uninstall" else "install.sh"
-            flags = [f"--{k.replace('_', '-')}" for k in ("no_clients", "no_models", "purge") if getattr(args, k, False)]
+            flags = [f"--{k.replace('_', '-')}" for k in ("no_clients", "no_models", "purge", "yes") if getattr(args, k, False)]
             code = subprocess.call(["bash", str(ROOT / "scripts" / script), *(["--no-clients", "--no-models"] if cmd == "repair" else flags)])
             if cmd == "repair" and not code:
                 from .capabilities import run_diagnostics
@@ -209,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         elif cmd == "benchmark":
             return subprocess.call([sys.executable, str(ROOT / "benchmarks/benchmark.py")])
         elif cmd == "update":
-            return subprocess.call(["bash", str(ROOT / "scripts/update.sh")])
+            return subprocess.call(["bash", str(ROOT / "scripts/update.sh"), *(["--yes"] if args.yes else [])])
         else:
             from . import ops
             if cmd == "analyze":
