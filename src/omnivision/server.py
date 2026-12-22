@@ -268,7 +268,7 @@ async def produce_video(request: str, sources: list[str], name: str = "", domain
 @mcp.tool(name="creative_memory", structured_output=False)
 async def creative_memory(action: str, params: dict[str, Any] | None = None) -> str:
     """Memória criativa local. action: profile | feedback | approve | reject | learn | explain | recall | remember | forget.
-    Ex.: feedback {target, comment, rating, domain}; learn {key, value, domain}. Parâmetro errado devolve os aceitos."""
+    Ex.: feedback {text, target, rating, domain, preferences}; learn {key, value, domain}. Parâmetro errado devolve os aceitos."""
     names = {"profile": "get_creative_profile", "feedback": "register_feedback", "approve": "approve_result", "reject": "reject_result",
              "learn": "learn_preference", "explain": "explain_preference", "recall": "recall", "remember": "remember", "forget": "forget"}
 

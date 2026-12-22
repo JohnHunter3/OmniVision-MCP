@@ -21,7 +21,7 @@ PROGRAMS = {
     "blender": ("cenas 3D e motion graphics", False), "reaper": ("projetos musicais", False), "melt": ("projetos MLT/Kdenlive", False),
     "kdenlive": ("edição manual dos projetos exportados", False), "krita": ("design em camadas", False), "inkscape": ("SVG → PNG/PDF", False),
     "magick": ("imagens", False), "node": ("Remotion", False), "hunspell": ("ortografia", False), "sox": ("áudio", False), "fluidsynth": ("prévia MIDI", False),
-    "natron": ("composição", False), "material-maker": ("texturas", False), "davinci-resolve": ("edição profissional", False), "espeak-ng": ("voz provisória", False)}
+    "natron": ("composição", False), "material-maker": ("texturas", False), "davinci-resolve": ("edição profissional", False), "espeak-ng": ("voz de reserva", False)}
 
 
 def _file() -> Path:
@@ -108,6 +108,42 @@ def _t_db(_: Path) -> str:
     return "banco íntegro"
 
 
+def _t_reaper(d: Path) -> str:
+    from .music_studio import inspect_reaper
+    f = d / "teste.rpp"
+    f.write_text('<REAPER_PROJECT 0.1 "7.0" 0\n  TEMPO 120 4 4\n  <TRACK\n    NAME Teste\n  >\n>\n')
+    names = [t["nome"] for t in inspect_reaper(str(f))["tracks"]]
+    if "Teste" not in names:
+        raise OmniError(f"faixa não encontrada: {names}")
+    return "abriu um projeto e leu as faixas"
+
+
+def _t_narration(_: Path) -> str:
+    from .voice import narrate
+    r = narrate("Teste de voz.")
+    Path(r["path"]).unlink(missing_ok=True)
+    if not 0.4 < r["duration_s"] < 5:
+        raise OmniError(f"duração estranha: {r['duration_s']} s")
+    return f"sintetizou {r['duration_s']:.1f} s de fala"
+
+
+def _t_remotion(_: Path) -> str:
+    from .external import render_remotion
+    r = render_remotion("title_card", {"title": "Teste"}, duration=1, size=(320, 320), still=0.5)
+    Path(r["path"]).unlink(missing_ok=True)
+    return f"renderizou um quadro em {r['seconds']:.0f} s"
+
+
+def _t_natron(d: Path) -> str:
+    from .external import compose_natron
+    run([shutil.which("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1", str(d / "f.png")], timeout=30)
+    r = compose_natron(str(d / "f.png"), duration=0.1, fmt="png")
+    made = [Path(str(v)) for v in (r.get("path"), r.get("project_file"), r.get("ntp")) if v]
+    for p in made:
+        shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+    return "compôs e renderizou um quadro"
+
+
 def _t_version(name: str, *args: str):
     def test(_: Path) -> str:
         r = run([shutil.which(name), *args], timeout=30, check=False)
@@ -117,6 +153,7 @@ def _t_version(name: str, *args: str):
 
 TESTS = {"ffmpeg": _t_ffmpeg, "nvenc": _t_nvenc, "blender": _t_blender, "melt": _t_melt, "inkscape": _t_inkscape, "opentimelineio": _t_otio,
          "semantic": _t_clip, "database": _t_db, "magick": _t_version("magick", "-version"), "node": _t_version("node", "--version"),
+         "reaper": _t_reaper, "narration": _t_narration, "remotion": _t_remotion, "natron": _t_natron,
          "hunspell": _t_version("hunspell", "-v"), "sox": _t_version("sox", "--version"), "krita": _t_version("krita", "--version")}
 
 
@@ -134,7 +171,8 @@ def run_diagnostics(only: list[str] | None = None) -> dict:
         if n == "nvenc" and not gpu_info():
             continue
         t0 = time.monotonic()
-        with tempfile.TemporaryDirectory() as tmp:
+        config().cache_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=config().cache_dir) as tmp:
             try:
                 ok, detail = True, TESTS[n](Path(tmp))
             except (OmniError, OSError, ValueError, ImportError, subprocess.SubprocessError) as exc:
@@ -168,21 +206,23 @@ def get_capabilities(area: str = "") -> dict:
     clip = all(have.get(n) for n in ("clip-vision", "clip-text", "clip-tokenizer")) and lib("tokenizers")
     speech = prog["whisper-cli"] and any(v for k, v in have.items() if k.startswith("whisper"))
     studio = (config().music_studio_dir / "_tools/studio.py").is_file()
-    remotion = (config().remotion_dir / "node_modules/remotion").is_dir()
+    from .external import natron_available, remotion_available
     table = {
         "analysis": {"video": (prog["ffmpeg"], ""), "objects": (have.get("yolox-s"), "modelo yolox-s"), "ocr": (lib("rapidocr"), "rapidocr"),
                      "speech": (speech, "whisper-cli e modelo"), "music": (lib("librosa"), "librosa"), "editing_style": (prog["ffmpeg"], ""),
                      "color_grade": (True, ""), "typography": (lib("rapidocr"), "rapidocr"), "sound_design": (True, ""),
                      "semantic_search": (clip, "modelos clip-*"), "people": (have.get("face-yunet") and have.get("pose-movenet"), "face-yunet e pose-movenet"),
                      "segmentation": (have.get("segment-u2netp"), "segment-u2netp"), "stems": (have.get("demucs"), "models install demucs")},
-        "creation": {"timeline_render": (prog["ffmpeg"], ""), "captions": (prog["ffmpeg"], ""), "sfx": (True, ""), "design": (prog["inkscape"], "inkscape"),
+        "creation": {"timeline_render": (prog["ffmpeg"], ""), "captions": (prog["ffmpeg"], ""), "sfx": (True, ""), "design": (prog["inkscape"], "inkscape"), "design_layers": (prog["krita"], "krita"),
                      "blender": (prog["blender"], "blender"), "music": (studio and prog["reaper"], "reaper e estúdio musical local"),
-                     "remotion": (remotion and prog["node"], "projeto Remotion local"), "narration": (prog["espeak-ng"], "TTS local")},
+                     "remotion": (remotion_available(), "node, projeto Remotion local e Chromium"), "natron": (natron_available(), "Natron (Flatpak)"),
+                     "narration": (have.get("tts-supertonic") and lib("sherpa_onnx"), "models install tts-supertonic"),
+                     "voice_cleanup": (have.get("speech-denoiser") and lib("sherpa_onnx"), "models install speech-denoiser (sem ele usa filtro espectral)")},
         "export": {"otio": (lib("opentimelineio"), "opentimelineio"), "edl": (True, ""), "mlt": (True, ""), "kdenlive": (True, ""),
                    "blender_vse": (prog["blender"], "blender"), "davinci": (prog["davinci-resolve"], "DaVinci não instalado; importe o .otio/.edl em outra máquina")},
         "system": {"memory": (True, ""), "library": (True, ""), "jobs": (True, ""), "quality": (prog["ffmpeg"], ""), "gpu_encode": (bool(gpu), "GPU NVIDIA")}}
     proof = {"timeline_render": "ffmpeg", "video": "ffmpeg", "blender": "blender", "blender_vse": "blender", "mlt": "melt", "kdenlive": "melt", "otio": "opentimelineio",
-             "gpu_encode": "nvenc", "semantic_search": "semantic", "design": "inkscape", "memory": "database"}
+             "gpu_encode": "nvenc", "semantic_search": "semantic", "design": "inkscape", "design_layers": "krita", "memory": "database", "music": "reaper", "remotion": "remotion", "natron": "natron", "narration": "narration"}
     out: dict = {}
     for group, items in table.items():
         if area and group != area:
@@ -195,7 +235,8 @@ def get_capabilities(area: str = "") -> dict:
     if area and not out:
         raise OmniError(f"Área deve ser uma de: {', '.join(table)}")
     return {"version": __version__, "capabilities": out, "partial_notes": {
-        "remotion": "adaptador experimental", "narration": "voz sintética simples (espeak-ng), sem clonagem", "people": "expressão é aparência, não emoção"},
+        "remotion": "três modelos prontos, sem áudio", "natron": "grafo fixo: fundo, frente, chroma key, correção, desfoque e transformação; só CPU",
+        "narration": "vozes prontas, sem clonagem", "people": "expressão é aparência, não emoção"},
         "hint": "`available` = instalado e sem teste; rode run_diagnostics para confirmar." if not tested else ""}
 
 
