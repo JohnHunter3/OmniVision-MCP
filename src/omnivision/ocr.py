@@ -35,14 +35,21 @@ def tags_for(text: str) -> list[str]:
 @lru_cache(maxsize=1)
 def engine():
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
-    return RapidOCR(params={"Rec.lang_type": LangRec.LATIN, "Rec.ocr_version": OCRVersion.PPOCRV5,
+    e = RapidOCR(params={"Rec.lang_type": LangRec.LATIN, "Rec.ocr_version": OCRVersion.PPOCRV5,
                             "Rec.model_type": ModelType.MOBILE, "Global.log_level": "critical",
                             "EngineConfig.onnxruntime.intra_op_num_threads": config().threads})
+    e(np.full((64, 64, 3), 255, np.uint8))  # o detector só carrega no primeiro uso
+    return e
 
 
-def read_image(img: np.ndarray, min_score: float = 0.6) -> list[dict]:
-    """Textos de uma imagem com caixa normalizada [x, y, largura, altura] (0-1)."""
-    res = engine()(img)
+def read_image(img: np.ndarray, min_score: float = 0.6, fast: bool = False) -> list[dict]:
+    """Textos de uma imagem com caixa normalizada [x, y, largura, altura] (0-1).
+
+    fast: localiza o texto em até 1120 px (metade do tempo; a leitura continua na resolução original)."""
+    e = engine()
+    small = fast and min(img.shape[:2]) > 600 and max(img.shape[:2]) > 1120
+    e.text_det.limit_type, e.text_det.limit_side_len = ("max", 1120) if small else ("min", 736)
+    res = e(img)
     if res.txts is None:
         return []
     h, w = img.shape[:2]
@@ -120,7 +127,7 @@ def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 12
                 if previous_small is not None and (cv2.absdiff(small, previous_small) > 40).mean() < 0.002:
                     items = previous_items
                 else:
-                    items = read_image(frame)
+                    items = read_image(frame, fast=True)
                     read += 1
                     previous_small, previous_items = small, items
                 for item in items:

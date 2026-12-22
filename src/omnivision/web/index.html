@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>OmniVision Studio</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Pular para o conteúdo</a>
+<header class="rail">
+  <div class="brand"><span class="tally" aria-hidden="true"></span>OmniVision <small id="version"></small></div>
+  <nav id="nav" aria-label="Seções"></nav>
+  <button id="help-btn" class="ghost" type="button" aria-haspopup="dialog">Atalhos <kbd>?</kbd></button>
+</header>
+<main id="main" tabindex="-1"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Atalhos de teclado</h2>
+  <dl>
+    <dt><kbd>1</kbd> a <kbd>8</kbd></dt><dd>Abrir a seção correspondente</dd>
+    <dt><kbd>/</kbd></dt><dd>Buscar (campo da seção atual ou acervo)</dd>
+    <dt><kbd>?</kbd></dt><dd>Mostrar esta ajuda</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Fechar janelas ou sair de um campo</dd>
+  </dl>
+  <form method="dialog"><button>Fechar</button></form>
+</dialog>
+<noscript>O painel precisa de JavaScript.</noscript>
+</body>
+</html>

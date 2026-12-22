@@ -35,7 +35,8 @@ def parse_time(value: str | float | int | None) -> float | None:
         parts = [float(p) for p in str(value).replace(",", ".").split(":")]
     except ValueError as exc:
         raise OmniError(f"Tempo inválido: {value}") from exc
-    if len(parts) > 3 or any(p < 0 for p in parts):
+    signed = any(x.strip().startswith("-") for x in str(value).split(":"))  # "-00:10" viraria 10 s
+    if len(parts) > 3 or signed or not all(np.isfinite(parts)):
         raise OmniError(f"Tempo inválido: {value}")
     total = 0.0
     for p in parts:

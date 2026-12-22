@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .core import OmniError, config, file_lock
 
+_HF = "https://huggingface.co"
 _SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 
 # nome -> (url, arquivo/pasta final, descrição, licença, MB aprox., grupo)
@@ -29,6 +30,27 @@ CATALOG: dict[str, tuple[str, str, str, str, int, str]] = {
     "diar-embedding": (f"{_SHERPA}/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
                        "wespeaker_resnet34.onnx", "Vetor de voz (agrupar falantes)", "CC-BY-4.0", 27,
                        "speakers"),
+    "clip-vision": (f"{_HF}/Xenova/clip-vit-base-patch32/resolve/main/onnx/vision_model_quantized.onnx",
+                    "clip_vision.onnx", "Busca semântica e ambientes (CLIP ViT-B/32, int8)", "MIT", 89, "semantic"),
+    "clip-text": (f"{_HF}/Xenova/clip-vit-base-patch32/resolve/main/onnx/text_model_quantized.onnx",
+                  "clip_text.onnx", "Texto da busca semântica (CLIP)", "MIT", 65, "semantic"),
+    "clip-tokenizer": (f"{_HF}/Xenova/clip-vit-base-patch32/resolve/main/tokenizer.json",
+                       "clip_tokenizer.json", "Vocabulário do CLIP", "MIT", 2, "semantic"),
+    "face-yunet": (f"{_HF}/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx",
+                   "face_yunet.onnx", "Detecção de rostos e 5 pontos (não identifica pessoas)", "MIT", 1, "people"),
+    "face-expression": (
+        f"{_HF}/opencv/facial_expression_recognition/resolve/main/"
+        "facial_expression_recognition_mobilefacenet_2022july.onnx",
+        "face_expression.onnx", "Expressão facial aparente", "Apache-2.0", 5, "people"),
+    "pose-movenet": (f"{_HF}/Xenova/movenet-singlepose-lightning/resolve/main/onnx/model.onnx",
+                     "movenet.onnx", "Pose corporal (17 pontos)", "Apache-2.0", 10, "people"),
+    "segment-u2netp": ("https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+                       "u2netp.onnx", "Recorte do assunto principal", "Apache-2.0", 5, "people"),
+    "tts-supertonic": (f"{_SHERPA}/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+                       "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+                       "Narração em 31 idiomas, 10 vozes (Supertonic 3, int8)", "OpenRAIL-M", 128, "voice"),
+    "speech-denoiser": (f"{_SHERPA}/speech-enhancement-models/dpdfnet2_48khz_hr.onnx", "dpdfnet2_48khz_hr.onnx",
+                        "Redução de ruído em fala, 48 kHz (DPDFNet-2)", "Apache-2.0", 11, "voice"),
 }
 # Modelos Whisper já presentes no sistema são reaproveitados.
 WHISPER_DIRS = [Path.home() / ".local/share/joao-media/models",

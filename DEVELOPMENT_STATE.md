@@ -1,0 +1,26 @@
+# Estado do desenvolvimento
+
+Arquivo de retomada: leia antes de continuar.
+
+- **Branches:** `main` tem a versão publicada (tag `v1.0.0`). O desenvolvimento segue em `dev/1.0`.
+- **Marcos do plano mestre:** todos implementados. O que falta depende de uso real nos aplicativos ([TASKS.md](TASKS.md)).
+- **Estado por área:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md). **Evidências:** [TEST_RESULTS.md](TEST_RESULTS.md).
+
+## Retomar
+
+1. `git status` e `git log --oneline -5`.
+2. `.venv/bin/python -m pytest -q -n 4 --dist worksteal` (cerca de 4 min).
+3. Primeiro item aberto de `TASKS.md`.
+
+## Antes de publicar uma versão
+
+1. Suíte completa e `scripts/validate.py` (12 cenários, cerca de 15 min, tudo em pasta isolada).
+2. `scripts/gen_tools_doc.py` se alguma operação mudou.
+3. Versão em `src/omnivision/__init__.py` e `CHANGELOG.md`.
+4. `git ls-files` sem mídia, cache, banco ou credencial.
+
+## Cuidados
+
+- Não rode dois testes musicais com o REAPER ao mesmo tempo e nunca encerre um REAPER que o OmniVision não abriu.
+- Não edite `src/` durante uma validação: a impressão digital do código muda e o cache recalcula.
+- Decisões técnicas: [DECISIONS.md](DECISIONS.md).

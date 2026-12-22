@@ -11,3 +11,13 @@
   PySceneDetect.
 - 11 ferramentas + registro de operações para poupar contexto.
 - Sem daemon: STDIO por cliente e cache em disco.
+
+## 1.0
+
+- As 11 ferramentas da 0.1.0 permanecem; funções novas passam por `run_operation` para não gastar contexto.
+- Direção, revisão e memória são regras determinísticas: não gastam tokens e podem ser testadas.
+- Música usa o SONORA já instalado, sem duplicar catálogo nem motor do REAPER.
+- Render próprio em segmentos com FFmpeg, em vez de depender de um editor aberto.
+- Librosa roda sob a trava global e com cache próprio do numba: a compilação simultânea corrompia o cache.
+- `tokenizers` fica abaixo de 1.0 (a 1.0.0 não tem `encode`).
+- DaVinci Resolve recebe mídia em DNxHR/PCM e um script para o Console: o controle externo só é configurável na edição Studio.

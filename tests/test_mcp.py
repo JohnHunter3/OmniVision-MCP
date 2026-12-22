@@ -41,7 +41,7 @@ def test_protocol_tools_images_errors(media):
         names = {t.name for t in tools}
         assert {"analyze_video", "get_metadata", "extract_frames", "get_timeline", "search_video",
                 "inspect_moment", "transcribe", "analyze_audio", "compare_videos",
-                "list_operations", "run_operation"} == names
+                "list_operations", "run_operation", "produce_video", "creative_memory", "jobs", "get_capabilities"} == names
         schema_chars = sum(len(json.dumps(t.model_dump(mode="json", exclude_none=True))) for t in tools)
 
         meta = await s.call_tool("get_metadata", {"path": media["vertical"]})
@@ -67,7 +67,19 @@ def test_protocol_tools_images_errors(media):
                                                   "params": {"path": media["vertical"]}})
         assert len(text(ops)["cuts"]) == 2
 
-        for name, args in (("get_metadata", {"path": "/etc/passwd"}),
+        part = await s.call_tool("run_operation", {"operation": "detect_scenes", "params": {"path": media["vertical"]}, "select": "cuts"})
+        assert text(part)["total"] == 2
+        small = await s.call_tool("run_operation", {"operation": "detect_scenes", "params": {"path": media["vertical"]}, "max_chars": 1500})
+        assert len(small.content[0].text) < 2200 and "motion_series" in text(small)["_omitted"]["totals"]
+        assert "analyze_music_detail" in text(await s.call_tool("list_operations", {"search": "andamento"}))
+        assert "preferences" in text(await s.call_tool("creative_memory", {"action": "profile"}))
+        job = text(await s.call_tool("run_operation", {"operation": "analyze_loudness", "params": {"path": media["music"]}, "background": True}))
+        done = text(await s.call_tool("jobs", {"action": "show", "id": job["job_id"], "wait_s": 40}))
+        assert done["status"] == "done" and done["result"]["integrated_lufs"] < 0
+        assert text(await s.call_tool("get_capabilities", {}))["capabilities"]
+
+        for name, args in (("get_metadata", {"path": "/etc/passwd"}), ("jobs", {"action": "show"}), ("creative_memory", {"action": "x"}),
+                           ("run_operation", {"operation": "analyze_video"}),
                            ("analyze_video", {"path": media["garbage"]}),
                            ("run_operation", {"operation": "nada"})):
             bad = await s.call_tool(name, args)
@@ -138,7 +150,7 @@ def test_http_requires_token(isolated):
                         await session.initialize()
                         return len((await session.list_tools()).tools)
 
-        assert anyio.run(main) == 11
+        assert anyio.run(main) == 15
     finally:
         proc.terminate()
         proc.wait(10)

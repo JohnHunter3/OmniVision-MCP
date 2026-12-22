@@ -111,10 +111,33 @@ def main(argv: list[str] | None = None) -> int:
     md.add_argument("action", choices=["list", "install"])
     md.add_argument("names", nargs="*", help="nome(s), 'all' ou 'demucs'")
     add("benchmark", "benchmark reproduzível com mídia sintética")
-    add("update", "atualiza a instalação (git pull + dependências + testes)")
+    up = add("update", "atualiza a instalação (git pull + dependências + testes), com volta automática se falhar")
+    up.add_argument("--yes", action="store_true", help="não pergunta antes de aplicar")
+    add("version", "mostra a versão")
+    add("worker", "executa a fila de tarefas até esvaziar (uso interno)")
+    j = add("jobs", "lista, acompanha, cancela ou retoma tarefas")
+    j.add_argument("action", nargs="?", default="list", choices=["list", "show", "cancel", "resume"])
+    j.add_argument("id", nargs="?", default="")
+    cp = add("capabilities", "o que funciona nesta máquina")
+    cp.add_argument("--test", action="store_true", help="testa cada integração de verdade")
+    add("plugins", "plugins de áudio e programas encontrados")
+    add("backup", "copia memória, estilos, acervo e configuração")
+    rs = add("restore", "restaura um backup (sem nome: lista os disponíveis)")
+    rs.add_argument("name", nargs="?", default="")
+    ins = add("install", "instala ou completa a instalação")
+    ins.add_argument("--no-clients", action="store_true")
+    ins.add_argument("--no-models", action="store_true")
+    add("repair", "reinstala dependências e confere banco, modelos e integrações")
+    un = add("uninstall", "remove integrações e executável (memória e projetos ficam)")
+    un.add_argument("--no-clients", action="store_true", help="não mexe nas configurações dos clientes")
+    un.add_argument("--yes", action="store_true", help="com --purge, não pergunta")
+    un.add_argument("--purge", action="store_true", help="pergunta antes de apagar também os dados")
     sv = add("serve", "inicia o servidor MCP")
     sv.add_argument("--http", action="store_true", help="Streamable HTTP em localhost com token")
     sv.add_argument("--port", type=int, default=8765)
+    db = add("dashboard", "abre o painel web local (opcional)")
+    db.add_argument("--port", type=int, default=8766)
+    db.add_argument("--no-browser", action="store_true", help="só mostra o endereço")
     del s
     args = ap.parse_args(argv)
 
@@ -123,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
         if cmd == "serve":
             from .server import serve
             serve("http" if args.http else "stdio", args.port)
+        elif cmd == "dashboard":
+            from .dashboard import serve as panel
+            return panel(args.port, not args.no_browser)
         elif cmd == "doctor":
             return doctor()
         elif cmd in ("status", "cache"):
@@ -148,10 +174,45 @@ def main(argv: list[str] | None = None) -> int:
                         install_demucs()
                     else:
                         print(models.install(n, print))
+        elif cmd == "version":
+            print(__version__)
+        elif cmd == "worker":
+            from .jobs import work
+            work()
+        elif cmd == "jobs":
+            from . import jobs
+            if args.action != "list" and not args.id:
+                raise OmniError("Informe o id da tarefa ou do fluxo.")
+            _print({"list": jobs.list_jobs, "show": lambda: jobs.get_job(args.id), "cancel": lambda: jobs.cancel_job(args.id),
+                    "resume": lambda: jobs.resume_job(args.id)}[args.action]())
+        elif cmd == "capabilities":
+            from . import capabilities as cap
+            if args.test:
+                r = cap.run_diagnostics()
+                _print(r)
+                return 0 if r["ok"] else 1
+            _print(cap.get_capabilities())
+        elif cmd == "plugins":
+            from . import capabilities as cap
+            _print({"programs": cap.list_integrations(), "audio_plugins": cap.list_plugins()})
+        elif cmd == "backup":
+            from .store import backup
+            _print(backup())
+        elif cmd == "restore":
+            from .store import list_backups, restore
+            _print(restore(args.name) if args.name else {"backups": list_backups()})
+        elif cmd in ("install", "repair", "uninstall"):
+            script = "uninstall.sh" if cmd == "uninstall" else "install.sh"
+            flags = [f"--{k.replace('_', '-')}" for k in ("no_clients", "no_models", "purge", "yes") if getattr(args, k, False)]
+            code = subprocess.call(["bash", str(ROOT / "scripts" / script), *(["--no-clients", "--no-models"] if cmd == "repair" else flags)])
+            if cmd == "repair" and not code:
+                from .capabilities import run_diagnostics
+                _print(run_diagnostics())
+            return code
         elif cmd == "benchmark":
             return subprocess.call([sys.executable, str(ROOT / "benchmarks/benchmark.py")])
         elif cmd == "update":
-            return subprocess.call(["bash", str(ROOT / "scripts/update.sh")])
+            return subprocess.call(["bash", str(ROOT / "scripts/update.sh"), *(["--yes"] if args.yes else [])])
         else:
             from . import ops
             if cmd == "analyze":

@@ -321,7 +321,18 @@ def test_memory_limit_skips_models_and_is_not_cached(media):
     assert not az.analyze(media["vertical"], "standard", max_memory_mb=300, max_frames=5)["cached"]
 
 
-def test_zz_cache_lru():
-    assert cache_status()["files"] > 3
-    assert cache_clean(limit_gb=0.00001)["removed"] > 0
+def test_cache_lru(tmp_path, monkeypatch):
+    """Cache próprio: não depende da ordem nem apaga o que outros testes usam."""
+    from omnivision import core
+    cfg = core.Config.load()
+    cfg.cache_dir = tmp_path / "cache"
+    cfg.cache_dir.mkdir()
+    monkeypatch.setattr(core, "_config", cfg)
+    for i in range(5):
+        f = tmp_path / f"{i}.wav"
+        f.write_bytes(bytes([i]) * 1000)
+        core.cached(f, "teste", {}, lambda art, i=i: (art / "peso.bin").write_bytes(b"x" * 200_000))
+    assert cache_status()["files"] == 5
+    assert cache_clean(limit_gb=0.0005)["removed"] == 3  # sobram os 2 mais recentes
+    assert core.cached(tmp_path / "4.wav", "teste", {}, lambda art: 0)[1] is True
     assert cache_clean(everything=True)["size_mb"] == 0
