@@ -88,7 +88,7 @@ def test_backup_and_restore_roundtrip():
 
 
 def test_backups_in_the_same_second():
-    assert len({store.backup()["name"] if "name" in (r := store.backup()) else str(r) for _ in range(3)}) == 3
+    assert len({store.backup()["path"] for _ in range(3)}) == 3
 
 
 def test_newer_database_is_refused(tmp_path, monkeypatch):

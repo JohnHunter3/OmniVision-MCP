@@ -18,15 +18,19 @@ from pathlib import Path
 HOME = Path.home()
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER = HOME / ".local/bin/omnivision"
-SKILL = ROOT / "skills/omnivision-analysis"
+SKILLS = [ROOT / "skills" / n for n in ("omnivision-analysis", "omnivision-studio")]
 BACKUPS = HOME / ".local/share/omnivision/backups"
 DESKTOP = HOME / ".config/Claude/claude_desktop_config.json"
 CODEX = HOME / ".codex/config.toml"
 FILES = [DESKTOP, CODEX, HOME / ".claude.json", HOME / ".claude/CLAUDE.md", HOME / ".codex/AGENTS.md"]
 MARK = "<!-- omnivision -->"
-POINTER = (f"\n{MARK}\n## OmniVision (vídeo e áudio)\n"
-           "Recebeu ou foi citado um arquivo de vídeo/áudio para analisar: use o MCP `omnivision` "
+POINTER = (f"\n{MARK}\n## OmniVision (vídeo, áudio e criação local)\n"
+           "- Recebeu ou foi citado um arquivo de vídeo/áudio para analisar: use o MCP `omnivision` "
            "(skill `omnivision-analysis`), sem esperar o usuário pedir pela ferramenta.\n"
+           "- Pedido para criar, editar, legendar, animar, narrar, compor, desenhar peça gráfica ou cortar vídeo: "
+           "mesmo MCP (skill `omnivision-studio`). Pedido completo: `produce_video`; tarefa específica: `list_operations` e `run_operation`.\n"
+           "- O usuário disse do que gostou ou não num trabalho: registre com `creative_memory`.\n"
+           "- Tudo roda localmente. Nunca publicar, enviar mídia a serviços externos ou alterar originais.\n"
            f"{MARK}\n")
 
 
@@ -87,25 +91,37 @@ def codex(remove: bool) -> None:
     print(f"Codex: {'removido' if remove else 'registrado'}")
 
 
+def _without_block(text: str) -> str:
+    """Tira só o nosso bloco; o resto do arquivo do usuário fica intacto."""
+    head, _, rest = text.partition(f"\n{MARK}\n")
+    return head + rest.partition(f"{MARK}\n")[2]
+
+
 def skills(remove: bool) -> None:
     for base in (HOME / ".claude/skills", HOME / ".agents/skills"):
-        link = base / "omnivision-analysis"
-        if link.is_symlink():
-            link.unlink()
-        if not remove:
-            base.mkdir(parents=True, exist_ok=True)
-            if link.exists():
-                print(f"skill: {link} já existe e não é um link; mantido")
-                continue
-            link.symlink_to(SKILL)
+        for source in SKILLS:
+            link = base / source.name
+            if link.is_symlink():
+                link.unlink()
+            if not remove:
+                base.mkdir(parents=True, exist_ok=True)
+                if link.exists():
+                    print(f"skill: {link} já existe e não é um link; mantido")
+                    continue
+                link.symlink_to(source)
     for doc in (HOME / ".claude/CLAUDE.md", HOME / ".codex/AGENTS.md"):
         text = doc.read_text() if doc.is_file() else ""
-        if remove and MARK in text:
-            head, _, rest = text.partition(f"\n{MARK}\n")
-            doc.write_text(head + rest.partition(f"{MARK}\n")[2])
-        elif not remove and doc.is_file() and MARK not in text:
-            doc.write_text(text.rstrip("\n") + "\n" + POINTER)
-    print(f"skill omnivision-analysis: {'removida' if remove else 'instalada (Claude e Codex)'}")
+        if text.count(MARK) == 1:
+            print(f"{doc}: bloco do OmniVision incompleto; não mexi")
+        elif remove and MARK in text:
+            doc.write_text(_without_block(text))
+        elif not remove and doc.is_file():
+            if MARK not in text:
+                doc.write_text(text.rstrip("\n") + "\n" + POINTER)
+            elif POINTER not in text:  # troca o bloco no mesmo lugar
+                head, _, rest = text.partition(f"\n{MARK}\n")
+                doc.write_text(head + POINTER + rest.partition(f"{MARK}\n")[2])
+    print(f"skills omnivision-analysis e omnivision-studio: {'removidas' if remove else 'instaladas (Claude e Codex)'}")
 
 
 if __name__ == "__main__":
@@ -113,5 +129,6 @@ if __name__ == "__main__":
     if not remove and not WRAPPER.exists():
         sys.exit(f"{WRAPPER} não existe; rode scripts/install.sh primeiro.")
     backup()
-    for step in (claude_code, desktop, codex, skills):
+    steps = [skills] if "--only-skills" in sys.argv else [claude_code, desktop, codex, skills]
+    for step in steps:
         step(remove)
