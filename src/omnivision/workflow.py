@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,8 @@ def start_edit(project: str, brief: dict | None = None, style: str | dict | None
     music = music or next((p for p, k in kinds.items() if k == "audio"), "")
     if brief is None and (d / "brief.json").is_file():
         brief = projects._read(d / "brief.json")
+    elif brief and not (d / "brief.json").is_file():  # as variações e revisões seguintes usam o mesmo pedido
+        projects.write_atomic(d / "brief.json", json.dumps(brief, ensure_ascii=False, indent=1))
     r = director.generate_timeline(visual, brief, styles._resolve(style) if style else None, music, project, m.get("domain", ""), options)
     v = projects.save_timeline(project, r["timeline"], "montagem inicial")
     projects.write_report(project, "decisoes.json", {k: r[k] for k in ("summary", "decisions", "preferences_used")})
@@ -73,12 +76,17 @@ def render_final(project: str, version: int = 0, mode: str = "") -> dict:
 
 
 def export_project(project: str, formats: list[str], version: int = 0) -> dict:
-    """Projeto editável em editable/: otio, edl, mlt, kdenlive, blender; legendas: srt, vtt, ass, json, svg."""
+    """Projeto editável em editable/: otio, edl, mlt, kdenlive, blender, davinci (pasta com mídia convertida e script);
+    legendas: srt, vtt, ass, json, svg."""
     v = version or projects.manifest(project)["timeline_version"]
     tl, files = projects.load_timeline(project, v), {}
-    if bad := [f for f in formats if f not in EXPORTS and f not in captions.FORMATS]:
-        raise OmniError(f"Formatos desconhecidos: {', '.join(bad)}. Opções: {', '.join([*EXPORTS, *captions.FORMATS])}")
+    if bad := [f for f in formats if f not in EXPORTS and f not in captions.FORMATS and f != "davinci"]:
+        raise OmniError(f"Formatos desconhecidos: {', '.join(bad)}. Opções: {', '.join([*EXPORTS, 'davinci', *captions.FORMATS])}")
     for f in formats:
+        if f == "davinci":
+            from .davinci import export
+            files[f] = export(tl, projects.out_file(project, "editable", f"{projects.slug(project)}_v{v:03d}_davinci"), f"{projects.slug(project)}_v{v:03d}")
+            continue
         if f in EXPORTS:
             ext, fn = EXPORTS[f]
             out = projects.out_file(project, "editable", f"{projects.slug(project)}_v{v:03d}{ext}")

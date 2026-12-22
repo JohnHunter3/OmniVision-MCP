@@ -219,7 +219,7 @@ def get_capabilities(area: str = "") -> dict:
                      "narration": (have.get("tts-supertonic") and lib("sherpa_onnx"), "models install tts-supertonic"),
                      "voice_cleanup": (have.get("speech-denoiser") and lib("sherpa_onnx"), "models install speech-denoiser (sem ele usa filtro espectral)")},
         "export": {"otio": (lib("opentimelineio"), "opentimelineio"), "edl": (True, ""), "mlt": (True, ""), "kdenlive": (True, ""),
-                   "blender_vse": (prog["blender"], "blender"), "davinci": (prog["davinci-resolve"], "DaVinci não instalado; importe o .otio/.edl em outra máquina")},
+                   "blender_vse": (prog["blender"], "blender"), "davinci": (True, "")},
         "system": {"memory": (True, ""), "library": (True, ""), "jobs": (True, ""), "quality": (prog["ffmpeg"], ""), "gpu_encode": (bool(gpu), "GPU NVIDIA")}}
     proof = {"timeline_render": "ffmpeg", "video": "ffmpeg", "blender": "blender", "blender_vse": "blender", "mlt": "melt", "kdenlive": "melt", "otio": "opentimelineio",
              "gpu_encode": "nvenc", "semantic_search": "semantic", "design": "inkscape", "design_layers": "krita", "memory": "database", "music": "reaper", "remotion": "remotion", "natron": "natron", "narration": "narration"}
@@ -236,6 +236,7 @@ def get_capabilities(area: str = "") -> dict:
         raise OmniError(f"Área deve ser uma de: {', '.join(table)}")
     return {"version": __version__, "capabilities": out, "partial_notes": {
         "remotion": "três modelos prontos, sem áudio", "natron": "grafo fixo: fundo, frente, chroma key, correção, desfoque e transformação; só CPU",
+        "davinci": "entrega timeline, mídia convertida e script; o usuário roda o script no Console do Resolve (a edição gratuita não aceita controle externo)",
         "narration": "vozes prontas, sem clonagem", "people": "expressão é aparência, não emoção"},
         "hint": "`available` = instalado e sem teste; rode run_diagnostics para confirmar." if not tested else ""}
 

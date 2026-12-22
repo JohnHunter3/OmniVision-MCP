@@ -44,7 +44,9 @@ def textures(tmp_path_factory):
 
 
 def out(name):
-    return config().studio_dir / "testes" / name
+    folder = config().studio_dir / "testes"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / name
 
 
 @pytest.fixture(scope="session")
@@ -206,6 +208,29 @@ def test_exports_open_in_real_programs(textures, media):
 
 
 # ----------------------------------------------------------------------------------- fila
+def test_davinci_delivery_runs_against_a_fake_resolve(media):
+    """O Resolve gratuito não aceita automação: o script é executado contra um objeto que registra as chamadas."""
+    from types import SimpleNamespace as N
+    src = str(media["vertical"])
+    pid = projects.create_project("resolve")["project"]
+    projects.save_timeline(pid, {"width": 720, "height": 1280, "video": [{"src": src, "in": 2, "duration": 1}, {"src": src, "in": 5, "duration": 1.5}],
+                                 "markers": [{"t": 1, "name": "gancho"}]})
+    r = workflow.export_project(pid, ["davinci"])["files"]["davinci"]
+    movs = list((Path(r["folder"]) / "media").glob("*.mov"))
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name:format=duration", "-of", "csv=p=0", movs[0]], capture_output=True, text=True).stdout
+    assert len(movs) == 1 and "dnxhd" in probe and "pcm_s16le" in probe
+    back = T.from_otio(r["otio"])
+    assert abs(T.duration(back) - 2.5) < .05 and back["video"][0]["src"] == str(movs[0]) and abs(back["video"][0]["in"] - 1) < .05
+    calls = []
+    log = lambda name, out: lambda *a: (calls.append((name, a)), out)[1]
+    tl = N(AddMarker=log("marca", True))
+    pool = N(ImportMedia=log("midia", [1]), ImportTimelineFromFile=log("timeline", tl))
+    project = N(SetSetting=log("ajuste", True), GetMediaPool=lambda: pool)
+    exec(Path(r["script"]).read_text(), {"resolve": N(GetProjectManager=lambda: N(CreateProject=log("projeto", project)))})
+    assert [c[0] for c in calls] == ["projeto", "ajuste", "ajuste", "ajuste", "midia", "timeline", "marca"]
+    assert calls[-1][1][0] == 30 and Path(calls[5][1][0]).is_file()
+
+
 def test_workflow_references_failure_and_resume(textures):
     pid = projects.create_project("fluxo")["project"]
     tl = {"video": [{"src": textures[0], "duration": 1}]}
@@ -355,6 +380,14 @@ def test_brief_and_script_keep_every_point():
         assert all(p in text for p in points) and cta in text
         assert abs(s["blocks"][-1]["end"] - 25) < .2
     assert director.generate_storyboard(s)["shots"] and director.production_plan(b, s)["checklist"]
+
+
+def test_variations_keep_the_briefing(textures):
+    pid = projects.create_project("variações", "", textures)["project"]
+    workflow.start_edit(pid, {"format": "quadrado", "duration_s": 8})
+    r = director.create_variations(pid)["variations"]
+    assert len({v["variation"] for v in r}) == len(r) >= 3
+    assert all(v["duration_s"] <= 10 and v["resolution"] == "1080x1080" for v in r), r
 
 
 def test_montage_fills_target_and_interleaves(textures):
