@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -41,6 +42,11 @@ def _words(tokens: list[dict]) -> list[dict]:
     return words
 
 
+def _system_language() -> str:
+    code = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "")[:2].lower()
+    return code if re.fullmatch(r"[a-z]{2}", code) else ""
+
+
 def transcribe(path: str, language: str | None = None, start: float = 0.0,
                end: float | None = None, force: bool = False) -> dict:
     p = safe_path(path)
@@ -66,10 +72,11 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
         run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *cut, *ffmpeg_input(p), "-vn", "-map",
              "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
         out = art / "whisper"
-        cmd = [tool("whisper-cli"), "-m", str(model), "-f", str(wav), "-l", lang, "-ojf",
-               "-of", str(out), "-t", str(config().threads), "-np"]
-        with heavy_slot():
-            device = "gpu" if gpu_usable() else "cpu"
+        def execute(code: str) -> tuple[dict, float]:
+            """Roda o whisper e devolve (JSON, certeza da detecção de idioma)."""
+            nonlocal device
+            cmd = [tool("whisper-cli"), "-m", str(model), "-f", str(wav), "-l", code, "-ojf",
+                   "-of", str(out), "-t", str(config().threads)]
             r = run(cmd + ([] if device == "gpu" else ["-ng"]), check=False)
             if r.returncode != 0 and device == "gpu":
                 log().warning("whisper na GPU falhou; usando CPU")
@@ -77,9 +84,26 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
                 r = run(cmd + ["-ng"], check=False)
             if r.returncode != 0:
                 raise OmniError("whisper.cpp falhou: " + r.stderr.decode(errors="replace")[-300:])
+            raw = json.loads(Path(f"{out}.json").read_bytes().decode("utf-8", errors="replace"))
+            Path(f"{out}.json").unlink()
+            m = re.search(rb"auto-detected language: \w+ \(p = ([\d.]+)\)", r.stderr)
+            return raw, float(m.group(1)) if m else 1.0
+
+        def certainty(raw: dict) -> float:
+            ps = [t.get("p", 0) for s in raw.get("transcription", []) for t in s.get("tokens", [])
+                  if not t.get("text", "").startswith("[_")]
+            return float(np.mean(ps)) if ps else 0.0
+
+        with heavy_slot():
+            device = "gpu" if gpu_usable() else "cpu"
+            data, sure = execute(lang)
+            home = _system_language()
+            if lang == "auto" and sure < 0.7 and home and home != data.get("result", {}).get("language"):
+                # detecção duvidosa: confere no idioma do sistema e fica com a versão mais segura
+                other, _ = execute(home)
+                if certainty(other) >= certainty(data):
+                    data = other
         wav.unlink()
-        data = json.loads(Path(f"{out}.json").read_bytes().decode("utf-8", errors="replace"))
-        Path(f"{out}.json").unlink()
         segments = []
         for s in data.get("transcription", []):
             text = s["text"].strip()
@@ -100,7 +124,7 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
                 "text": " ".join(s["text"] for s in segments), "pauses": pauses,
                 "model": model.name, "device": device}
 
-    params = {"lang": lang, "s": start, "e": end, "m": model.name, "force": force}
+    params = {"lang": lang, "home": _system_language() if lang == "auto" else "", "s": start, "e": end, "m": model.name, "force": force}
     result, hit = cached(p, "transcript", params, compute)
     return result | {"cached": hit}
 

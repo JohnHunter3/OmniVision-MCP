@@ -12,10 +12,11 @@ requires-python = ">=3.13"
 dependencies = [
   "mcp>=2.4,<3", "numpy>=2", "scipy", "opencv-python-headless>=4.10", "onnxruntime>=1.20",
   "rapidocr>=3.10", "librosa>=1.1", "soundfile", "sherpa-onnx>=1.12", "psutil",
+  "opentimelineio>=0.18", "tokenizers>=0.21,<1", "pillow",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "pytest-xdist"]
 
 [project.scripts]
 omnivision = "omnivision.cli:main"

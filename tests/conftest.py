@@ -18,6 +18,9 @@ def isolated(tmp_path_factory):
     os.environ["XDG_CACHE_HOME"] = str(root / "cache")
     os.environ["XDG_DATA_HOME"] = str(root / "data")
     os.environ["XDG_CONFIG_HOME"] = str(root / "config")
+    if os.environ.get("PYTEST_XDIST_WORKER"):  # vários processos: cada um usa menos CPU
+        os.environ["OMNIVISION_THREADS"] = os.environ["OMP_NUM_THREADS"] = "2"
+    os.environ["OMNIVISION_STUDIO_DIR"] = str(root / "studio")
     os.environ["OMNIVISION_ALLOWED_DIRS"] = str(tmp_path_factory.getbasetemp())
     from omnivision.core import reset_config
     reset_config()

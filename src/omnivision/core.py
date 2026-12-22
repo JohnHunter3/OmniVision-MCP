@@ -6,6 +6,8 @@ import contextlib
 import contextvars
 import fcntl
 import hashlib
+import functools
+import sys
 import json
 import logging
 import os
@@ -58,6 +60,12 @@ class Config:
     threads: int = 4
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_vision_model: str = ""
+    studio_dir: Path = field(default_factory=lambda: Path.home() / "OmniVision-Studio")
+    performance_mode: str = "standard"  # economy | quick | standard | deep | professional
+    min_free_disk_gb: float = 3.0
+    max_gpu_temp_c: int = 84
+    music_studio_dir: Path = field(default_factory=lambda: Path.home() / "Music/Production")
+    remotion_dir: Path = field(default_factory=lambda: Path.home() / "VideoStudio/remotion")
 
     @property
     def models_dir(self) -> Path:
@@ -148,11 +156,26 @@ def safe_path(path: str | os.PathLike, kinds: set[str] | None = None) -> Path:
     return p
 
 
+def safe_output(path: Path) -> Path:
+    """Saídas só em pastas próprias do OmniVision; nunca sobre uma mídia do usuário."""
+    cfg = config()
+    p = Path(path).expanduser().resolve()
+    if not any(p.is_relative_to(d.resolve()) for d in (cfg.studio_dir, cfg.data_dir, cfg.cache_dir)):
+        raise OmniError(f"Saída fora das pastas do OmniVision: {p}")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(p.parent).free / 1024**3
+    if free < cfg.min_free_disk_gb:
+        raise OmniError(f"Espaço em disco insuficiente: {free:.1f} GB livres "
+                        f"(mínimo configurado: {cfg.min_free_disk_gb} GB).")
+    return p
+
+
 # --------------------------------------------------------------------- jobs/subprocessos
 @dataclass
 class Job:
     deadline: float | None = None
     cancel: threading.Event = field(default_factory=threading.Event)
+    progress: Callable[[float, str], None] | None = None
 
     def check(self) -> None:
         if self.cancel.is_set():
@@ -162,6 +185,14 @@ class Job:
 
 
 current_job: contextvars.ContextVar[Job] = contextvars.ContextVar("job", default=Job())
+
+
+def report(fraction: float, step: str = "") -> None:
+    """Progresso (0..1) para quem estiver acompanhando; também é ponto de cancelamento."""
+    job = current_job.get()
+    job.check()
+    if job.progress:
+        job.progress(min(1.0, max(0.0, fraction)), step)
 
 
 def kill(proc: subprocess.Popen) -> None:
@@ -290,15 +321,23 @@ def write_atomic(path: Path, data: str | bytes) -> None:
     os.replace(tmp, path)
 
 
+@functools.lru_cache(maxsize=256)
+def _code_mark(module: str) -> str:
+    """Impressão digital do código do módulo: mudou o algoritmo, o resultado antigo não vale mais."""
+    file = getattr(sys.modules.get(module), "__file__", None)
+    return hashlib.sha256(Path(file).read_bytes()).hexdigest()[:12] if file else ""
+
+
 def cached(path: Path, op: str, params: dict, compute: Callable[[Path], Any],
            keep: Callable[[Any], bool] | None = None) -> tuple[Any, bool]:
     """Retorna (resultado, veio_do_cache). `compute` recebe o diretório de artefatos.
 
-    A chave inclui conteúdo do arquivo, operação, parâmetros e versão do pacote;
+    A chave inclui conteúdo do arquivo, operação, parâmetros, versão do pacote e o
+    código do módulo que calcula;
     a trava evita que dois clientes processem a mesma coisa ao mesmo tempo.
     """
     sha = content_id(path)
-    key = f"{op}-{digest([params, __version__, SCHEMA])}"
+    key = f"{op}-{digest([params, __version__, SCHEMA, _code_mark(compute.__module__)])}"
     base = work_dir(sha)
     out = base / f"{key}.json"
     art = base / key
@@ -323,14 +362,37 @@ def _dir_size(d: Path) -> int:
 def cache_status() -> dict:
     root = config().cache_dir / "content"
     entries = [d for d in root.glob("*") if d.is_dir()]
+    segments = config().cache_dir / "segments"
     return {"dir": str(config().cache_dir), "files": len(entries),
             "size_mb": round(sum(map(_dir_size, entries)) / 1e6, 2),
+            "render_segments_mb": round(_dir_size(segments) / 1e6, 2) if segments.is_dir() else 0.0,
             "limit_gb": config().cache_limit_gb}
+
+
+def _clean_segments(everything: bool) -> None:
+    """Trechos de render: até 40% do limite do cache, removendo os menos usados."""
+    root = config().cache_dir / "segments"
+    if not root.is_dir():
+        return
+    limit = 0 if everything else config().cache_limit_gb * 0.4 * 1024**3
+    try:
+        with (config().cache_dir / "heavy.lock").open("a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)  # nunca apaga durante um render
+            files = sorted((f for f in root.iterdir() if f.is_file()), key=lambda f: f.stat().st_mtime)
+            total = sum(f.stat().st_size for f in files)
+            for f in files:
+                if total <= limit and not everything:
+                    break
+                total -= f.stat().st_size
+                f.unlink(missing_ok=True)
+    except BlockingIOError:
+        pass
 
 
 def cache_clean(everything: bool = False, limit_gb: float | None = None) -> dict:
     """LRU: remove os conteúdos usados há mais tempo até caber no limite."""
     root = config().cache_dir / "content"
+    _clean_segments(everything)
     limit = 0 if everything else (config().cache_limit_gb if limit_gb is None else limit_gb) * 1024**3
     with db() as con:
         used = dict(con.execute("SELECT sha, used FROM content"))
@@ -387,8 +449,21 @@ def ram_available_mb() -> int:
     return 0
 
 
+_heavy_held: contextvars.ContextVar[bool] = contextvars.ContextVar("heavy", default=False)
+
+
 @contextlib.contextmanager
 def heavy_slot():
-    """Fila global: só uma tarefa pesada (modelo) por vez entre todos os clientes."""
-    with file_lock(config().cache_dir / "heavy.lock"):
+    """Fila global: só uma tarefa pesada (modelo, render) por vez entre todos os clientes.
+
+    Reentrante: um render que chama um modelo não trava a si mesmo.
+    """
+    if _heavy_held.get():
         yield
+        return
+    with file_lock(config().cache_dir / "heavy.lock"):
+        token = _heavy_held.set(True)
+        try:
+            yield
+        finally:
+            _heavy_held.reset(token)
