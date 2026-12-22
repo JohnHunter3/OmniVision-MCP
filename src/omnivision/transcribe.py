@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -79,7 +80,12 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
                    "-of", str(out), "-t", str(config().threads)]
             r = run(cmd + ([] if device == "gpu" else ["-ng"]), check=False)
             if r.returncode != 0 and device == "gpu":
-                log().warning("whisper na GPU falhou; usando CPU")
+                log().warning("whisper na GPU falhou: %s", r.stderr.decode(errors="replace").strip()[-200:])
+                time.sleep(1.5)  # quase sempre é outro programa ocupando a GPU por um instante
+                if gpu_usable():
+                    r = run(cmd, check=False)
+            if r.returncode != 0 and device == "gpu":
+                log().warning("whisper na GPU falhou de novo; usando CPU")
                 device = "cpu"
                 r = run(cmd + ["-ng"], check=False)
             if r.returncode != 0:

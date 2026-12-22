@@ -119,6 +119,12 @@ def test_project_versions_sources_and_archive(media, textures):
 
 
 # -------------------------------------------------------------------------------- timeline
+def test_generated_names_do_not_collide():
+    assert [projects.create_numbered("vídeo repetido")["project"] for _ in range(3)] == ["video-repetido", "video-repetido-2", "video-repetido-3"]
+    with pytest.raises(OmniError, match="Já existe"):
+        projects.create_project("vídeo repetido")
+
+
 def test_timeline_validation_messages(textures):
     ok = {"video": [{"src": textures[0], "duration": 1}, {"src": textures[1], "duration": 1, "transition": {"type": "whip", "duration": 9e-1}}]}
     tl = T.validate(ok)

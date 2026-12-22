@@ -125,7 +125,7 @@ def produce(request: str, sources: list[str], name: str = "", domain: str = "", 
         raise OmniError("sfx deve ser low, medium ou high.")
     files = [str(safe_path(s)) for s in [*sources, *([music] if music else [])]]
     b = director.create_brief(request, domain=domain, **(brief or {}))["brief"]
-    pid = projects.create_project(name or b["title"], domain, files, b)["project"]
+    pid = (projects.create_project if name else projects.create_numbered)(name or b["title"], domain, files, b)["project"]
     steps: list[dict] = []
     edit: dict[str, Any] = {"project": pid, "music": music}
     if reference:

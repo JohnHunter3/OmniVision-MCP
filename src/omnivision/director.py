@@ -640,7 +640,7 @@ def repurpose(path: str, count: int = 3, target_s: float = 30, format: str = "re
         if style:
             from .styles import apply_style
             tl = apply_style(tl, style)["timeline"]
-        pid = projects.create_project(f"{base} corte {i + 1} {digest([p, c, format])[:4]}", domain, [p])["project"]
+        pid = projects.create_numbered(f"{base} corte {i + 1} {digest([p, c, format])[:4]}", domain, [p])["project"]
         v = projects.save_timeline(pid, tl, f"corte {c['start']}–{c['end']} s")
         first = " ".join(w["w"] for w in tl["captions"]["words"])[:300]
         out.append({"project": pid, "version": v["version"], "from": c["start"], "to": c["end"], "score": c["score"],

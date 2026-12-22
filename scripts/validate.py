@@ -35,8 +35,8 @@ os.environ |= {"XDG_CACHE_HOME": str(OUT / "cache"), "XDG_DATA_HOME": str(OUT / 
                "OMNIVISION_STUDIO_DIR": str(OUT / "studio"), "OMNIVISION_ALLOWED_DIRS": os.pathsep.join({str(OUT), *(str(Path(p).parent) for p in REAL)})}
 
 from omnivision import (analyze, blender_scene, design, director, jobs, media, memory, music_studio, projects, quality, render, store,  # noqa: E402
-                        styles, transcribe, typography, voice, workflow)
-from omnivision.ocr import extract_text  # noqa: E402
+                        styles, transcribe, voice, workflow)
+from omnivision.ocr import extract_text, extract_text_timeline  # noqa: E402
 
 MEDIA = OUT / "studio/Materiais"
 MEDIA.mkdir(parents=True, exist_ok=True)
@@ -94,14 +94,14 @@ def s01():
         v = next(s for s in probe["streams"] if s["codec_type"] == "video")
         check(f"{name}: duração e resolução conferem com o ffprobe", abs(r["metadata"]["duration_s"] - float(probe["format"]["duration"])) < .1
               and r["metadata"]["video"]["width"] == int(v["width"]), [r["metadata"]["duration_s"], r["metadata"]["video"]["width"]])
-        check(f"{name}: texto na tela lido", len(plain(json.dumps(extract_text(path, media.get_metadata(path)["duration_s"] / 2), ensure_ascii=False))) > 6)
+        check(f"{name}: texto na tela lido", len(texts := [t["text"] for t in extract_text_timeline(path)["texts"]]) >= 3, texts[:4])
         d = styles.analyze_reference(path)
-        check(f"{name}: edição, cor, tipografia e som medidos", all(d.get(k) for k in ("editing", "color", "typography", "sound")), {"planos": d["editing"].get("shots"), "legenda": bool(d["typography"].get("captions"))})
+        check(f"{name}: edição, cor, tipografia e som medidos", all(d.get(k) for k in ("editing", "color", "typography", "sound")), {"planos": len(d["editing"].get("shots") or []), "textos": d["typography"]["summary"]["texts"]})
         size = len(json.dumps(analyze.summarize(a), ensure_ascii=False))
         check(f"{name}: resumo compacto para o modelo", size < 9000, f"{size} caracteres")
     said, want = plain(" ".join(s["text"] for s in transcribe.transcribe(path, "pt")["segments"])), plain(SPEECH)
     check("fala transcrita com música ao fundo", len(set(want) & set(said)) / len(set(want)) > .8, " ".join(said)[:110])
-    check("legenda reconhecida", d["typography"].get("captions"))
+    check("legenda reconhecida como estilo", bool(styles.extract_style(path).get("captions")))
 
 
 def spoken_reel() -> str:
@@ -159,8 +159,8 @@ def s03():
     real = {plain(x["w"])[0]: x["start"] for s in t["segments"] for x in s.get("words", []) if plain(x["w"])}
     errs = sorted(abs(real[plain(w["w"])[0]] - w["start"]) for w in words if plain(w["w"]) and plain(w["w"])[0] in real and heard.count(plain(w["w"])[0]) == 1)
     check("erro mediano de sincronia", errs and errs[len(errs) // 2] < .15, f"{errs[len(errs) // 2]:.3f} s em {len(errs)} palavras" if errs else None)
-    ty = typography.analyze_typography(r["path"])
-    check("legenda legível e dentro da área segura", bool(ty.get("captions")), {k: ty["captions"].get(k) for k in ("contrast", "position", "size_pct")} if ty.get("captions") else None)
+    rev = quality.review_render(r["path"], tl, ["text"])
+    check("legenda legível e dentro da área segura", not rev["technical"], [i["message"] for i in rev["technical"]])
 
 
 def s04():
@@ -320,7 +320,7 @@ def s10():
     r = jobs.get_job(jid)
     res = r["result"] or {}
     check("concluída depois da queda", r["status"] == "done", r.get("error"))
-    check("partes prontas foram reaproveitadas", (res.get("segments_cached") or res.get("cached_segments") or res.get("reused") or 0) > 0, {k: v for k, v in res.items() if not isinstance(v, (dict, list))})
+    check("partes prontas foram reaproveitadas", res.get("segments_reused", 0) > 0, f"{res.get('segments_reused')} de {res.get('segments')}")
     check("vídeo íntegro com a duração pedida", abs(media.get_metadata(res["path"], True)["duration_s"] - 20) < .1)
     w.wait(timeout=60)
 

@@ -84,6 +84,16 @@ def create_project(name: str, domain: str = "", sources: list[str] | None = None
     return {"project": m["id"], "path": str(d), "sources": len(files)}
 
 
+def create_numbered(name: str, domain: str = "", sources: list[str] | None = None, brief: dict | None = None) -> dict:
+    """Como create_project, mas acrescenta 2, 3... quando o nome (gerado, não escolhido pelo usuário) já existe."""
+    base = studio_root() / "Projects"
+    for n in range(1, 1000):
+        candidate = name if n == 1 else f"{name[:70]} {n}"
+        if not (base / slug(candidate)).exists():
+            return create_project(candidate, domain, sources, brief)
+    raise OmniError(f"Há projetos demais com o nome '{name}'.")
+
+
 def list_projects(archived: bool = False) -> list[dict]:
     root = config().studio_dir / ("Archive" if archived else "Projects")
     out = []
