@@ -8,13 +8,13 @@ import sys
 import time
 
 from . import adaptive, analyze as az
-from . import (assets, audio, blender_scene, capabilities, captions, color, director, editing, integrations, jobs, media, memory, models, music, music_studio, ocr,
+from . import (assets, audio, blender_scene, capabilities, captions, color, design, director, editing, integrations, jobs, media, memory, models, music, music_studio, ocr,
                perf, projects, quality, render, semantics, social, sound, store, styles, transcribe, typography, video, vision,
                voice, workflow)
 from .core import OmniError, cache_clean, cache_status
 
 REGISTRY: dict[str, dict] = {
-    "video": {"detect_scenes": video.detect_scenes, "detect_transitions": lambda path: {
+    "video": {"analyze_image": lambda path, request="": az.summarize(az.analyze(path, request=request)), "detect_scenes": video.detect_scenes, "detect_transitions": lambda path: {
                   k: video.detect_scenes(path)[k] for k in ("cuts", "transitions", "black", "frozen")},
               "analyze_motion": lambda path, start=0.0, end=None: {
                   "series": video.detect_scenes(path, start=start, end=end)["motion_series"]},
@@ -67,6 +67,9 @@ REGISTRY: dict[str, dict] = {
     "blender": {"create_blender_scene": blender_scene.create_blender_scene, "render_blender": blender_scene.render_blender,
                 "create_motion_graphics": blender_scene.create_motion_graphics, "inspect_blend": blender_scene.inspect_blend,
                 "export_scene": blender_scene.export_scene},
+    "design": {"create_design": design.create_design, "create_thumbnail": design.create_thumbnail, "create_carousel": design.create_carousel,
+               "design_variations": design.design_variations, "validate_design": design.validate_design, "edit_design": design.edit_design,
+               "storyboard_sheet": design.storyboard_sheet, "export_design": design.export_design},
     "project": {"create_project": projects.create_project, "list_projects": projects.list_projects, "get_project": projects.get_project,
                 "add_sources": projects.add_sources, "start_edit": workflow.start_edit, "get_edit": workflow.get_edit,
                 "save_timeline": projects.save_timeline, "load_timeline": projects.load_timeline, "edit_project": workflow.edit_project,
@@ -111,11 +114,13 @@ ALIASES = {"analyze_waveform": "analyze_audio", "analyze_spectrum": "analyze_aud
            "forget_preference": "forget", "approve_result": "judge_result", "reject_result": "judge_result", "edit_video": "edit_project",
            "apply_color_grade": "match_color", "generate_edit_plan_from_style": "generate_edit_plan", "detect_problems": "review_render",
            "search_projects": "list_projects", "list_models": "models_status", "manage_cache": "cache_clean", "get_job_status": "get_job",
-           "analyze_social_content": "analyze_reel", "detect_sound_design": "analyze_sound_design"}
+           "analyze_social_content": "analyze_reel", "detect_sound_design": "analyze_sound_design",
+           "compare_audio": "compare_videos"}
 FIXED = {"approve_result": {"approved": True}, "reject_result": {"approved": False}}  # parâmetros implícitos no nome
 # consultas e operações que só esperam ou coordenam outras
 QUIET = {*REGISTRY["memory"], *REGISTRY["jobs"], *REGISTRY["learning"], "list_projects", "get_project", "get_edit", "produce",
          "get_system_status", "get_capabilities", "cache_status", "models_status", "library_status", "search_assets"}
+TOOLS = {"analyze_video", "inspect_moment", "get_timeline", "search_video", "extract_frames", "list_operations", "run_operation"}
 LIGHT = 1.0  # operações mais rápidas que isso não entram no histórico de desempenho
 FLAT["compare_videos"] = social.compare_videos
 REGISTRY["social"]["compare_videos"] = social.compare_videos
@@ -136,9 +141,18 @@ def describe(group: str = "") -> dict:
     return out
 
 
+def find(words: str) -> dict:
+    """Operações cujo nome, descrição ou grupo contém as palavras."""
+    want = words.lower().split()
+    out = {n: d for g in REGISTRY for n, d in describe(g).items() if all(w in f"{g} {n} {d}".lower() for w in want)}
+    return out or {"hint": "Nada com essas palavras. Chame list_operations() para ver os grupos."}
+
+
 def _find(operation: str, params: dict) -> tuple:
     name = ALIASES.get(operation, operation)
     fn = FLAT.get(name)
+    if not fn and operation in TOOLS:
+        raise OmniError(f"{operation} é uma ferramenta própria: chame-a diretamente.")
     if not fn:
         close = difflib.get_close_matches(operation, [*FLAT, *ALIASES], 3)
         raise OmniError(f"Operação desconhecida: {operation}. " + (f"Parecidas: {', '.join(close)}." if close else "Use list_operations."))
