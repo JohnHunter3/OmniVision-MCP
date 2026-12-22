@@ -1,0 +1,150 @@
+"""OCR (PP-OCRv5 latino) com linha do tempo de textos deduplicada."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from difflib import SequenceMatcher
+from functools import lru_cache
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .core import cached, config, current_job, heavy_slot, safe_path
+from .media import get_metadata, iter_frames, load_frame
+from .video import detect_scenes
+
+PATTERNS = {
+    "valor_monetario": r"(R\$|US\$|€)\s*\d[\d.]*(,\d{2})?|\b\d+x\s*(de\s*)?R?\$?\s*\d",
+    "data": r"\b\d{1,2}/\d{1,2}(/\d{2,4})?\b|\b\d{1,2}\s+de\s+(janeiro|fevereiro|março|abril|maio|junho|"
+            r"julho|agosto|setembro|outubro|novembro|dezembro)\b",
+    "percentual": r"\d+([.,]\d+)?\s*%",
+    "telefone": r"\(?\d{2}\)?\s?9?\d{4}-?\d{4}",
+    "endereco_web": r"(https?://|www\.)\S+|\b[\w-]+\.(com|com\.br|br|net|org)\b|@\w{3,}",
+    "chamada_para_acao": r"\b(compre|clique|acesse|garanta|aproveite|baixe|siga|inscreva|assine|chame|"
+                         r"saiba mais|confira|peça|ligue|agende|reserve|link na bio|arraste|comente|"
+                         r"compartilhe|buy|shop now|subscribe|follow|download|sign up|learn more)\b",
+}
+
+
+def tags_for(text: str) -> list[str]:
+    return [name for name, rx in PATTERNS.items() if re.search(rx, text, re.I)]
+
+
+@lru_cache(maxsize=1)
+def engine():
+    from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
+    return RapidOCR(params={"Rec.lang_type": LangRec.LATIN, "Rec.ocr_version": OCRVersion.PPOCRV5,
+                            "Rec.model_type": ModelType.MOBILE, "Global.log_level": "critical",
+                            "EngineConfig.onnxruntime.intra_op_num_threads": config().threads})
+
+
+def read_image(img: np.ndarray, min_score: float = 0.6) -> list[dict]:
+    """Textos de uma imagem com caixa normalizada [x, y, largura, altura] (0-1)."""
+    res = engine()(img)
+    if res.txts is None:
+        return []
+    h, w = img.shape[:2]
+    out = []
+    for box, text, score in zip(res.boxes, res.txts, res.scores):
+        if score < min_score or not any(c.isalnum() for c in text):
+            continue
+        x0, y0 = box.min(axis=0)
+        x1, y1 = box.max(axis=0)
+        out.append({"text": text.strip(), "confidence": round(float(score), 3),
+                    "bbox": [round(float(v), 4) for v in (x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h)]})
+    return out
+
+
+def extract_text(path: str, time_s: float = 0.0) -> dict:
+    img, t = load_frame(path, time_s, 1600)
+    with heavy_slot():
+        items = read_image(img)
+    for it in items:
+        it["tags"] = tags_for(it["text"])
+    return {"time_s": t, "items": items}
+
+
+def _norm(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.lower())
+    return re.sub(r"[^a-z0-9$%]", "", text)
+
+
+def _same(a: dict, b: dict) -> bool:
+    x, y = _norm(a["text"]), _norm(b["text"])
+    if not x or not y:
+        return False
+    near = abs(a["bbox"][1] - b["bbox"][1]) < 0.08 and abs(a["bbox"][0] - b["bbox"][0]) < 0.25
+    # textos com números diferentes são informações diferentes (preço, contagem)
+    if re.findall(r"\d+", x) != re.findall(r"\d+", y):
+        return False
+    return SequenceMatcher(None, x, y).ratio() >= (0.8 if near else 0.95)
+
+
+def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 120,
+                          start: float = 0.0, end: float | None = None) -> dict:
+    p = safe_path(path)
+
+    def compute(_a: Path) -> dict:
+        meta = get_metadata(str(p))
+        if meta["type"] == "image":
+            r = extract_text(str(p))
+            return {"texts": [i | {"start": 0.0, "end": 0.0, "source_frame_s": 0.0} for i in r["items"]],
+                    "frames_read": 1}
+        duration = meta.get("duration_s", 0.0)
+        stop = min(end if end is not None else duration, duration)
+        scenes = detect_scenes(str(p), start=start, end=end)["scenes"]
+        step = max(interval, (stop - start) / max_frames)
+        times = {round(float(t), 3) for t in np.arange(start + min(0.1, step / 2), stop, step)}
+        times |= {s["key_time"] for s in scenes}
+        times = sorted(times)[: max_frames + len(scenes)]
+        tracks: list[dict] = []
+        previous_small, previous_items, read = None, [], 0
+        wanted = iter(times)
+        target = next(wanted, None)
+        with heavy_slot():
+            # uma decodificação só; OCR apenas quando a imagem muda
+            for t, frame in iter_frames(p, 960, start, end):
+                if target is None:
+                    break
+                if t + 1e-3 < target:
+                    continue
+                while target is not None and target <= t + 1e-3:
+                    target = next(wanted, None)
+                current_job.get().check()
+                small = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (160, 160))
+                if previous_small is not None and (cv2.absdiff(small, previous_small) > 40).mean() < 0.002:
+                    items = previous_items
+                else:
+                    items = read_image(frame)
+                    read += 1
+                    previous_small, previous_items = small, items
+                for item in items:
+                    for tr in tracks:
+                        if tr["end"] >= t - step * 1.8 - 0.01 and tr["end"] < t and _same(tr, item):
+                            tr["end"] = round(t, 3)
+                            if item["confidence"] > tr["confidence"]:
+                                tr.update(text=item["text"], confidence=item["confidence"],
+                                          bbox=item["bbox"], source_frame_s=round(t, 3))
+                            break
+                    else:
+                        tracks.append(item | {"start": round(t, 3), "end": round(t, 3),
+                                              "source_frame_s": round(t, 3)})
+        for tr in tracks:
+            tr["tags"] = tags_for(tr["text"])
+        return {"texts": tracks, "frames_read": read, "frames_sampled": len(times),
+                "time_precision_s": round(step, 3),
+                "note": "Início/fim têm a precisão do intervalo de amostragem."}
+
+    params = {"i": interval, "max": max_frames, "s": start, "e": end}
+    return cached(p, "ocr", params, compute)[0]
+
+
+def detect_subtitles(path: str) -> dict:
+    """Legendas queimadas: textos centralizados, na metade inferior, que mudam ao longo do tempo."""
+    texts = extract_text_timeline(path)["texts"]
+    subs = [t for t in texts if t["bbox"][1] > 0.5 and abs(t["bbox"][0] + t["bbox"][2] / 2 - 0.5) < 0.18]
+    changing = len({_norm(t["text"]) for t in subs}) >= 2
+    return {"burned_in_subtitles_likely": changing, "items": subs,
+            "embedded_tracks": get_metadata(path).get("subtitle_tracks", [])}

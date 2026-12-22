@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "omnivision-mcp"
+dynamic = ["version"]
+description = "Servidor MCP local de inteligência audiovisual"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.13"
+dependencies = [
+  "mcp>=2.4,<3", "numpy>=2", "scipy", "opencv-python-headless>=4.10", "onnxruntime>=1.20",
+  "rapidocr>=3.10", "librosa>=1.1", "soundfile", "sherpa-onnx>=1.12", "psutil",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+omnivision = "omnivision.cli:main"
+
+[tool.hatch.version]
+path = "src/omnivision/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/omnivision"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
