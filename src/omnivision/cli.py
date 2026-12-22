@@ -132,6 +132,9 @@ def main(argv: list[str] | None = None) -> int:
     sv = add("serve", "inicia o servidor MCP")
     sv.add_argument("--http", action="store_true", help="Streamable HTTP em localhost com token")
     sv.add_argument("--port", type=int, default=8765)
+    db = add("dashboard", "abre o painel web local (opcional)")
+    db.add_argument("--port", type=int, default=8766)
+    db.add_argument("--no-browser", action="store_true", help="só mostra o endereço")
     del s
     args = ap.parse_args(argv)
 
@@ -140,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
         if cmd == "serve":
             from .server import serve
             serve("http" if args.http else "stdio", args.port)
+        elif cmd == "dashboard":
+            from .dashboard import serve as panel
+            return panel(args.port, not args.no_browser)
         elif cmd == "doctor":
             return doctor()
         elif cmd in ("status", "cache"):
