@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-xdist", "mido"]
+dev = ["pytest", "pytest-xdist", "mido", "pyflakes"]
 
 [project.scripts]
 omnivision = "omnivision.cli:main"
