@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -28,7 +29,8 @@ def _file() -> Path:
 
 
 def blender_path() -> str | None:
-    found = sorted(Path("/opt").glob("blender-*/blender"), reverse=True)
+    version = lambda p: [int(x) for x in re.findall(r"\d+", p.parent.name)]
+    found = sorted(Path("/opt").glob("blender-*/blender"), key=version, reverse=True)
     return str(found[0]) if found else shutil.which("blender")
 
 

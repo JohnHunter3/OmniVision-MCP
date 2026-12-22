@@ -215,3 +215,34 @@ def auto_correct(path: str, strength: float = 0.8) -> dict:
             (frames, [apply_lut(i, cube) for i in frames])]
     keep = ("luminance_mean", "contrast", "temperature_k", "clipped_white", "clipped_black")
     return {"lut": str(out), "before": {k: b[k] for k in keep}, "after": {k: a[k] for k in keep}}
+
+
+def convert_dynamic_range(path: str, to: str = "sdr") -> dict:
+    """Converte HDR→SDR com mapeamento de tons, ou SDR→HDR (hdr10 ou hlg) sem inventar brilho que não foi gravado."""
+    from .audio import export_dir
+    from .core import ffmpeg_input, heavy_slot, run, tool
+    p = safe_path(path)
+    if to not in ("sdr", "hdr10", "hlg"):
+        raise OmniError("to deve ser sdr, hdr10 ou hlg.")
+    v = get_metadata(str(p)).get("video")
+    if not v:
+        raise OmniError("Arquivo sem vídeo.")
+    is_hdr = v.get("dynamic_range") == "HDR"
+    if is_hdr == (to != "sdr"):
+        raise OmniError(f"O vídeo já é {'HDR' if is_hdr else 'SDR'}.")
+    out = safe_output(export_dir(p) / f"{p.stem}_{to}.mp4")
+    if to == "sdr":
+        vf = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+        codec = ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
+    else:
+        trc = "smpte2084" if to == "hdr10" else "arib-std-b67"
+        # o branco do SDR vai para 203 nits (BT.2408); acima disso não há informação na origem
+        vf = f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt2020:t={trc}:m=bt2020nc:r=tv:npl=203,format=yuv420p10le"
+        extra = ":hdr10=1:max-cll=203,120:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50)" if to == "hdr10" else ""
+        codec = ["-c:v", "libx265", "-preset", "medium", "-crf", "18", "-tag:v", "hvc1", "-color_primaries", "bt2020", "-color_trc", trc, "-colorspace", "bt2020nc",
+                 "-x265-params", f"log-level=error:colorprim=bt2020:transfer={trc}:colormatrix=bt2020nc{extra}"]
+    with heavy_slot():
+        run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *ffmpeg_input(p), "-vf", vf, *codec, "-c:a", "copy", str(out)])
+    after = get_metadata(str(out))["video"]
+    return {"path": str(out), "before": {k: v.get(k) for k in ("dynamic_range", "pix_fmt")}, "after": {k: after.get(k) for k in ("dynamic_range", "pix_fmt")},
+            "note": "" if to == "sdr" else "O arquivo é HDR, mas o brilho máximo continua o do original (203 nits): serve para compatibilidade, não cria detalhe novo."}

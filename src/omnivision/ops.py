@@ -8,7 +8,7 @@ import sys
 import time
 
 from . import adaptive, analyze as az
-from . import (assets, audio, capabilities, captions, color, director, editing, integrations, jobs, media, memory, models, music, music_studio, ocr,
+from . import (assets, audio, blender_scene, capabilities, captions, color, director, editing, integrations, jobs, media, memory, models, music, music_studio, ocr,
                perf, projects, quality, render, semantics, social, sound, store, styles, transcribe, typography, video, vision,
                voice, workflow)
 from .core import OmniError, cache_clean, cache_status
@@ -39,7 +39,7 @@ REGISTRY: dict[str, dict] = {
                "detect_speakers": transcribe.detect_speakers,
                "extract_dialogue": transcribe.extract_dialogue},
     "music": {"analyze_music": music.analyze_music, "detect_instruments": music.detect_instruments,
-              "analyze_mix": music.analyze_mix, "analyze_mastering": music.analyze_mastering,
+              "analyze_music_detail": music.analyze_music_detail, "melody_to_midi": music.melody_to_midi, "analyze_mix": music.analyze_mix, "analyze_mastering": music.analyze_mastering,
               "export_reaper": music.export_reaper, "list_genres": music_studio.list_genres, "genre_profile": music_studio.genre_profile,
               "search_instruments": music_studio.search_instruments, "plugin_catalog": music_studio.plugin_catalog,
               "generate_midi": music_studio.generate_midi, "create_music_project": music_studio.create_music_project,
@@ -63,7 +63,10 @@ REGISTRY: dict[str, dict] = {
              "remove_silence": director.remove_silence, "auto_reframe": director.auto_reframe, "synchronize_music": director.synchronize_music,
              "match_color": color.match_color, "auto_correct_color": color.auto_correct, "generate_captions": captions.generate,
              "list_fonts": captions.available_fonts, "make_sfx": sound.make_sfx, "plan_sound_design": sound.plan_sound_design,
-             "export_master": render.export_master},
+             "export_master": render.export_master, "convert_dynamic_range": color.convert_dynamic_range},
+    "blender": {"create_blender_scene": blender_scene.create_blender_scene, "render_blender": blender_scene.render_blender,
+                "create_motion_graphics": blender_scene.create_motion_graphics, "inspect_blend": blender_scene.inspect_blend,
+                "export_scene": blender_scene.export_scene},
     "project": {"create_project": projects.create_project, "list_projects": projects.list_projects, "get_project": projects.get_project,
                 "add_sources": projects.add_sources, "start_edit": workflow.start_edit, "get_edit": workflow.get_edit,
                 "save_timeline": projects.save_timeline, "load_timeline": projects.load_timeline, "edit_project": workflow.edit_project,

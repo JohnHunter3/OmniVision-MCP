@@ -218,13 +218,125 @@ def analyze_mastering(path: str) -> dict:
             "clipping_regions": a["clipping"]["region_count"], "notes": notes}
 
 
-def _midi(path: Path, bpm: float, events: list[tuple[float, float, list[int]]]) -> None:
+def _tempo_map(onset: np.ndarray, duration: float) -> list[dict]:
+    """Trechos de andamento: a grade de batidas segue o andamento local e só mudanças sustentadas viram trecho novo."""
+    import librosa
+    local = librosa.feature.tempo(onset_envelope=onset, sr=SR, hop_length=HOP, aggregate=None, ac_size=6.0)
+    _, frames = librosa.beat.beat_track(onset_envelope=onset, sr=SR, hop_length=HOP, bpm=local, trim=False)
+    beats = librosa.frames_to_time(frames, sr=SR, hop_length=HOP)
+    if len(beats) < 9:
+        return []
+    bpm = 60 / np.diff(beats)
+    k = 4  # média de um compasso para cada lado: tira o serrilhado da grade de quadros
+    smooth = np.array([np.median(bpm[max(0, i - k):i + k + 1]) for i in range(len(bpm))])
+    cuts, ref = [0], smooth[0]
+    for i in range(1, len(smooth)):
+        ahead = smooth[i:i + k]
+        if len(ahead) == k and np.all(np.abs(ahead / ref - 1) > .035) and i - cuts[-1] >= k:
+            cuts.append(i)
+            ref = float(np.median(ahead))
+        elif i - cuts[-1] < 2 * k:
+            ref = float(np.median(smooth[cuts[-1]:i + 1]))
+    rate = lambda a, b: 60 / float(np.polyfit(np.arange(b + 1 - a), beats[a:b + 1], 1)[0])  # a reta usa todas as batidas do trecho
+    ends = [*cuts[1:], len(smooth)]
+    i = 1
+    while i < len(cuts):  # medidos por inteiro, trechos vizinhos iguais são o mesmo andamento
+        if ends[i] - cuts[i] < 4 or abs(rate(cuts[i], ends[i]) / rate(cuts[i - 1], ends[i - 1]) - 1) < .03:
+            ends[i - 1] = ends.pop(i)
+            cuts.pop(i)
+        else:
+            i += 1
+    out = []
+    for a, b in zip(cuts, ends):
+        out.append({"start": round(float(beats[a]) if a else 0.0, 3), "end": round(float(beats[b]) if b < len(smooth) else duration, 3),
+                    "bpm": round(rate(a, b), 1), "beats": b - a})
+    return out
+
+
+def _melody(y: np.ndarray, min_note: float = .09) -> list[dict]:
+    """Notas da voz principal (monofônica) por pYIN, separadas por mudança de altura e por novo ataque."""
+    import librosa
+    f0, voiced, prob = librosa.pyin(y, fmin=65, fmax=1600, sr=SR, hop_length=HOP, frame_length=2048)
+    attacks = set(librosa.onset.onset_detect(y=y, sr=SR, hop_length=HOP).tolist())
+    level = librosa.feature.rms(y=y, hop_length=HOP)[0]
+    floor = max(1e-4, float(level.max()) * .03)
+    pitch = np.where(voiced & (level[:len(f0)] > floor), np.round(librosa.hz_to_midi(np.nan_to_num(f0, nan=440.0))), -1)
+    notes, i, step = [], 0, HOP / SR
+    while i < len(pitch):
+        j = i + 1
+        while j < len(pitch) and pitch[j] == pitch[i] and not (j in attacks and j - i > 3):
+            j += 1
+        if pitch[i] > 0 and (j - i) * step >= min_note:
+            notes.append({"start": round(i * step, 3), "end": round(j * step, 3), "midi": int(pitch[i]), "note": f"{NOTES[int(pitch[i]) % 12]}{int(pitch[i]) // 12 - 1}",
+                          "velocity": int(np.clip(40 + 87 * level[i:j].max() / (level.max() + 1e-9), 1, 127)), "confidence": round(float(np.nanmean(prob[i:j])), 2)})
+        i = j
+    return notes
+
+
+def analyze_music_detail(path: str, start: float = 0.0, duration: float = 180.0) -> dict:
+    """Andamento variável, melodia principal, transientes e dinâmica por trecho. Complementa analyze_music."""
+    p = safe_path(path)
+    if not get_metadata(str(p))["audio_tracks"]:
+        raise OmniError("Arquivo sem trilha de áudio.")
+    if start < 0 or not 1 <= duration <= 600:
+        raise OmniError("start deve ser >= 0 e duration entre 1 e 600 s.")
+
+    def compute(_a: Path) -> dict:
+        import librosa
+        y = audio_samples(p, SR, 1, start, duration)
+        if len(y) < SR:
+            raise OmniError("Trecho curto demais.")
+        total = len(y) / SR
+        harmonic, percussive = librosa.effects.hpss(y)
+        onset = librosa.onset.onset_strength(y=percussive, sr=SR, hop_length=HOP)
+        tempo = _tempo_map(onset, total)
+        frames = librosa.onset.onset_detect(onset_envelope=onset, sr=SR, hop_length=HOP, backtrack=False)
+        peak = float(onset.max() or 1)
+        spec = np.abs(librosa.stft(y, n_fft=2048, hop_length=HOP)) ** 2
+        hz = librosa.fft_frequencies(sr=SR, n_fft=2048)
+        kind = lambda f: ("grave", "médio", "agudo")[int(np.argmax([spec[(hz >= a) & (hz < b), f].sum() * w for a, b, w in ((20, 200, 1), (200, 3000, 1.5), (3000, 11000, 6))]))]
+        hits = [{"time": round(start + float(f) * HOP / SR, 3), "strength": round(float(onset[f]) / peak, 2), "band": kind(min(int(f) + 1, spec.shape[1] - 1))}
+                for f in frames if onset[f] > peak * .08]
+        db = lambda z: round(float(20 * np.log10(np.sqrt(np.mean(z ** 2)) + 1e-9)), 1)
+        win = [y[i:i + 3 * SR] for i in range(0, len(y) - SR, 3 * SR)]
+        moving = max((t["bpm"] for t in tempo), default=0) / max(min((t["bpm"] for t in tempo), default=1), 1) > 1.035
+        return {"range": [start, round(start + total, 3)], "tempo_map": [{**t, "start": round(t["start"] + start, 3), "end": round(t["end"] + start, 3)} for t in tempo],
+                "variable_tempo": moving, "melody": [{**n, "start": round(n["start"] + start, 3), "end": round(n["end"] + start, 3)} for n in _melody(harmonic)][:1500],
+                "transients": hits[:2000], "transients_per_second": round(len(hits) / total, 2),
+                "dynamics": {"rms_db_every_3s": [db(w) for w in win], "range_db": round(max(map(db, win)) - min(map(db, win)), 1) if win else 0},
+                "note": "Melodia é a linha mais forte e só vale para uma voz por vez; em mixagem densa, separe as fontes antes."}
+
+    return cached(p, "music_detail", {"start": start, "duration": duration}, compute)[0]
+
+
+def melody_to_midi(path: str, start: float = 0.0, duration: float = 180.0) -> dict:
+    """Transcreve a melodia principal para MIDI aproximado, com o mapa de andamento quando ele varia."""
+    d = analyze_music_detail(path, start, duration)
+    if not d["melody"]:
+        raise OmniError("Nenhuma melodia monofônica detectada nesse trecho.")
+    out = audio.export_dir(safe_path(path)) / f"melodia_{start:g}_{duration:g}.mid"
+    tempo = [(t["start"] - start, t["bpm"]) for t in d["tempo_map"]] or [(0.0, 120.0)]
+    _midi(out, tempo[0][1], [(n["start"] - start, n["end"] - start, [n["midi"]]) for n in d["melody"]], tempo, [n["velocity"] for n in d["melody"]])
+    return {"midi": str(out), "notes": len(d["melody"]), "tempo_map": d["tempo_map"], "warning": d["note"]}
+
+
+def _midi(path: Path, bpm: float, events: list[tuple[float, float, list[int]]], tempo: list[tuple[float, float]] | None = None,
+          velocity: list[int] | None = None) -> None:
     tpq = 480
-    msgs = []
-    for start, end, pitches in events:
+    tempo = tempo or [(0.0, bpm)]
+
+    def tick(t: float) -> int:
+        total = 0.0
+        for i, (at, b) in enumerate(tempo):
+            stop = tempo[i + 1][0] if i + 1 < len(tempo) else float("inf")
+            total += max(0.0, min(t, stop) - at) * b / 60
+        return round(total * tpq)
+
+    msgs = [(tick(at), 0, b"\xff\x51\x03" + int(60_000_000 / b).to_bytes(3, "big")) for at, b in tempo]
+    for k, (start, end, pitches) in enumerate(events):
         for n in pitches:
-            msgs.append((int(start * bpm / 60 * tpq), 1, n, 80))
-            msgs.append((int(end * bpm / 60 * tpq), 0, n, 0))
+            msgs.append((tick(start), 2, bytes([0x90, n, velocity[k] if velocity else 80])))
+            msgs.append((max(tick(end), tick(start) + 1), 1, bytes([0x80, n, 0])))
     msgs.sort()
 
     def vlq(v: int) -> bytes:
@@ -233,11 +345,10 @@ def _midi(path: Path, bpm: float, events: list[tuple[float, float, list[int]]]) 
             out.append((v & 0x7F) | 0x80)
         return bytes(reversed(out))
 
-    track = vlq(0) + b"\xff\x51\x03" + int(60_000_000 / bpm).to_bytes(3, "big")
-    last = 0
-    for tick, on, note, vel in msgs:
-        track += vlq(tick - last) + bytes([0x90 if on else 0x80, note, vel])
-        last = tick
+    track, last = b"", 0
+    for at, _, data in msgs:
+        track += vlq(at - last) + data
+        last = at
     track += vlq(0) + b"\xff\x2f\x00"
     path.write_bytes(b"MThd" + struct.pack(">IHHH", 6, 0, 1, tpq) + b"MTrk"
                      + struct.pack(">I", len(track)) + track)
