@@ -41,6 +41,9 @@
 - Física e partículas não entram na exportação para GLB, OBJ ou FBX.
 - `.blend` de terceiros abre com scripts desligados, mas sem isolamento do sistema.
 
+**Revisão automática**
+- A medida de contraste oscila quando o texto tem contorno e o fundo é da mesma cor. Pode acusar um texto legível.
+
 **Design**
 - A validação não mede texto convertido em contorno. Em SVG de terceiros, gradientes e texto podem mudar entre programas.
 

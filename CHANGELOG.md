@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado (dev/1.0)
+## 1.0.0 — 2026-12-22
 
 A 0.1.0 analisava. Esta versão também cria, edita, revisa e lembra.
 
