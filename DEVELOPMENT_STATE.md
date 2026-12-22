@@ -2,7 +2,7 @@
 
 Arquivo de retomada: leia antes de continuar.
 
-- **Branch:** `dev/1.0`. `main` continua na 0.1.0.
+- **Branches:** `main` tem a versão publicada (tag `v1.0.0`). O desenvolvimento segue em `dev/1.0`.
 - **Marcos do plano mestre:** todos implementados. O que falta depende de uso real nos aplicativos ([TASKS.md](TASKS.md)).
 - **Estado por área:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md). **Evidências:** [TEST_RESULTS.md](TEST_RESULTS.md).
 
