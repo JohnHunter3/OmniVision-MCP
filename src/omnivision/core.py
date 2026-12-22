@@ -443,6 +443,19 @@ def gpu_usable() -> bool:
     return bool(gpu) and (mode == "always" or gpu["vram_free_mb"] >= config().min_free_vram_mb)
 
 
+def uses_librosa(fn):
+    """Para funções que importam o librosa. O numba compila no primeiro uso e guarda o resultado em disco; se dois
+    processos fizerem isso ao mesmo tempo, o arquivo fica corrompido e derruba o Python dali em diante. Por isso:
+    pasta própria (fora do site-packages) e um processo por vez."""
+    @functools.wraps(fn)
+    def inner(*a, **k):
+        folder = Path(os.environ.setdefault("NUMBA_CACHE_DIR", str(config().cache_dir / "numba")))
+        folder.mkdir(parents=True, exist_ok=True)
+        with heavy_slot():
+            return fn(*a, **k)
+    return inner
+
+
 def ram_available_mb() -> int:
     for line in Path("/proc/meminfo").read_text().splitlines():
         if line.startswith("MemAvailable:"):

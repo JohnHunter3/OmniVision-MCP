@@ -87,6 +87,10 @@ def test_backup_and_restore_roundtrip():
         store.restore("../../etc")
 
 
+def test_backups_in_the_same_second():
+    assert len({store.backup()["name"] if "name" in (r := store.backup()) else str(r) for _ in range(3)}) == 3
+
+
 def test_newer_database_is_refused(tmp_path, monkeypatch):
     import sqlite3
     monkeypatch.setattr(store, "path", lambda: tmp_path / "novo.db")

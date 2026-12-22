@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .core import OmniError, cached, config, digest, safe_output, safe_path
+from .core import OmniError, cached, config, digest, safe_output, safe_path, uses_librosa
 from .media import audio_samples, get_metadata
 
 SR = 48000
@@ -25,6 +25,7 @@ def detect_sound_design(path: str) -> dict:
     if not get_metadata(str(p))["audio_tracks"]:
         raise OmniError("O arquivo não tem áudio.")
 
+    @uses_librosa
     def compute(_a: Path) -> dict:
         import librosa
         sr, hop = 22050, 256

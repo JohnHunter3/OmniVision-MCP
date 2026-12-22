@@ -108,3 +108,19 @@ def test_white_lands_on_203_nits_and_converts_back(tmp_path_factory):
         color.convert_dynamic_range(up["path"], "hlg")
     down = color.convert_dynamic_range(up["path"], "sdr")
     assert down["after"]["dynamic_range"] == "SDR"
+
+
+def test_first_use_by_many_processes_keeps_compiled_cache_healthy(tmp_path, media):
+    """Instalação nova com vários clientes abertos: todos compilam o numba no primeiro uso."""
+    import os
+    import subprocess
+    import sys
+    env = os.environ | {"XDG_CACHE_HOME": str(tmp_path), "NUMBA_CACHE_DIR": str(tmp_path / "numba")}
+    code = "import sys; from omnivision.music import analyze_music; print(analyze_music(sys.argv[1])['tempo']['bpm'] > 0)"
+    run = lambda src: subprocess.Popen([sys.executable, "-c", code, str(src)], env=env, stdout=subprocess.PIPE, text=True)
+    first = [run(media[k]) for k in ("music", "vertical", "horizontal") if k in media]
+    assert len(first) >= 2
+    assert [(p.communicate(timeout=150)[0].strip()[-4:], p.returncode) for p in first].count(("True", 0)) == len(first)
+    again = run(media["vertical"])
+    assert again.communicate(timeout=100)[0] and again.returncode == 0
+    assert list((tmp_path / "numba").rglob("*.nbi"))

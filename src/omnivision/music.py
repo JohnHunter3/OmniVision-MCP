@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from . import audio
-from .core import OmniError, cached, safe_path
+from .core import OmniError, cached, safe_path, uses_librosa
 from .media import audio_samples, get_metadata
 
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -119,6 +119,7 @@ def analyze_music(path: str) -> dict:
     if not meta["audio_tracks"]:
         raise OmniError("Arquivo sem trilha de áudio.")
 
+    @uses_librosa
     def compute(_a: Path) -> dict:
         import librosa
         y = audio_samples(p, SR, 1, 0.0, 900.0)
@@ -281,6 +282,7 @@ def analyze_music_detail(path: str, start: float = 0.0, duration: float = 180.0)
     if start < 0 or not 1 <= duration <= 600:
         raise OmniError("start deve ser >= 0 e duration entre 1 e 600 s.")
 
+    @uses_librosa
     def compute(_a: Path) -> dict:
         import librosa
         y = audio_samples(p, SR, 1, start, duration)

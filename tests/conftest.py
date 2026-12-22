@@ -17,6 +17,8 @@ def isolated(tmp_path_factory):
         (root / "data/omnivision/models").symlink_to(real)
     os.environ["XDG_CACHE_HOME"] = str(root / "cache")
     os.environ["XDG_DATA_HOME"] = str(root / "data")
+    # cada processo de teste compila o numba na sua pasta (persistente, para não recompilar a cada execução)
+    os.environ["NUMBA_CACHE_DIR"] = str(Path(__file__).parent.parent / ".pytest_cache/numba" / os.environ.get("PYTEST_XDIST_WORKER", "main"))
     os.environ["XDG_CONFIG_HOME"] = str(root / "config")
     if os.environ.get("PYTEST_XDIST_WORKER"):  # vários processos: cada um usa menos CPU
         os.environ["OMNIVISION_THREADS"] = os.environ["OMP_NUM_THREADS"] = "2"

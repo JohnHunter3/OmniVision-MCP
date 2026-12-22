@@ -106,6 +106,9 @@ def backup(label: str = "") -> dict:
     """Copia banco e configuração. Projetos ficam na pasta do estúdio, com versões próprias."""
     cfg = config()
     target = cfg.data_dir / "backups" / (time.strftime("%Y%m%d-%H%M%S") + (f"-{label}" if label else ""))
+    base, n = target, 2
+    while target.exists():  # dois backups no mesmo segundo
+        target, n = base.with_name(f"{base.name}-{n}"), n + 1
     target.mkdir(parents=True, mode=0o700)
     with db() as con:
         con.execute("COMMIT")
