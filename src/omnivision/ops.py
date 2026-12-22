@@ -8,7 +8,7 @@ import sys
 import time
 
 from . import adaptive, analyze as az
-from . import (assets, audio, capabilities, captions, color, director, editing, integrations, jobs, media, memory, models, music, ocr,
+from . import (assets, audio, capabilities, captions, color, director, editing, integrations, jobs, media, memory, models, music, music_studio, ocr,
                perf, projects, quality, render, semantics, social, sound, store, styles, transcribe, typography, video, vision,
                voice, workflow)
 from .core import OmniError, cache_clean, cache_status
@@ -40,7 +40,11 @@ REGISTRY: dict[str, dict] = {
                "extract_dialogue": transcribe.extract_dialogue},
     "music": {"analyze_music": music.analyze_music, "detect_instruments": music.detect_instruments,
               "analyze_mix": music.analyze_mix, "analyze_mastering": music.analyze_mastering,
-              "export_reaper": music.export_reaper},
+              "export_reaper": music.export_reaper, "list_genres": music_studio.list_genres, "genre_profile": music_studio.genre_profile,
+              "search_instruments": music_studio.search_instruments, "plugin_catalog": music_studio.plugin_catalog,
+              "generate_midi": music_studio.generate_midi, "create_music_project": music_studio.create_music_project,
+              "mix_music": music_studio.mix_music, "master_music": music_studio.master_music, "critique_music": music_studio.critique_music,
+              "inspect_reaper": music_studio.inspect_reaper, "render_reaper": music_studio.render_reaper, "export_music_midi": music_studio.export_music_midi},
     "social": {"analyze_reel": social.analyze_reel, "analyze_hook": social.analyze_hook,
                "analyze_pacing": social.analyze_pacing, "analyze_cta": social.analyze_cta,
                "suggest_clips": social.suggest_clips, "suggest_thumbnail": social.suggest_thumbnail,

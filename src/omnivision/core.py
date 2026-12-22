@@ -65,6 +65,7 @@ class Config:
     min_free_disk_gb: float = 3.0
     max_gpu_temp_c: int = 84
     music_studio_dir: Path = field(default_factory=lambda: Path.home() / "Music/Production")
+    sonora_dir: Path = field(default_factory=lambda: Path.home() / "Music/SONORA")
     remotion_dir: Path = field(default_factory=lambda: Path.home() / "VideoStudio/remotion")
 
     @property
