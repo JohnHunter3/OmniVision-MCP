@@ -46,6 +46,11 @@ CATALOG: dict[str, tuple[str, str, str, str, int, str]] = {
                      "movenet.onnx", "Pose corporal (17 pontos)", "Apache-2.0", 10, "people"),
     "segment-u2netp": ("https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
                        "u2netp.onnx", "Recorte do assunto principal", "Apache-2.0", 5, "people"),
+    "tts-supertonic": (f"{_SHERPA}/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+                       "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+                       "Narração em 31 idiomas, 10 vozes (Supertonic 3, int8)", "OpenRAIL-M", 128, "voice"),
+    "speech-denoiser": (f"{_SHERPA}/speech-enhancement-models/dpdfnet2_48khz_hr.onnx", "dpdfnet2_48khz_hr.onnx",
+                        "Redução de ruído em fala, 48 kHz (DPDFNet-2)", "Apache-2.0", 11, "voice"),
 }
 # Modelos Whisper já presentes no sistema são reaproveitados.
 WHISPER_DIRS = [Path.home() / ".local/share/joao-media/models",

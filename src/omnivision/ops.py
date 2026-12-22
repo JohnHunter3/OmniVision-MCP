@@ -9,7 +9,8 @@ import time
 
 from . import adaptive, analyze as az
 from . import (assets, audio, capabilities, captions, color, director, editing, integrations, jobs, media, memory, models, music, ocr,
-               perf, projects, quality, render, semantics, social, sound, store, styles, transcribe, typography, video, vision, workflow)
+               perf, projects, quality, render, semantics, social, sound, store, styles, transcribe, typography, video, vision,
+               voice, workflow)
 from .core import OmniError, cache_clean, cache_status
 
 REGISTRY: dict[str, dict] = {
@@ -30,6 +31,8 @@ REGISTRY: dict[str, dict] = {
               "classify_audio": audio.classify_audio, "voice_music_balance": audio.voice_music_balance,
               "render_audio_image": audio.render_audio_image, "report_markdown": audio.report_markdown,
               "separate_audio_sources": audio.separate_sources},
+    "voice": {"list_voices": voice.list_voices, "narrate": voice.narrate, "clean_voice": voice.clean_voice, "edit_audio": voice.edit_audio,
+              "mix_audio": voice.mix_audio, "master_audio": voice.master_audio},
     "speech": {"transcribe": transcribe.transcribe, "detect_language": transcribe.detect_language,
                "generate_subtitles": transcribe.export_subtitles,
                "align_transcript": transcribe.align_transcript,
