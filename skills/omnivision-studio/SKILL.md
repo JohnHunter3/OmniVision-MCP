@@ -20,7 +20,7 @@ description: Criar, editar, montar, revisar e exportar vídeo, animação, músi
 | Thumbnail, post, carrossel, story | `create_design`, `create_thumbnail`, `create_carousel`, `validate_design` |
 | Título 3D, contador, gráfico | `create_motion_graphics`; cena livre: `create_blender_scene` |
 | Narração e limpeza de voz | `narrate`, `clean_voice` |
-| Abrir em outro editor | `export_project` (otio, kdenlive, mlt, edl, blender) |
+| Abrir em outro editor | `export_project` (otio, kdenlive, mlt, edl, blender, davinci) |
 
 Render, música e fluxos longos: use `background=true` e acompanhe por `jobs`.
 

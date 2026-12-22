@@ -1032,7 +1032,7 @@ def _measure(root: ET.Element, boxes: dict, background: Path, full: Path) -> dic
         size = float((re.match(r"[\d.]+", _prop(chain, "font-size", "16")) or ["16"])[0])
         families.add(_prop(chain, "font-family", "sans-serif").split(",")[0].strip("'\" ").lower())
         spans = [s for s in el if _tag(s) == "tspan" and "".join(s.itertext()).strip()] or [el]
-        worst, color = None, ""
+        worst = None
         large = size >= max(32.0, unit * .045)
         for s in spans:
             sbox = boxes.get(s.get("id")) or box
@@ -1053,7 +1053,7 @@ def _measure(root: ET.Element, boxes: dict, background: Path, full: Path) -> dic
             ratios = (np.maximum(a, b) + .05) / (np.minimum(a, b) + .05)
             value = round(float(np.percentile(ratios, 10)), 2)
             if worst is None or value < worst:
-                worst, color = value, fill
+                worst = value
         need = 3.0 if large else 4.5
         bx, by, bww, bhh = (v * k for v in box)
         seen = changed[max(0, int(by)):max(0, int(by + bhh) + 1), max(0, int(bx)):max(0, int(bx + bww) + 1)]

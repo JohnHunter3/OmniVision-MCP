@@ -139,7 +139,7 @@ def compose(spec: dict) -> dict:
         marks.append((bar * 4, (bar + n) * 4, title))
         full = "tudo" in layers
         for b in range(bar, bar + n):
-            q, c, v = b * 4, prog[b % len(prog)], voicing[b]
+            q, v = b * 4, voicing[b]
             if on("harmonia"):
                 how = "sustain" if title in ("Intro", "Pausa", "Final") and touch != "arp" else touch
                 base = 62 + 8 * full
