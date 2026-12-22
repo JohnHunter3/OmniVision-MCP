@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import difflib
 import inspect
+import sys
+import time
 
-from . import analyze as az
-from . import audio, integrations, media, models, music, ocr, social, transcribe, video, vision
+from . import adaptive, analyze as az
+from . import (assets, audio, capabilities, captions, color, director, editing, integrations, jobs, media, memory, models, music, ocr,
+               perf, projects, quality, render, semantics, social, sound, store, styles, transcribe, typography, video, vision, workflow)
 from .core import OmniError, cache_clean, cache_status
 
 REGISTRY: dict[str, dict] = {
@@ -39,9 +43,47 @@ REGISTRY: dict[str, dict] = {
                "suggest_clips": social.suggest_clips, "suggest_thumbnail": social.suggest_thumbnail,
                "analyze_caption_readability": social.analyze_caption_readability,
                "analyze_social_format": social.analyze_social_format},
-    "edit": {"export_edit": integrations.export_edit, "providers": integrations.providers},
+    "semantic": {"semantic_search": semantics.semantic_search, "describe_content": semantics.describe_content,
+                 "analyze_people": semantics.analyze_people, "segment_subject": semantics.segment_subject,
+                 "detect_changes": semantics.detect_changes, "spatial_relations": semantics.spatial_relations},
+    "style": {"analyze_reference": styles.analyze_reference, "analyze_editing_style": editing.editing_summary,
+              "analyze_typography": typography.analyze_typography, "analyze_sound_design": sound.analyze_sound_design,
+              "analyze_color_grade": color.analyze_color_grade, "extract_style": styles.extract_style, "save_style": styles.save_style,
+              "get_style": styles.get_style, "list_styles": styles.list_styles, "compare_styles": styles.compare_styles,
+              "merge_styles": styles.merge_styles, "delete_style": styles.delete_style, "apply_style": styles.apply_style,
+              "generate_edit_plan": styles.generate_edit_plan},
+    "edit": {"export_edit": integrations.export_edit, "providers": integrations.providers, "generate_timeline": director.generate_timeline,
+             "remove_silence": director.remove_silence, "auto_reframe": director.auto_reframe, "synchronize_music": director.synchronize_music,
+             "match_color": color.match_color, "auto_correct_color": color.auto_correct, "generate_captions": captions.generate,
+             "list_fonts": captions.available_fonts, "make_sfx": sound.make_sfx, "plan_sound_design": sound.plan_sound_design,
+             "export_master": render.export_master},
+    "project": {"create_project": projects.create_project, "list_projects": projects.list_projects, "get_project": projects.get_project,
+                "add_sources": projects.add_sources, "start_edit": workflow.start_edit, "get_edit": workflow.get_edit,
+                "save_timeline": projects.save_timeline, "load_timeline": projects.load_timeline, "edit_project": workflow.edit_project,
+                "correct_captions": workflow.correct_captions, "render_preview": workflow.render_preview, "render_final": workflow.render_final,
+                "export_project": workflow.export_project, "review_project": workflow.review_project,
+                "create_variations": director.create_variations, "restore_version": projects.restore_version,
+                "duplicate_project": projects.duplicate_project, "archive_project": projects.archive_project, "produce": workflow.produce},
+    "director": {"create_brief": director.create_brief, "generate_script": director.generate_script,
+                 "generate_storyboard": director.generate_storyboard, "production_plan": director.production_plan, "repurpose": director.repurpose},
+    "quality": {"validate_media": quality.validate_media, "review_render": quality.review_render, "suggest_corrections": quality.suggest_corrections,
+                "apply_corrections": quality.apply_corrections, "run_quality_cycle": quality.run_quality_cycle,
+                "compare_versions": quality.compare_versions, "fidelity": quality.fidelity},
+    "memory": {"remember": memory.remember, "recall": memory.recall, "forget": memory.forget, "learn_preference": memory.learn_preference,
+               "register_feedback": memory.register_feedback, "judge_result": memory.judge_result, "get_creative_profile": memory.get_profile,
+               "explain_preference": memory.explain_preference, "export_profile": memory.export_profile, "import_profile": memory.import_profile,
+               "reset_profile": memory.reset_profile},
+    "library": {"index_folder": assets.index_folder, "search_assets": assets.search_assets, "tag_asset": assets.tag_asset,
+                "find_duplicates": assets.find_duplicates, "forget_folder": assets.forget_folder, "library_status": assets.library_status},
+    "jobs": {"submit_job": jobs.submit, "submit_workflow": jobs.submit_workflow, "get_job": jobs.get_job, "list_jobs": jobs.list_jobs,
+             "cancel_job": jobs.cancel_job, "resume_job": jobs.resume_job, "wait_job": jobs.wait, "purge_jobs": jobs.purge},
+    "learning": {"recommend_strategy": adaptive.recommend, "experiment": adaptive.experiment, "regressions": adaptive.regressions,
+                 "run_history": adaptive.history},
     "system": {"cache_status": cache_status, "cache_clean": cache_clean, "models_status": models.status,
-               "get_metadata": media.get_metadata, "build_timeline": az.timeline},
+               "get_metadata": media.get_metadata, "build_timeline": az.timeline, "get_system_status": perf.system_status,
+               "get_capabilities": capabilities.get_capabilities, "list_integrations": capabilities.list_integrations,
+               "list_plugins": capabilities.list_plugins, "run_diagnostics": capabilities.run_diagnostics,
+               "backup": store.backup, "list_backups": store.list_backups, "restore_backup": store.restore},
 }
 FLAT = {name: fn for group in REGISTRY.values() for name, fn in group.items()}
 # nomes usados na especificação que são aliases de operações existentes
@@ -55,7 +97,16 @@ ALIASES = {"analyze_waveform": "analyze_audio", "analyze_spectrum": "analyze_aud
            "detect_beats": "analyze_music", "detect_downbeats": "analyze_music",
            "analyze_music_structure": "analyze_music", "extract_music_timeline": "analyze_music",
            "analyze_short_video": "analyze_reel", "compare_social_videos": "compare_videos",
-           "detect_visual_effects": "detect_transitions", "analyze_visual": "analyze_visual_quality"}
+           "detect_visual_effects": "detect_transitions", "analyze_visual": "analyze_visual_quality",
+           "forget_preference": "forget", "approve_result": "judge_result", "reject_result": "judge_result", "edit_video": "edit_project",
+           "apply_color_grade": "match_color", "generate_edit_plan_from_style": "generate_edit_plan", "detect_problems": "review_render",
+           "search_projects": "list_projects", "list_models": "models_status", "manage_cache": "cache_clean", "get_job_status": "get_job",
+           "analyze_social_content": "analyze_reel", "detect_sound_design": "analyze_sound_design"}
+FIXED = {"approve_result": {"approved": True}, "reject_result": {"approved": False}}  # parâmetros implícitos no nome
+# consultas e operações que só esperam ou coordenam outras
+QUIET = {*REGISTRY["memory"], *REGISTRY["jobs"], *REGISTRY["learning"], "list_projects", "get_project", "get_edit", "produce",
+         "get_system_status", "get_capabilities", "cache_status", "models_status", "library_status", "search_assets"}
+LIGHT = 1.0  # operações mais rápidas que isso não entram no histórico de desempenho
 FLAT["compare_videos"] = social.compare_videos
 REGISTRY["social"]["compare_videos"] = social.compare_videos
 
@@ -75,13 +126,39 @@ def describe(group: str = "") -> dict:
     return out
 
 
-def run(operation: str, params: dict) -> dict | list:
+def _find(operation: str, params: dict) -> tuple:
     name = ALIASES.get(operation, operation)
     fn = FLAT.get(name)
     if not fn:
-        raise OmniError(f"Operação desconhecida: {operation}. Use list_operations.")
+        close = difflib.get_close_matches(operation, [*FLAT, *ALIASES], 3)
+        raise OmniError(f"Operação desconhecida: {operation}. " + (f"Parecidas: {', '.join(close)}." if close else "Use list_operations."))
+    params = FIXED.get(operation, {}) | params
     try:
         inspect.signature(fn).bind(**params)
     except TypeError as exc:
-        raise OmniError(f"Parâmetros inválidos para {name}: {exc}") from exc
-    return fn(**params)
+        raise OmniError(f"Parâmetros inválidos para {name}: {exc}. Aceita: {', '.join(inspect.signature(fn).parameters)}") from exc
+    return name, fn, params
+
+
+def check(operation: str, params: dict) -> None:
+    """Confere nome e parâmetros sem executar."""
+    _find(operation, params)
+
+
+def run(operation: str, params: dict, strategy: str = "") -> dict | list:
+    name, fn, params = _find(operation, params)
+    if name in QUIET:
+        return fn(**params)
+    with perf.Meter() as m:
+        error = ""
+        try:
+            return fn(**params)
+        except OmniError as exc:
+            error = str(exc)
+            raise
+        finally:
+            failed = bool(error) or sys.exc_info()[0] is not None
+            took = time.monotonic() - m.started
+            if strategy or took > LIGHT:
+                context = {k: v for k, v in params.items() if isinstance(v, (str, int, float, bool)) and len(str(v)) < 300}
+                adaptive.record(name, strategy or params.get("mode") or "", context, took, m.peak_mb, not failed, error)
