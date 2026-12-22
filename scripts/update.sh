@@ -15,5 +15,5 @@ rollback() { echo "Falhou; voltando para $prev" >&2; git reset --hard "$prev"; d
 trap rollback ERR
 git merge --ff-only '@{u}'
 deps
-.venv/bin/python -m pytest -q -n 4 --dist worksteal tests/test_core.py tests/test_mcp.py
+.venv/bin/python -m pytest -q -x -n 4 --dist worksteal tests/test_core.py tests/test_mcp.py
 .venv/bin/omnivision doctor
