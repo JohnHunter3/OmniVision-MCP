@@ -1,0 +1,34 @@
+name: Bug report / Relatar erro
+description: Report a reproducible problem. Relate um problema reproduzível.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or português. Use synthetic samples. Remove credentials, private media and personal data.
+        Prefira exemplos sintéticos. Remova credenciais, mídia privada e dados pessoais.
+  - type: input
+    id: environment
+    attributes:
+      label: System and versions / Sistema e versões
+      description: Linux distribution, OmniVision version, FFmpeg version and client (CLI, Claude Code, Desktop or Codex).
+      placeholder: CachyOS, OmniVision 1.0.0, FFmpeg 8, CLI
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Como reproduzir
+      placeholder: bash examples/flight-board.sh
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results / Resultado esperado e observado
+    validations:
+      required: true
+  - type: textarea
+    id: excerpt
+    attributes:
+      label: Redacted output / Trecho da saída sem dados pessoais
+      render: text

@@ -1,0 +1,63 @@
+{
+  "analysis_id": "ov_e35ae0798059",
+  "file": "flight.mp4",
+  "mode": "standard",
+  "mode_reason": "modo solicitado",
+  "media": {
+    "type": "video",
+    "duration_s": 6.0,
+    "resolution": "640x360",
+    "orientation": "horizontal",
+    "fps": 24.0,
+    "vfr": false,
+    "video_codec": "mpeg4",
+    "audio": [],
+    "integrity_ok": true
+  },
+  "visual": {
+    "scenes": 3,
+    "cuts": 2,
+    "cuts_per_minute": 20.0,
+    "cut_times_s": [
+      2.0,
+      4.0
+    ],
+    "transitions": [],
+    "black": [],
+    "frozen": [
+      {
+        "start": 0.0,
+        "end": 2.0
+      },
+      {
+        "start": 2.042,
+        "end": 4.0
+      },
+      {
+        "start": 4.042,
+        "end": 6.0
+      }
+    ]
+  },
+  "keyframes_s": [
+    0.625,
+    2.542,
+    4.292
+  ],
+  "on_screen_text": [
+    "00:00.000-00:01.917 FLIGHT 42",
+    "00:02.875-00:03.833 GATE 07",
+    "00:04.792-00:05.750 BOARDING"
+  ],
+  "text_count": 3,
+  "quality": {
+    "brightness": 97.13,
+    "contrast": 32.93,
+    "saturation": 155.43,
+    "sharpness_laplacian": 345.97,
+    "noise_sigma_est": 0.08,
+    "issues": []
+  },
+  "limits": "Medições são objetivas; transcrição, rótulos e música são estimativas. Para interpretar imagens, peça extract_frames; para detalhe, get_timeline/inspect_moment.",
+  "cached": false
+}

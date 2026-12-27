@@ -1,0 +1,21 @@
+name: Feature request / Sugerir melhoria
+description: Describe a workflow you need. Descreva o que você precisa fazer.
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do? / O que você quer fazer?
+      description: Include the task and what gets in your way. Explique a tarefa e a dificuldade.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Example input and desired output / Exemplo de entrada e saída desejada
+      description: Use an invented example. Use um exemplo fictício.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Current workaround or constraints / Alternativa atual ou limitações
