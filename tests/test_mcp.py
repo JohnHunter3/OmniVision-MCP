@@ -106,7 +106,7 @@ def test_two_clients_in_parallel(media):
         async def one():
             async def run(s, _i):
                 return text(await s.call_tool("analyze_video", {
-                    "path": media["horizontal"], "include_contact_sheet": False}))
+                    "path": media["horizontal"], "include_contact_sheet": False, "max_frames": 5}))
 
             out.append(await _session(run))
 

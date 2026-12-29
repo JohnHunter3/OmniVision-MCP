@@ -52,6 +52,23 @@ CATALOG: dict[str, tuple[str, str, str, str, int, str]] = {
     "speech-denoiser": (f"{_SHERPA}/speech-enhancement-models/dpdfnet2_48khz_hr.onnx", "dpdfnet2_48khz_hr.onnx",
                         "Redução de ruído em fala, 48 kHz (DPDFNet-2)", "Apache-2.0", 11, "voice"),
 }
+# SHA-256 do arquivo baixado. Um download diferente é recusado; modelo sem linha aqui é fixado no primeiro uso.
+SHA256 = {
+    "yolox-s": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+    "silero-vad": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+    "audio-tagger": "84baf315b57d61aa69480c4fee878dab54cbc7be3e877db334e65d8b087e23c3",
+    "diar-segmentation": "24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488",
+    "diar-embedding": "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
+    "clip-vision": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+    "clip-text": "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
+    "clip-tokenizer": "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd",
+    "face-yunet": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    "face-expression": "4f61307602fc089ce20488a31d4e4614e3c9753a7d6c41578c854858b183e1a9",
+    "pose-movenet": "1ad4f8d6c2f776a9967db3993c9ca740bc350104f9d37c151dc183fc29a464ad",
+    "segment-u2netp": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+    "tts-supertonic": "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
+    "speech-denoiser": "0b399f8a58dc4d70d8cd97541f5c39869406145193b957d00a03b66070944928",
+}
 # Modelos Whisper já presentes no sistema são reaproveitados.
 WHISPER_DIRS = [Path.home() / ".local/share/joao-media/models",
                 Path.home() / ".local/share/whisper.cpp", Path("/usr/share/whisper.cpp/models")]
@@ -107,7 +124,8 @@ def install(name: str, progress=lambda msg: None) -> Path:
             if expected and part.stat().st_size != expected:
                 raise OmniError(f"Download incompleto de {name}.")
             pin = config().models_dir / f"{name}.sha256"
-            if pin.is_file() and pin.read_text().split()[0] != sha.hexdigest():
+            expected_sha = SHA256.get(name) or (pin.read_text().split()[0] if pin.is_file() else None)
+            if expected_sha and expected_sha != sha.hexdigest():
                 raise OmniError(f"Checksum de {name} difere do registrado; abortado.")
             target = config().models_dir / filename
             if url.endswith(".tar.bz2"):

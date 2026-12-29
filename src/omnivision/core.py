@@ -49,7 +49,8 @@ class Config:
     data_dir: Path = field(default_factory=lambda: _xdg("XDG_DATA_HOME", ".local/share"))
     allowed_dirs: list[Path] = field(default_factory=lambda: [Path.home(), Path("/tmp")])
     denied_dirs: list[Path] = field(default_factory=lambda: [
-        Path.home() / p for p in (".ssh", ".gnupg", ".aws", ".config/gh", ".local/share/keyrings")])
+        Path.home() / p for p in (".ssh", ".gnupg", ".aws", ".config/gh", ".config/gcloud", ".kube", ".docker",
+        ".local/share/keyrings")])
     max_file_gb: float = 20.0
     cache_limit_gb: float = 5.0
     timeout_s: int = 3600
@@ -317,9 +318,12 @@ def file_lock(path: Path):
 
 def write_atomic(path: Path, data: str | bytes) -> None:
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(data.encode() if isinstance(data, str) else data)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data.encode() if isinstance(data, str) else data)
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
 @functools.lru_cache(maxsize=256)
@@ -420,6 +424,14 @@ def cache_clean(everything: bool = False, limit_gb: float | None = None) -> dict
         total -= sizes[d]
         removed += 1
     return {"removed": removed, "size_mb": round(total / 1e6, 2)}
+
+
+def trim_cache() -> None:
+    """Aplica `cache_limit_gb` sem ninguém pedir. Falhar aqui nunca derruba o servidor nem a fila."""
+    try:
+        cache_clean()
+    except Exception:
+        log().exception("limpeza automática do cache")
 
 
 # ----------------------------------------------------------------------------- recursos

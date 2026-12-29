@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import urllib.request
+from urllib.parse import urlsplit
 from functools import lru_cache
 from pathlib import Path
 
@@ -281,6 +282,12 @@ def identify_repeated_elements(path: str) -> dict:
                                for g in groups if len(g) > 1]}
 
 
+def _is_local(url: str) -> bool:
+    """Compara o host de verdade: prefixo de texto aceitaria http://127.0.0.1.exemplo.com."""
+    u = urlsplit(url)
+    return u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost", "::1")
+
+
 def describe_scene(path: str, time_s: float, question: str = "") -> dict:
     """Descrição por modelo de visão local (Ollama), quando houver um instalado."""
     img, pts = load_frame(path, time_s, 768)
@@ -290,7 +297,7 @@ def describe_scene(path: str, time_s: float, question: str = "") -> dict:
                         "multimodal do cliente interpretar a imagem."}
     if not model:
         return fallback
-    if not config().ollama_url.startswith(("http://127.0.0.1", "http://localhost")):
+    if not _is_local(config().ollama_url):
         raise OmniError("ollama_url precisa ser local.")
     body = json.dumps({"model": model, "stream": False, "keep_alive": 0,
                        "prompt": question or "Descreva objetivamente esta imagem em português.",

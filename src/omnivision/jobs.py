@@ -19,7 +19,7 @@ from typing import Any
 
 import fcntl
 
-from .core import Job, OmniError, config, current_job, log
+from .core import Job, OmniError, config, current_job, log, trim_cache
 from .store import db, dumps, new_id
 
 WORKERS = 2
@@ -206,7 +206,10 @@ def ensure_worker() -> bool:
     """Inicia um executor em segundo plano se houver vaga."""
     if os.environ.get("OMNIVISION_NO_WORKER"):
         return False
-    with open(config().data_dir / "worker.log", "ab") as out:
+    path = config().data_dir / "worker.log"
+    if path.is_file() and path.stat().st_size > 5_000_000:
+        path.replace(path.with_suffix(".log.1"))
+    with open(path, "ab") as out:
         subprocess.Popen([sys.executable, "-m", "omnivision.cli", "worker"], stdin=subprocess.DEVNULL, stdout=out,
                          stderr=out, start_new_session=True, cwd="/")
     return True
@@ -325,6 +328,8 @@ def work(idle: float = 3.0) -> int:
                 last = time.monotonic()
             else:
                 time.sleep(0.25)
+        if done:
+            trim_cache()
     finally:
         lock.close()
     return done
