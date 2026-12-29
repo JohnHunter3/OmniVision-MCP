@@ -10,3 +10,9 @@ Desenvolvimento:
 - [ ] Medir a transcrição com voz humana autorizada.
 - [ ] Medir dissoluções, movimento de câmera e rastreamento com vídeo real.
 - [ ] Ver o [ROADMAP](ROADMAP.md).
+
+## 1.1.0
+
+- [x] Annotations, security fixes, packaging, CI files, documentation, demos, benchmarks ([docs/RELEASE_1.1.0.md](docs/RELEASE_1.1.0.md))
+- [ ] Push, pull request and first CI run (needs authorization)
+- [ ] PyPI and MCP Registry (needs authorization)

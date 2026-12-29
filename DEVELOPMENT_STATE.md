@@ -1,3 +1,7 @@
+## 2026-12-29 — 1.1.0 candidate
+
+Branch `feat/v1.1.0`, local. 174 tests passed. Report and pending items: `docs/RELEASE_1.1.0.md`.
+
 # Estado do desenvolvimento
 
 Arquivo de retomada: leia antes de continuar.

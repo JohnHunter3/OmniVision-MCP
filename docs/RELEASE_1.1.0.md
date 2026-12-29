@@ -1,0 +1,68 @@
+# OmniVision MCP 1.1.0 — release candidate report (2026-12-29)
+
+Branch `feat/v1.1.0`, local only. Nothing was pushed, merged, tagged, published or submitted.
+
+## Summary
+
+Security, trust, installation and quality release. No tool or operation removed or renamed; no new features beyond `demo` and
+one catalogued model. 174 tests pass on the reference machine. GitHub Actions workflows are written and **have never run**.
+
+## Initial diagnosis (1.0.0)
+
+| Priority | Finding |
+|---|---|
+| High | No MCP annotations on any of the 15 tools |
+| High | OCR downloaded a model during the first tool call |
+| Medium | Demucs would download its weights during the first tool call (found by independent review) |
+| Medium | `ollama_url` checked by text prefix; proxy variables could reroute the local call |
+| Medium | Cache limit never applied unless asked |
+| Low | Temporary file left on failed atomic write; `worker.log` unbounded; subtitle re-export overwrote edits |
+| Low | Models pinned only on first download; no CI, lint or type check; one order-dependent test |
+
+All fixed. Details in [CHANGELOG.md](../CHANGELOG.md). Annotation matrix: [MCP_ANNOTATIONS.md](MCP_ANNOTATIONS.md).
+
+## Test results
+
+| Check | Result |
+|---|---|
+| Baseline, 1.0.0 | 160 passed, 1 failed (order-dependent test) |
+| Full suite, 1.1.0 | 174 passed |
+| `ruff check`, `mypy` (6 modules) | clean |
+| `twine check` on wheel and sdist | passed |
+| Clean wheel install, `demo` with networking disabled | passed |
+| `pip-audit` | 1 advisory, `pillow` 13.0.0 CVE-2026-137940, no fixed release; affects `ImageMath`, not used here |
+| Independent review of the diff | 4 defects, all fixed |
+
+Benchmarks before and after: [BENCHMARKS.md](BENCHMARKS.md) (no performance change). Demos: [DEMOS.md](DEMOS.md).
+Compatibility: [COMPATIBILITY.md](COMPATIBILITY.md). Installation: [README](../README.md#install-as-a-package).
+
+## Technical pending items
+
+- Heavy dependencies are not split into optional extras; `requires-python` stays at 3.13.
+- mypy covers 6 of the modules.
+- The SONORA subprocess does not react to client cancellation until it ends.
+- The automatic cache trim is LRU over regenerable data; it was not tested against a multi-gigabyte cache.
+- Messages and tool descriptions are still in Portuguese.
+- The full suite was not run with models absent.
+
+## External pending items (need the maintainer's authorization)
+
+Push and pull request, first CI and CodeQL run, PyPI publication, MCP Registry and directory submissions
+([DISTRIBUTION.md](DISTRIBUTION.md)), enabling private vulnerability reporting, filing the
+[contribution ideas](community/CONTRIBUTION_IDEAS.md), a new M8ven assessment.
+
+## Proposed release notes
+
+**v1.1.0 — security, installation and quality.** All 15 MCP tools now declare their annotations. No tool downloads anything
+during use. `omnivision demo` checks an installation end to end, offline. Installable with `uv tool` or `pipx`.
+
+## Files for independent review
+
+`git diff origin/main...feat/v1.1.0`. Look first at `src/omnivision/server.py`, `core.py`, `jobs.py`, `models.py`, `ocr.py`,
+`audio.py`, `vision.py`, `demo.py`, `cli.py`, `.github/workflows/`.
+
+## Recommended next steps
+
+1. Review and push the branch; open the pull request and confirm CI on Ubuntu.
+2. Merge, tag `v1.1.0`, then publish to PyPI.
+3. Submit `server.json` to the MCP Registry after the package is on PyPI.
