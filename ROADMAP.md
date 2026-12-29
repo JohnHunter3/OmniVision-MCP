@@ -2,6 +2,8 @@
 
 Ideias para depois da 1.0, sem data. Pendências concretas estão em [TASKS.md](TASKS.md).
 
+- 2.0: dependências opcionais por funcionalidade; mensagens e descrições em inglês.
+- Publicar no PyPI e no registro oficial do MCP ([docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)).
 - Mais modelos do Remotion, com áudio.
 - Grafo configurável no Natron.
 - Transcrição avaliada com voz humana autorizada.

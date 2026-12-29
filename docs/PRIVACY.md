@@ -6,11 +6,11 @@
   rodam na máquina.
 - A única rede usada pelo código é:
   - o download de modelos, por comando explícito (`omnivision models install`);
-  - a chamada ao `ollama_url`, só se `ollama_vision_model` estiver definido. O padrão é
-    `127.0.0.1`, mas o endereço pode ser outro (ver `CONFIGURATION.md`).
+  - a chamada ao `ollama_url`, só se `ollama_vision_model` estiver definido, e só para endereço local.
 - O Natron roda sem rede (`--unshare=network`).
-- O `scripts/download_models.sh` chama a inicialização do OCR e diz que ela baixa modelos. Os
-  arquivos `.onnx` já estão no pacote `rapidocr` instalado.
+- Não há telemetria.
+- Depois de instalar os pacotes e os modelos, o uso é offline. Sem o modelo `ocr-latin`, o OCR usa o que vem no
+  pacote `rapidocr`, com qualidade menor em acentos, e registra um aviso no log.
 
 Ponto de atenção: o modelo de IA do cliente (Claude, Codex, etc.) recebe o que as ferramentas
 devolvem: textos, transcrições, quadros e metadados. Se esse cliente for um serviço na nuvem,
@@ -22,9 +22,9 @@ Caminhos padrão. Veja `CONFIGURATION.md` para mudar.
 
 | conteúdo | onde | observação |
 |---|---|---|
-| memória criativa (preferências, feedback), estilos, índice do acervo (caminhos, tags, vetores), fila de tarefas e histórico de execuções | `~/.local/share/omnivision/studio.db` | banco SQLite. Sobrevive a `cache clean` e ao `uninstall` |
+| memória criativa (preferências, feedback; sem prazo de expiração), estilos, índice do acervo (caminhos, tags, vetores), fila de tarefas e histórico de execuções | `~/.local/share/omnivision/studio.db` | banco SQLite. Sobrevive a `cache clean` e ao `uninstall` |
 | índice de hashes | `~/.cache/omnivision/index.db` | sem conteúdo de mídia |
-| transcrições, quadros, análises | `~/.cache/omnivision/content/<hash>/` | cache. `cache clean` apaga o mais antigo até o limite |
+| transcrições, quadros, análises | `~/.cache/omnivision/content/<hash>/` | cache. O mais antigo é apagado ao passar de `cache_limit_gb` (ao iniciar o servidor, ao fim da fila e com `cache clean`) |
 | trechos de render | `~/.cache/omnivision/segments/` | `cache clean` mantém até 40% de `cache_limit_gb` |
 | cache de compilação do librosa | `~/.cache/omnivision/numba/` | não é apagado por `cache clean` |
 | modelos | `~/.local/share/omnivision/models/` | com SHA-256 registrado em `<nome>.sha256` |
@@ -34,6 +34,7 @@ Caminhos padrão. Veja `CONFIGURATION.md` para mudar.
 | cópias das configurações dos clientes | `backups/<data>/` com `manifest.json` | feitas antes de cada alteração nos clientes |
 | diagnóstico de integrações | `~/.local/share/omnivision/diagnostics.json` | resultado de `capabilities --test` |
 | log | `~/.local/share/omnivision/omnivision.log` | até 3 arquivos de 1 MB |
+| log da fila | `~/.local/share/omnivision/worker.log` | trocado ao passar de 5 MB |
 | token do modo HTTP | `~/.local/share/omnivision/http_token` | só com `serve --http`; permissão 0600 |
 
 As pastas base de cache e de dados são criadas com permissão 0700. As pastas de projeto usam

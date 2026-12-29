@@ -30,6 +30,26 @@ O instalador termina com `doctor`. Se faltar o `whisper-cli`, o diagnóstico mar
 
 O script cria um vídeo de seis segundos em uma pasta nova dentro de `/tmp` e mostra o caminho. Procure **3 cenas**, **2 cortes** e **3 textos** no JSON. Os tempos do OCR podem variar.
 
+## Instalar como pacote
+
+O pacote **ainda não está no PyPI**. Instale direto do repositório:
+
+```bash
+uv tool install git+https://github.com/JohnHunter3/OmniVision-MCP
+```
+
+```bash
+omnivision doctor
+```
+
+```bash
+omnivision demo
+```
+
+`pipx install` funciona do mesmo jeito. Requer Python 3.13, `ffmpeg` e `ffprobe`. Os modelos são baixados só quando você pede
+(`omnivision models install all`). Depois disso, o uso é offline. Entradas nunca são alteradas; as saídas ficam em
+`~/.cache/omnivision`, `~/.local/share/omnivision` e `~/OmniVision-Studio`.
+
 ## Conecte um assistente
 
 Para baixar o catálogo de modelos, execute `./scripts/download_models.sh` (cerca de 0,9 GB, sem o Demucs). Para registrar apenas um cliente, escolha o comando correspondente e reinicie o aplicativo.

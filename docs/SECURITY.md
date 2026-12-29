@@ -13,7 +13,8 @@ Este documento descreve o que o código faz. Não é uma auditoria. Não há rev
 - A extensão precisa estar na lista de mídia (vídeo, áudio, imagem e legenda).
 - Tamanho máximo: `max_file_gb` (padrão 20 GB).
 
-Bloqueados por padrão: `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config/gh` e `~/.local/share/keyrings`.
+Bloqueados por padrão: `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config/gh`, `~/.config/gcloud`, `~/.kube`, `~/.docker` e
+`~/.local/share/keyrings`.
 
 A análise de pasta (`assets.py`) segue as mesmas regras. Também recusa a pasta pessoal inteira e
 a raiz do sistema.
@@ -77,14 +78,16 @@ ser influenciado mesmo assim. Trate a saída das ferramentas como conteúdo não
 
 ## Modelos e rede
 
-- Download só ocorre por comando explícito (`omnivision models install`). O SHA-256 é registrado no
-  primeiro download e conferido nos seguintes. Checksum diferente aborta a instalação.
-- A única chamada de rede no código, além dos downloads, é ao `ollama_url` (`vision.py`). O padrão
-  é `127.0.0.1`. Se você apontar para outro endereço, as imagens vão para ele.
+- Download só ocorre por comando explícito (`omnivision models install`). Nenhuma ferramenta MCP baixa nada.
+- Os modelos publicados em releases têm o SHA-256 fixado no código. O `whisper-small` é registrado no primeiro download e
+  conferido nos seguintes. Checksum diferente aborta a instalação.
+- A única chamada de rede fora dos downloads é ao `ollama_url` (`vision.py`), aceito apenas se o host for `127.0.0.1`,
+  `localhost` ou `::1`.
 
 ## Limites conhecidos
 
 - O padrão de `allowed_dirs` cobre a pasta pessoal inteira. Restrinja se quiser.
+- Não há sandbox para o `subprocess` do SONORA: o cancelamento só é percebido quando ele termina.
 - A lista de `denied_dirs` é curta. Outros arquivos sensíveis da pasta pessoal não são bloqueados.
 - Conteúdo lido pelas ferramentas é enviado ao cliente de IA. Se o cliente for um serviço na nuvem,
   esse conteúdo sai da máquina (ver `PRIVACY.md`).

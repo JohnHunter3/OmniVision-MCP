@@ -16,7 +16,7 @@
 
 You need **Linux**, Git, [uv](https://docs.astral.sh/uv/), FFmpeg with `ffprobe` and the `drawtext` filter, and a font such as DejaVu Sans. The installer uses Python 3.13. Install `whisper-cli` from whisper.cpp for speech transcription. The demo is silent and needs no API key or GPU.
 
-Run these commands from a directory where you want to keep the checkout. This installs the CLI in a virtual environment, links it at `~/.local/bin/omnivision` and skips client registration and the optional model catalog. Package installation and first-time OCR setup may need a network connection.
+Run these commands from a directory where you want to keep the checkout. This installs the CLI in a virtual environment, links it at `~/.local/bin/omnivision` and skips client registration and the optional model catalog. Package installation needs a network connection.
 
 ```bash
 git clone https://github.com/JohnHunter3/OmniVision-MCP.git
@@ -29,6 +29,41 @@ bash examples/flight-board.sh
 The installer ends with `doctor`. It reports `FALTA` and exits with code 1 if `whisper-cli` is missing. If that is the only missing requirement, you can still run the silent demo.
 
 The script creates a six-second clip in a fresh folder under `/tmp` and prints its path. Look for **3 scenes**, **2 cuts** and **3 lines of text** in the JSON. OCR times may vary. Some diagnostics and event labels are in Portuguese.
+
+## Install as a package
+
+The package is **not on PyPI yet**. Until it is, install from the repository with either tool, then check the result:
+
+```bash
+uv tool install git+https://github.com/JohnHunter3/OmniVision-MCP
+```
+
+```bash
+pipx install git+https://github.com/JohnHunter3/OmniVision-MCP
+```
+
+```bash
+omnivision doctor
+```
+
+```bash
+omnivision demo
+```
+
+This needs Python 3.13, `ffmpeg` and `ffprobe`. Models are a separate, explicit download (`omnivision models install all`, about
+0.9 GB). Upgrade with `uv tool upgrade omnivision-mcp` or `pipx upgrade omnivision-mcp`; remove with `uv tool uninstall` or
+`pipx uninstall`. Data stays in `~/.local/share/omnivision` and `~/.cache/omnivision`.
+
+## Offline, downloads and files
+
+| | |
+|---|---|
+| Works offline | Everything, after packages and models are installed. `omnivision demo` passes with networking disabled |
+| Needs a download | Python packages; models, only with `omnivision models install`; Demucs, only if you ask for it |
+| Writes files | Cache in `~/.cache/omnivision`; exports, models and database in `~/.local/share/omnivision`; projects in `~/OmniVision-Studio`. Inputs are never modified |
+| Experimental | Speaker separation, camera motion, facial expression, beat/key/chord estimates, DaVinci delivery (not validated inside Resolve) |
+
+[Demos](docs/DEMOS.md) · [Compatibility](docs/COMPATIBILITY.md) · [Tool annotations](docs/MCP_ANNOTATIONS.md)
 
 ## Connect an assistant
 
@@ -84,4 +119,4 @@ Try the flight demo on a different Linux distribution. If the text or cuts diffe
 - **Workflows** · [Recipes](docs/WORKFLOWS.md) · [15 MCP tools](docs/MCP_TOOLS.md) · [Creative memory](docs/CREATIVE_MEMORY.md) · [Integrations](docs/INTEGRATIONS.md)
 - **System** · [Configuration](docs/CONFIGURATION.md) · [Performance](docs/PERFORMANCE.md) · [Models](docs/MODEL_CATALOG.md) · [Plugins](docs/PLUGIN_CATALOG.md)
 - **Trust** · [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md) · [Third-party licenses](docs/THIRD_PARTY_LICENSES.md) · [Limitations](docs/LIMITATIONS.md)
-- **Development** · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Decisions](DECISIONS.md) · [Tasks](TASKS.md)
+- **Development** · [Development guide](docs/DEVELOPMENT.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Decisions](DECISIONS.md) · [Tasks](TASKS.md)

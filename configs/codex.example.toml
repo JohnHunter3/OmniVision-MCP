@@ -1,0 +1,4 @@
+[mcp_servers.omnivision]
+command = "/home/YOUR_USER/.local/bin/omnivision"
+args = ["serve"]
+tool_timeout_sec = 900
