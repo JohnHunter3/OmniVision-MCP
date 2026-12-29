@@ -35,6 +35,7 @@ Changelog = "https://github.com/JohnHunter3/OmniVision-MCP/blob/main/CHANGELOG.m
 
 [project.scripts]
 omnivision = "omnivision.cli:main"
+omnivision-mcp = "omnivision.cli:main"  # nome do pacote: `uvx omnivision-mcp serve`
 
 [tool.hatch.version]
 path = "src/omnivision/__init__.py"

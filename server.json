@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.JohnHunter3/omnivision-mcp",
+  "title": "OmniVision MCP",
+  "description": "Local video and audio analysis and editing over MCP. Linux only.",
+  "version": "1.1.0",
+  "repository": {
+    "url": "https://github.com/JohnHunter3/OmniVision-MCP",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "omnivision-mcp",
+      "version": "1.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        }
+      ]
+    }
+  ]
+}
