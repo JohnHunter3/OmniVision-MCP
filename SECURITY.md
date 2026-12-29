@@ -12,6 +12,14 @@ smallest synthetic file that reproduces the problem. Never attach personal media
 
 This is a volunteer project: there is no response-time guarantee and no bug bounty.
 
+## Accepted advisories
+
+| Advisory | Package | Why accepted | Owner | Review by |
+|---|---|---|---|---|
+| GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) | Pillow 13.0.0 | No fixed release on 2026-12-29. A crafted image can crash `ImageMath` divide or modulo, which OmniVision does not call | @JohnHunter3 | 2027-01-29 |
+
+The dependency audit ignores only this ID. The audit is therefore **not** clean without reservation.
+
 ## What the server enforces
 
 Path allow and deny lists, output only inside OmniVision folders, no shell, process timeouts and cancellation, loopback-only

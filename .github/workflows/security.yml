@@ -26,5 +26,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      # CVE-2026-137940 (Pillow 13.0.0): no fixed release yet; only ImageMath divide/modulo, which this project does not use.
+      # Accepted risk, GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940: Pillow 13.0.0 is the newest release and is listed as last affected.
+      # Only ImageMath divide/modulo, not used by this project. Owner: @JohnHunter3. Review by 2027-01-29 (see SECURITY.md).
       - run: pip install pip-audit && pip-audit -r requirements.lock --ignore-vuln CVE-2026-137940
