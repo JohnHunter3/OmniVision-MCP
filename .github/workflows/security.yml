@@ -1,0 +1,30 @@
+name: Security
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+jobs:
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: python, javascript-typescript
+      - uses: github/codeql-action/analyze@v4
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # CVE-2026-137940 (Pillow 13.0.0): no fixed release yet; only ImageMath divide/modulo, which this project does not use.
+      - run: pip install pip-audit && pip-audit -r requirements.lock --ignore-vuln CVE-2026-137940

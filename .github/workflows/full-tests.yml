@@ -1,0 +1,20 @@
+# Whole suite, on demand only. Tests whose models or desktop programs are absent are skipped.
+name: Full tests
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu fontconfig inkscape
+      - run: pip install -e ".[dev]"
+      - run: pytest -q -n auto
