@@ -452,7 +452,7 @@ def gpu_usable() -> bool:
     if mode == "never":
         return False
     gpu = gpu_info()
-    return bool(gpu) and (mode == "always" or gpu["vram_free_mb"] >= config().min_free_vram_mb)
+    return gpu is not None and (mode == "always" or gpu["vram_free_mb"] >= config().min_free_vram_mb)
 
 
 def uses_librosa(fn):

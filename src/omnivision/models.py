@@ -17,6 +17,8 @@ _SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 CATALOG: dict[str, tuple[str, str, str, str, int, str]] = {
     "yolox-s": ("https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx",
                 "yolox_s.onnx", "Detecção de objetos (80 classes COCO)", "Apache-2.0", 36, "core"),
+    "ocr-latin": ("https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+                  "latin_PP-OCRv5_rec_mobile.onnx", "Leitura de texto em alfabeto latino (PP-OCRv5)", "Apache-2.0", 8, "core"),
     "silero-vad": (f"{_SHERPA}/asr-models/silero_vad.onnx", "silero_vad.onnx",
                    "Detecção de voz", "MIT", 1, "core"),
     "audio-tagger": (f"{_SHERPA}/audio-tagging-models/sherpa-onnx-ced-tiny-audio-tagging-2024-04-19.tar.bz2",
@@ -54,6 +56,7 @@ CATALOG: dict[str, tuple[str, str, str, str, int, str]] = {
 }
 # SHA-256 do arquivo baixado. Um download diferente é recusado; modelo sem linha aqui é fixado no primeiro uso.
 SHA256 = {
+    "ocr-latin": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
     "yolox-s": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
     "silero-vad": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
     "audio-tagger": "84baf315b57d61aa69480c4fee878dab54cbc7be3e877db334e65d8b087e23c3",

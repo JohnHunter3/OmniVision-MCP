@@ -11,7 +11,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .core import cached, config, current_job, heavy_slot, safe_path
+from . import models
+from .core import cached, config, current_job, heavy_slot, log, safe_path
 from .media import get_metadata, iter_frames, load_frame
 from .video import detect_scenes
 
@@ -32,12 +33,24 @@ def tags_for(text: str) -> list[str]:
     return [name for name, rx in PATTERNS.items() if re.search(rx, text, re.I)]
 
 
+def latin_model() -> Path | None:
+    """O modelo instalado por `omnivision models install ocr-latin` ou o que versões anteriores deixaram no pacote."""
+    import rapidocr
+    packaged = Path(rapidocr.__file__).parent / "models" / models.CATALOG["ocr-latin"][1]
+    return models.path_of("ocr-latin") or (packaged if packaged.is_file() else None)
+
+
 @lru_cache(maxsize=1)
 def engine():
+    """Nunca baixa nada: sem o modelo latino, usa o que vem dentro do rapidocr."""
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
-    e = RapidOCR(params={"Rec.lang_type": LangRec.LATIN, "Rec.ocr_version": OCRVersion.PPOCRV5,
-                            "Rec.model_type": ModelType.MOBILE, "Global.log_level": "critical",
-                            "EngineConfig.onnxruntime.intra_op_num_threads": config().threads})
+    params = {"Global.log_level": "critical", "EngineConfig.onnxruntime.intra_op_num_threads": config().threads}
+    if found := latin_model():
+        params |= {"Rec.lang_type": LangRec.LATIN, "Rec.ocr_version": OCRVersion.PPOCRV5,
+                   "Rec.model_type": ModelType.MOBILE, "Rec.model_path": str(found)}
+    else:
+        log().warning("modelo ocr-latin ausente: usando o OCR embutido. Rode: omnivision models install ocr-latin")
+    e = RapidOCR(params=params)
     e(np.full((64, 64, 3), 255, np.uint8))  # o detector só carrega no primeiro uso
     return e
 

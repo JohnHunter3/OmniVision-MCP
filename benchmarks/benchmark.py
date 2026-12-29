@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Benchmark reproduzível com mídia sintética (60 s, 1080x1920, fala + cortes). Cache isolado."""
+"""Reproducible benchmark on synthetic media (1080x1920, speech and cuts), with an isolated cache.
+
+    python benchmarks/benchmark.py                                  # 60 s, quick/standard/deep
+    python benchmarks/benchmark.py --seconds 15 60 300 --modes quick standard --out /tmp/r.json
+    PYTHONPATH=/other/checkout/src python benchmarks/benchmark.py   # measure another version
+"""
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
+import platform
 import subprocess
 import sys
 import tempfile
@@ -19,19 +26,30 @@ sys.path.insert(0, str(ROOT / "tests"))
 import synth  # noqa: E402
 
 
-def make_media(d: Path) -> Path:
-    parts = []
+def make_media(d: Path, seconds: int) -> Path:
     colors = ["0x204080", "0x803020", "0x206030", "0x505050"]
+    base = []
     for i in range(12):
-        parts.append(d / f"p{i}.mp4")
-        synth.scene(parts[-1], colors[i % 4], f"OFERTA {i + 1}: R$ {100 + i},90", "1080x1920", 5.0,
-                    f"drawbox=x=100+{i % 4}*180:y=300+{i % 5}*220:w=360:h=360:color=white@0.5:t=fill")
-    voice, padded = d / "v.wav", d / "v60.wav"
-    synth.speech(voice, " ".join([synth.SPEECH] * 10))
-    synth.ff("-i", voice, "-af", "apad", "-t", "60", padded)
-    out = d / "bench60.mp4"
-    synth.concat(parts, out, padded)
+        base.append(d / f"p{i}.mp4")
+        if not base[-1].exists():
+            synth.scene(base[-1], colors[i % 4], f"OFERTA {i + 1}: R$ {100 + i},90", "1080x1920", 5.0,
+                        f"drawbox=x=100+{i % 4}*180:y=300+{i % 5}*220:w=360:h=360:color=white@0.5:t=fill")
+    voice, padded = d / f"v{seconds}.wav", d / f"a{seconds}.wav"
+    synth.speech(voice, " ".join([synth.SPEECH] * max(1, seconds // 6)))
+    synth.ff("-i", voice, "-af", "apad", "-t", str(seconds), padded)
+    out = d / f"bench{seconds}.mp4"
+    synth.concat([base[i % 12] for i in range(max(1, seconds // 5))], out, padded)
     return out
+
+
+def versions() -> dict:
+    from importlib.metadata import version
+
+    import omnivision
+    ffmpeg = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout.split()[2]
+    return {"omnivision": omnivision.__version__, "source": str(Path(omnivision.__file__).parent),
+            "python": platform.python_version(), "ffmpeg": ffmpeg, "kernel": platform.release(),
+            **{p: version(p) for p in ("mcp", "numpy", "opencv-python-headless", "onnxruntime", "rapidocr", "librosa", "sherpa-onnx")}}
 
 
 def vram_used() -> int:
@@ -82,40 +100,37 @@ def measure(cmd: list[str], env: dict) -> dict:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--seconds", type=int, nargs="+", default=[60])
+    ap.add_argument("--modes", nargs="+", default=["quick", "standard", "deep"])
+    ap.add_argument("--out", type=Path, default=ROOT / "benchmarks/results.json")
+    args = ap.parse_args()
+    real_models = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "omnivision/models"
+    results: dict = {"versions": versions(), "load_average_at_start": os.getloadavg()[0], "videos": {}}
     with tempfile.TemporaryDirectory(prefix="omnibench-") as tmp:
         d = Path(tmp)
-        media = make_media(d)
-        real_models = Path.home() / ".local/share/omnivision/models"
-        results: dict = {"media": {"duration_s": 60, "resolution": "1080x1920",
-                                   "size_mb": round(media.stat().st_size / 1e6, 2)}, "runs": {}}
-        for mode in ("quick", "standard", "deep"):
-            env = dict(os.environ, XDG_CACHE_HOME=str(d / f"cache-{mode}"), XDG_DATA_HOME=str(d / "data"),
-                       OMNIVISION_ALLOWED_DIRS=tmp)
-            (d / "data/omnivision").mkdir(parents=True, exist_ok=True)
-            link = d / "data/omnivision/models"
-            if not link.exists():
-                link.symlink_to(real_models)
-            cmd = [sys.executable, "-m", "omnivision.cli", "analyze", str(media), "--mode", mode]
-            cold = measure(cmd, env)
-            warm = measure(cmd, env)
-            summary = json.loads(cold.pop("stdout"))
-            warm.pop("stdout")
-            full = measure([*cmd, "--full"], env).pop("stdout")
-            cache = sum(f.stat().st_size for f in (d / f"cache-{mode}").rglob("*") if f.is_file())
-            compact = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
-            results["runs"][mode] = {
-                "cold": cold, "cached": warm, "cache_mb": round(cache / 1e6, 2),
-                "summary_chars": len(compact), "full_json_chars": len(full),
-                "warnings": summary.get("warnings", [])}
-            print(mode, json.dumps(results["runs"][mode]), flush=True)
-    # tokens aproximados: texto = chars/4; imagem = largura*altura/750
-    standard = results["runs"]["standard"]
-    results["context_estimate"] = {
-        "summary_tokens": standard["summary_chars"] // 4, "full_json_tokens": standard["full_json_chars"] // 4,
-        "one_frame_per_second_768x1365_tokens": 60 * (768 * 1365 // 750), "note": "estimativas"}
-    out = ROOT / "benchmarks/results.json"
-    out.write_text(json.dumps(results, indent=1) + "\n")
-    print(json.dumps(results["context_estimate"]))
+        (d / "data/omnivision").mkdir(parents=True)
+        (d / "data/omnivision/models").symlink_to(real_models)
+        for seconds in args.seconds:
+            media = make_media(d, seconds)
+            video = results["videos"][f"{seconds}s"] = {"resolution": "1080x1920", "size_mb": round(media.stat().st_size / 1e6, 2), "runs": {}}
+            for mode in args.modes:
+                cache_dir = d / f"cache-{seconds}-{mode}"
+                env = dict(os.environ, XDG_CACHE_HOME=str(cache_dir), XDG_DATA_HOME=str(d / "data"), OMNIVISION_ALLOWED_DIRS=tmp)
+                cmd = [sys.executable, "-m", "omnivision.cli", "analyze", str(media), "--mode", mode]
+                cold = measure(cmd, env)
+                warm = measure(cmd, env)
+                summary = json.loads(cold.pop("stdout"))
+                warm.pop("stdout")
+                full = json.loads(measure([*cmd, "--full"], env).pop("stdout"))["results"]
+                cache = sum(f.stat().st_size for f in cache_dir.rglob("*") if f.is_file())
+                video["runs"][mode] = {
+                    "cold": cold, "cached": warm, "cache_mb": round(cache / 1e6, 2),
+                    "summary_chars": len(json.dumps(summary, ensure_ascii=False, separators=(",", ":"))),
+                    "quality": {k: len(v) for k, v in full.items() if isinstance(v, (list, dict, str))},
+                    "warnings": summary.get("warnings", [])}
+                print(seconds, mode, json.dumps(video["runs"][mode]), flush=True)
+    args.out.write_text(json.dumps(results, indent=1) + "\n")
 
 
 if __name__ == "__main__":

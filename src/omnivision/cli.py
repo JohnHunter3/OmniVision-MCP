@@ -19,6 +19,18 @@ def _print(obj) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=2))
 
 
+FIX = {"ffmpeg": "sudo pacman -S ffmpeg  |  sudo apt install ffmpeg", "ffprobe": "vem com o ffmpeg",
+       "whisper-cli": "Arch: yay -S whisper.cpp  |  compile https://github.com/ggml-org/whisper.cpp (sem ele não há transcrição)"}
+
+
+def _first_line(cmd: list[str]) -> str:
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return out.splitlines()[0] if out else ""
+
+
 def doctor() -> int:
     from . import models
     from .integrations import providers
@@ -31,6 +43,16 @@ def doctor() -> int:
         found = shutil.which(name)
         ok &= bool(found) or not required
         print(f"  [{'ok' if found else 'FALTA' if required else '--'}] {name}: {found or 'não encontrado'}")
+        if required and not found:
+            print(f"        correção: {FIX[name]}")
+    print(f"  Python {sys.version.split()[0]} (mínimo 3.13)")
+    if shutil.which("ffmpeg"):
+        version = _first_line(["ffmpeg", "-version"])
+        print(f"  {version.split(' Copyright')[0]}")
+        encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=20).stdout
+        print(f"  NVENC no ffmpeg: {'sim' if 'h264_nvenc' in encoders else 'não (render usa CPU)'}")
+    free = shutil.disk_usage(config().data_dir).free / 1024**3
+    print(f"  disco livre: {free:.1f} GB (mínimo para gravar: {config().min_free_disk_gb} GB)")
     for mod in ("mcp", "cv2", "onnxruntime", "rapidocr", "librosa", "sherpa_onnx"):
         try:
             __import__(mod)
@@ -43,6 +65,8 @@ def doctor() -> int:
     print(f"  RAM disponível: {ram_available_mb()} MB")
     for m in models.status():
         print(f"  [{'ok' if m['installed'] else '--'}] modelo {m['name']} ({m['license']}, {m['size_mb']} MB)")
+    if missing := [m["name"] for m in models.status() if not m["installed"] and m["group"] in ("core", "asr")]:
+        print(f"  indisponível sem estes modelos. Correção: omnivision models install {' '.join(missing)}")
     print(f"  cache: {cache_status()}")
     for client, cmd in (("Claude Code", ["claude", "mcp", "get", "omnivision"]),
                         ("Codex", ["codex", "mcp", "get", "omnivision"])):
@@ -111,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     md.add_argument("action", choices=["list", "install"])
     md.add_argument("names", nargs="*", help="nome(s), 'all' ou 'demucs'")
     add("benchmark", "benchmark reproduzível com mídia sintética")
+    add("demo", "cria um vídeo curto, analisa e confere o resultado (sem rede nem GPU)")
     up = add("update", "atualiza a instalação (git pull + dependências + testes), com volta automática se falhar")
     up.add_argument("--yes", action="store_true", help="não pergunta antes de aplicar")
     add("version", "mostra a versão")
@@ -151,6 +176,11 @@ def main(argv: list[str] | None = None) -> int:
             return panel(args.port, not args.no_browser)
         elif cmd == "doctor":
             return doctor()
+        elif cmd == "demo":
+            from .demo import demo
+            r = demo()
+            _print(r)
+            return 0 if r["ok"] else 1
         elif cmd in ("status", "cache"):
             from . import models
             if cmd == "cache" and args.action == "clean":
@@ -201,6 +231,9 @@ def main(argv: list[str] | None = None) -> int:
         elif cmd == "restore":
             from .store import list_backups, restore
             _print(restore(args.name) if args.name else {"backups": list_backups()})
+        elif cmd in ("install", "repair", "uninstall", "benchmark", "update") and not (ROOT / "scripts").is_dir():
+            raise OmniError(f"'{cmd}' só existe na instalação a partir do repositório. Instalação por pacote: use o "
+                            "próprio gerenciador (uv tool upgrade / uninstall, ou pipx upgrade / uninstall).")
         elif cmd in ("install", "repair", "uninstall"):
             script = "uninstall.sh" if cmd == "uninstall" else "install.sh"
             flags = [f"--{k.replace('_', '-')}" for k in ("no_clients", "no_models", "purge", "yes") if getattr(args, k, False)]

@@ -31,8 +31,8 @@ mcp = MCPServer("omnivision", instructions=INSTRUCTIONS, version=__version__, lo
 def _ann(title: str, read_only: bool, destructive: bool, idempotent: bool) -> ToolAnnotations:
     """As quatro anotações MCP, sempre explícitas. Critérios e justificativas: docs/MCP_ANNOTATIONS.md.
     openWorld é sempre False: nenhuma ferramenta fala com serviços externos (o Ollama opcional é só localhost)."""
-    return ToolAnnotations(title=title, readOnlyHint=read_only, destructiveHint=destructive,
-                           idempotentHint=idempotent, openWorldHint=False)
+    return ToolAnnotations(title=title, read_only_hint=read_only, destructive_hint=destructive,
+                           idempotent_hint=idempotent, open_world_hint=False)
 
 
 def _query(title: str) -> ToolAnnotations:

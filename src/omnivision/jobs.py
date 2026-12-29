@@ -73,7 +73,8 @@ def submit_workflow(steps: list[dict], name: str = "", start: bool = True) -> di
         if not ready:
             raise OmniError("O fluxo tem dependência circular.")
         order += ready
-    wid, jobs, by = new_id("wf"), {}, dict(zip(ids, steps))
+    jobs: dict[str, str] = {}
+    wid, by = new_id("wf"), dict(zip(ids, steps))
     with db() as con:
         for i, sid in enumerate(order):
             s = by[sid]
