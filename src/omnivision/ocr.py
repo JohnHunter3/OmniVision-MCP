@@ -160,7 +160,7 @@ def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 12
                 "time_precision_s": round(step, 3),
                 "note": "Início/fim têm a precisão do intervalo de amostragem."}
 
-    params = {"i": interval, "max": max_frames, "s": start, "e": end}
+    params = {"i": interval, "max": max_frames, "s": start, "e": end, "latin": latin_model() is not None}
     return cached(p, "ocr", params, compute)[0]
 
 

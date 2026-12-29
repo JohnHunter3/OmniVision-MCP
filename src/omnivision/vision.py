@@ -306,7 +306,7 @@ def describe_scene(path: str, time_s: float, question: str = "") -> dict:
         try:
             req = urllib.request.Request(config().ollama_url + "/api/generate", body,
                                          {"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=300) as resp:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=300) as resp:
                 answer = json.load(resp)["response"]
         except (OSError, KeyError, ValueError) as exc:
             return fallback | {"note": f"Ollama indisponível: {exc}"}

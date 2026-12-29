@@ -48,6 +48,18 @@ def test_subtitle_export_never_overwrites_an_edited_file(isolated, tmp_path, mon
         fh.write("revisado\n")
     second = transcribe.export_subtitles(str(src), "srt")["path"]
     assert second != first and "revisado" in open(first, encoding="utf-8").read()
+    with open(second, "wb") as fh:  # salvo por um editor em Latin-1
+        fh.write("edição".encode("latin-1"))
+    assert transcribe.export_subtitles(str(src), "srt")["path"] not in (first, second)
+
+
+def test_separation_never_downloads_weights(monkeypatch, tmp_path):
+    from omnivision import audio
+    monkeypatch.setenv("TORCH_HOME", str(tmp_path))
+    assert not audio.demucs_weights()
+    (tmp_path / "hub/checkpoints").mkdir(parents=True)
+    (tmp_path / "hub/checkpoints/955717e8-x.th").write_bytes(b"0")
+    assert audio.demucs_weights()
 
 
 def test_release_models_have_pinned_checksums():

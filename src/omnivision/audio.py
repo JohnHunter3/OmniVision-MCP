@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from functools import lru_cache
@@ -299,13 +300,20 @@ def render_audio_image(path: str, kind: str = "spectrogram") -> dict:
     return cached(p, kind, {}, compute)[0]
 
 
+def demucs_weights() -> bool:
+    """Os pesos do htdemucs já estão no cache do torch? A ferramenta nunca os baixa."""
+    cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    hub = Path(os.environ.get("TORCH_HOME") or Path(cache) / "torch") / "hub/checkpoints"
+    return any(hub.glob("955717e8*.th"))
+
+
 def separate_sources(path: str, stems: str = "2") -> dict:
     """Separação de fontes com Demucs (ambiente opcional instalado à parte)."""
     p, meta = _source(path)
     if stems not in ("2", "4"):
         raise OmniError("stems deve ser '2' (voz/instrumental) ou '4' (voz/bateria/baixo/outros).")
     venv = config().data_dir / "demucs-venv" / "bin" / "python"
-    if not venv.is_file():
+    if not venv.is_file() or not demucs_weights():
         raise OmniError("Separação de fontes é opcional: rode 'omnivision models install demucs'.")
     if meta.get("duration_s", 0) > 1200:
         raise OmniError("Separação limitada a 20 minutos neste hardware; recorte com extract_audio.")

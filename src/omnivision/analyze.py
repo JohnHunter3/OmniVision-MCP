@@ -267,7 +267,7 @@ def analyze(path: str, mode: str = "auto", request: str = "", start_time=None, e
     meta = get_metadata(str(p))
     chosen, why = choose_mode(meta, request) if mode == "auto" else (mode, "modo solicitado")
     max_frames = max(1, min(int(max_frames), 48))
-    params = {"mode": chosen, "s": start, "e": end, "n": max_frames, "lang": language}
+    params = {"mode": chosen, "s": start, "e": end, "n": max_frames, "lang": language, "latin": ocr.latin_model() is not None}
     job = current_job.get()
     token = None
     if max_processing_time:

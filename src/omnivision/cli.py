@@ -88,6 +88,8 @@ def install_demucs() -> None:
     subprocess.run([uv, "pip", "install", "--python", str(venv / "bin/python"), "--index-strategy",
                     "unsafe-best-match", "--extra-index-url", "https://download.pytorch.org/whl/cpu",
                     "torch", "torchaudio", "demucs", "soundfile", "torchcodec"], check=True)
+    # os pesos entram aqui, no comando explícito, e não na primeira separação
+    subprocess.run([str(venv / "bin/python"), "-c", "from demucs.pretrained import get_model; get_model('htdemucs')"], check=True)
 
 
 def main(argv: list[str] | None = None) -> int:

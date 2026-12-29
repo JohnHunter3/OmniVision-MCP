@@ -169,7 +169,7 @@ def export_subtitles(path: str, fmt: str = "srt", language: str | None = None,
         body = ("WEBVTT\n\n" if fmt == "vtt" else "") + "\n".join(blocks)
     out = base = audio.export_dir(p) / f"legendas_{t['language'] or 'und'}.{fmt}"
     n = 2
-    while out.exists() and out.read_text(encoding="utf-8") != body:  # o arquivo anterior pode ter sido editado
+    while out.exists() and out.read_bytes() != body.encode("utf-8"):  # o arquivo anterior pode ter sido editado
         out, n = base.with_name(f"{base.stem}_{n}.{fmt}"), n + 1
     out.write_text(body, encoding="utf-8")
     return {"path": str(out), "cues": len(cues), "language": t["language"]}
