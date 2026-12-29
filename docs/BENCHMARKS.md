@@ -18,9 +18,9 @@ Máquina: CachyOS, i5-10300H, GTX 1650 4 GB, 16 GB RAM. Medições de 2026-12-22
 | 5 min quick | 36.5 s | 39.3 s | 113 / 118 | 268 / 257 | 46 / 62 | 0.6 / 0.5 s |
 | 5 min standard | 415 s | 201 s | 1442 / 516 | 1203 / 802 | 51 / 800 | 0.7 / 0.6 s |
 
-**1.1.0 has no performance change, and these numbers do not show one.** The differences come from the machine: in the 1.0.0 run of
+**These runs do not isolate a version effect.** The differences come from the machine: in the 1.0.0 run of
 the 5-minute standard case the GPU had too little free memory and transcription ran on the CPU (about 50 MB of extra VRAM), which
-explains the doubled time. Output sizes are identical in all six cases, so quality did not change.
+explains the doubled time. Output sizes match in all six cases. A quality comparison requires checking content and timestamps against labelled examples.
 
 Server import (`import omnivision.server`) takes about 1.2 to 1.4 s, mostly the MCP SDK.
 

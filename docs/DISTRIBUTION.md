@@ -3,13 +3,11 @@
 Checked on 2026-12-29 against each service's own pages. Nothing was signed up for, submitted or sent.
 Server profile: local STDIO, Python 3.13+, Linux only, MIT, not on PyPI (`pypi.org/pypi/omnivision-mcp/json` returned 404).
 
-## Do first
+## Package readiness
 
-1. Add this line to `README.md` before building the release (the README becomes the PyPI description):
+1. Keep the existing marker in `README.md` when building the release. It becomes part of the PyPI description.
    `<!-- mcp-name: io.github.JohnHunter3/omnivision-mcp -->`
-2. Add a script named `omnivision-mcp = "omnivision.cli:main"` under `[project.scripts]`. Today the only command is
-   `omnivision`, so `uvx omnivision-mcp serve`, the usual launch for this `server.json`, would not find an executable
-   ([uv docs](https://docs.astral.sh/uv/guides/tools/): differing names need `--from`).
+2. Both `omnivision` and `omnivision-mcp` are declared in `pyproject.toml`. Test the latter from the built wheel in a clean environment before publication.
 3. Publish to PyPI, then to the MCP Registry, then Glama, then Awesome MCP Servers.
 
 ## PyPI (trusted publishing)

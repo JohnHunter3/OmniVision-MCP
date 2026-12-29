@@ -1,11 +1,11 @@
 # OmniVision MCP 1.1.0 — release candidate report (2026-12-29)
 
-Branch `feat/v1.1.0`, local only. Nothing was pushed, merged, tagged, published or submitted.
+Branch `feat/v1.1.0` was pushed for review in [PR #1](https://github.com/JohnHunter3/OmniVision-MCP/pull/1). Status below refers to commit `d38b268`.
 
 ## Summary
 
 Security, trust, installation and quality release. No tool or operation removed or renamed; no new features beyond `demo` and
-one catalogued model. 174 tests pass on the reference machine. GitHub Actions workflows are written and **have never run**.
+one catalogued model. 174 tests pass on the reference machine. [CI](https://github.com/JohnHunter3/OmniVision-MCP/actions/runs/52573476226) and [Security](https://github.com/JohnHunter3/OmniVision-MCP/actions/runs/52573476756) passed. The on-demand full suite is separate.
 
 ## Initial diagnosis (1.0.0)
 
@@ -47,7 +47,7 @@ Compatibility: [COMPATIBILITY.md](COMPATIBILITY.md). Installation: [README](../R
 
 ## External pending items (need the maintainer's authorization)
 
-Push and pull request, first CI and CodeQL run, PyPI publication, MCP Registry and directory submissions
+Merge, release, PyPI publication, MCP Registry and directory submissions
 ([DISTRIBUTION.md](DISTRIBUTION.md)), enabling private vulnerability reporting, filing the
 [contribution ideas](community/CONTRIBUTION_IDEAS.md), a new M8ven assessment.
 
@@ -63,6 +63,6 @@ during use. `omnivision demo` checks an installation end to end, offline. Instal
 
 ## Recommended next steps
 
-1. Review and push the branch; open the pull request and confirm CI on Ubuntu.
+1. Review PR #1 and confirm all required checks pass on its latest commit.
 2. Merge, tag `v1.1.0`, then publish to PyPI.
 3. Submit `server.json` to the MCP Registry after the package is on PyPI.

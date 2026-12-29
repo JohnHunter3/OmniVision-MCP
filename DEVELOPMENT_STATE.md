@@ -1,6 +1,6 @@
 ## 2026-12-29 — 1.1.0 candidate
 
-Branch `feat/v1.1.0`, local. 174 tests passed. Report and pending items: `docs/RELEASE_1.1.0.md`.
+Branch `feat/v1.1.0`, [PR #1](https://github.com/JohnHunter3/OmniVision-MCP/pull/1). The maintainer reported 174 local tests passed. CI and Security passed at `d38b268`. Report and pending items: `docs/RELEASE_1.1.0.md`.
 
 # Estado do desenvolvimento
 
