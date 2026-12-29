@@ -1,6 +1,6 @@
 # OmniVision MCP
 
-[![M8ven Score](https://m8ven.ai/badge/mcp/johnhunter3-omnivision-mcp-ms8hf6?v=af395b5dfec38e69a577157bf806c3ff)](https://m8ven.ai/mcp/johnhunter3-omnivision-mcp-ms8hf6?s=readme)
+[![M8ven Verified Publisher](https://m8ven.ai/badge/mcp/johnhunter3-omnivision-mcp-ms8hf6?v=af395b5dfec38e69a577157bf806c3ff&variant=verified)](https://m8ven.ai/mcp/johnhunter3-omnivision-mcp-ms8hf6?s=readme)
 
 **Search a video by what appears on screen, jump to the frame and turn a clip into a captioned edit.** OmniVision runs media tools on Linux. Use the command line on its own or connect an AI assistant through the Model Context Protocol (MCP).
 
