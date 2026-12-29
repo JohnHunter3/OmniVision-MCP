@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import uuid
 from dataclasses import dataclass, field, fields
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -324,6 +325,42 @@ def write_atomic(path: Path, data: str | bytes) -> None:
         os.replace(tmp, path)
     finally:
         Path(tmp).unlink(missing_ok=True)
+
+
+def write_once(base: Path, data: bytes) -> Path:
+    """Grava `data` em `base`, ou em `base_2`, `base_3`..., sem nunca tocar num arquivo existente. Se um deles já tem
+    exatamente esse conteúdo, devolve-o sem escrever. O arquivo aparece inteiro ou não aparece."""
+    part = base.parent / f".{base.name}.{uuid.uuid4().hex}.tmp"
+    try:
+        n, target = 1, base
+        while True:
+            if target.exists():
+                if target.read_bytes() == data:
+                    return target
+                n += 1
+                target = base.with_name(f"{base.stem}_{n}{base.suffix}")
+                continue
+            if not part.exists():
+                with part.open("xb") as fh:
+                    fh.write(data)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+            try:
+                os.link(part, target)  # atômico e exclusivo: se outra chamada chegou antes, confere o que ela gravou
+            except FileExistsError:
+                continue
+            except OSError:  # sistema de arquivos sem hard link
+                try:
+                    with target.open("xb") as fh:
+                        fh.write(data)
+                except FileExistsError:
+                    continue
+                except OSError:
+                    target.unlink(missing_ok=True)  # acabamos de criar
+                    raise
+            return target
+    finally:
+        part.unlink(missing_ok=True)
 
 
 @functools.lru_cache(maxsize=256)

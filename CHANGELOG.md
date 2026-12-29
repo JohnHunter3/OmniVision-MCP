@@ -14,7 +14,7 @@ Security, installation and quality. No tool or operation was removed or renamed.
 - OCR no longer downloads a model the first time a tool runs.
 - A non-local `ollama_url` such as `http://127.0.0.1.example.com` is now refused.
 - The cache limit is applied automatically; `worker.log` is rotated; atomic writes leave no temporary file behind.
-- Exporting subtitles again no longer overwrites a file that was edited.
+- Exporting subtitles again no longer overwrites a file that was edited; an identical export writes nothing (JSON created a new file on every repeat); two simultaneous exports never truncate each other.
 - Every tool error reached the MCP client as `Error executing tool <name>`, without the reason (since 1.0.0).
 - Release-hosted models are checked against SHA-256 values in the code, not only against the first download.
 - A test that depended on execution order.

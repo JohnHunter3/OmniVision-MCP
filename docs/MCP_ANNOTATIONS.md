@@ -29,7 +29,7 @@ limits are enforced by the server whatever the hints say (see [SECURITY.md](SECU
 | `compare_videos` | true | false | true | false | Cached analyses |
 | `list_operations` | true | false | true | false | Introspection |
 | `get_capabilities` | true | false | true | false | Reads program and model availability |
-| `transcribe` | false | false | true | false | `export` writes a subtitle file; an existing different file is kept and a new name is used |
+| `transcribe` | false | false | true | false | Only `export` creates a file. Repeating it writes nothing; a file that differs (edited) is kept and a new name is used; creation is exclusive |
 | `produce_video` | false | false | false | false | Creates a new project and renders; never overwrites |
 | `run_operation` | false | true | false | false | Reaches every operation, including delete, reset, restore and cache cleaning. Classified by the worst case |
 | `creative_memory` | false | true | false | false | `forget` deletes memories; `feedback` and `learn` add new records each time |

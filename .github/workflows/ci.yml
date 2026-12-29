@@ -29,7 +29,7 @@ jobs:
         run: mypy
       - name: MCP startup, schemas, annotations and security tests
         run: >
-          pytest -q tests/test_annotations.py tests/test_security.py tests/test_mcp.py::test_http_requires_token tests/test_mcp.py::test_the_client_receives_the_reason_of_a_failure
+          pytest -q tests/test_annotations.py tests/test_security.py tests/test_subtitle_export.py tests/test_mcp.py::test_http_requires_token tests/test_mcp.py::test_the_client_receives_the_reason_of_a_failure
           --cov=omnivision --cov-report=term --cov-report=xml
       - uses: actions/upload-artifact@v7
         with:

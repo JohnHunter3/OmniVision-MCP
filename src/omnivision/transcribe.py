@@ -12,7 +12,7 @@ import numpy as np
 
 from . import audio
 from .core import (OmniError, cached, config, content_id, ffmpeg_input, gpu_usable, heavy_slot, log,
-                   run, safe_path, tool)
+                   run, safe_path, tool, write_once)
 from .media import audio_samples, get_metadata
 from .models import find_whisper_model, path_of, require
 
@@ -159,7 +159,7 @@ def export_subtitles(path: str, fmt: str = "srt", language: str | None = None,
         if line:
             cues.append((line[0]["start"], line[-1]["end"], " ".join(x["w"] for x in line)))
     if fmt == "json":
-        body = json.dumps(t, ensure_ascii=False, indent=1)
+        body = json.dumps({k: v for k, v in t.items() if k != "cached"}, ensure_ascii=False, indent=1)  # "cached" muda a cada chamada
     elif fmt == "txt":
         body = "\n".join(s["text"] for s in t["segments"]) + "\n"
     else:
@@ -167,11 +167,8 @@ def export_subtitles(path: str, fmt: str = "srt", language: str | None = None,
         blocks = [(f"{i}\n" if fmt == "srt" else "") + f"{_stamp(a, sep)} --> {_stamp(b, sep)}\n{x}\n"
                   for i, (a, b, x) in enumerate(cues, 1)]
         body = ("WEBVTT\n\n" if fmt == "vtt" else "") + "\n".join(blocks)
-    out = base = audio.export_dir(p) / f"legendas_{t['language'] or 'und'}.{fmt}"
-    n = 2
-    while out.exists() and out.read_bytes() != body.encode("utf-8"):  # o arquivo anterior pode ter sido editado
-        out, n = base.with_name(f"{base.stem}_{n}.{fmt}"), n + 1
-    out.write_text(body, encoding="utf-8")
+    # repetir não escreve de novo; um arquivo editado é mantido e o novo ganha outro nome
+    out = write_once(audio.export_dir(p) / f"legendas_{t['language'] or 'und'}.{fmt}", body.encode("utf-8"))
     return {"path": str(out), "cues": len(cues), "language": t["language"]}
 
 
