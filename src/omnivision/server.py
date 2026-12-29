@@ -10,6 +10,7 @@ from typing import Any, Literal
 import anyio
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Image
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from . import __version__, analyze as az, audio, capabilities, jobs, music, ops, social, transcribe, video, workflow
@@ -54,10 +55,10 @@ async def _call(fn, *args, **kwargs) -> Any:
         job.cancel.set()
         raise
     except OmniError as exc:
-        raise ValueError(str(exc)) from None
+        raise ToolError(str(exc)) from None  # o SDK só entrega ao cliente o texto de um ToolError
     except Exception as exc:
         log().exception("erro em %s", getattr(fn, "__name__", fn))
-        raise ValueError(f"Erro interno ({type(exc).__name__}); detalhes no log local.") from None
+        raise ToolError(f"Erro interno ({type(exc).__name__}); detalhes no log local.") from None
 
 
 def _json(obj: Any) -> str:
