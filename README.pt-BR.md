@@ -1,5 +1,7 @@
 # OmniVision MCP
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/johnhunter3-omnivision-mcp-ms8hf6?v=af395b5dfec38e69a577157bf806c3ff)](https://m8ven.ai/mcp/johnhunter3-omnivision-mcp-ms8hf6?s=readme)
+
 **Encontre uma frase na tela, confira o quadro exato e transforme o trecho em um vídeo legendado.** O OmniVision processa vídeo, áudio e imagens no Linux. Use o terminal ou conecte um assistente de IA pelo Model Context Protocol (MCP).
 
 [English](README.md) · **Português do Brasil** · [Testar](#teste-no-linux) · [Conectar](#conecte-um-assistente) · [Contribuir](CONTRIBUTING.md#como-contribuir) · [MIT](LICENSE)
