@@ -51,6 +51,22 @@ Merge, release, PyPI publication, MCP Registry and directory submissions
 ([DISTRIBUTION.md](DISTRIBUTION.md)), enabling private vulnerability reporting, filing the
 [contribution ideas](community/CONTRIBUTION_IDEAS.md), a new M8ven assessment.
 
+## Release verification (2026-12-29, commit d38b268 plus documentation-only commits)
+
+| Check | Result |
+|---|---|
+| CI and Security on GitHub | passed at `d38b268` |
+| `tools/list` from the installed command, STDIO | 15 tools, 60 booleans; about 0.9 s |
+| Annotation and STDIO tests, native | 4 passed; the annotation test takes 1.8 s. A 60 s timeout seen in the reviewer's sandbox did not reproduce |
+| Claude Code (`claude mcp list`) | connected |
+| Side effects of 14 tools plus one `run_operation` call, offline, each called twice | only `transcribe` with `export` created a file; the repeat created nothing. `produce_video` was not exercised |
+| Wheel and sdist in clean environments, offline | both executables, `demo` and STDIO passed |
+| `uvx --from <wheel> omnivision-mcp --version` | passed; `uvx omnivision-mcp` needs the PyPI package |
+| Full analysis content, 1.0.0 against 1.1.0, two synthetic clips | texts, speech, scenes, events and timestamps identical; only timing figures differ |
+
+**Verdict: ready to merge.** No blocker found in the candidate. Before publishing to PyPI: merge, tag, configure trusted publishing.
+The accepted Pillow advisory ([SECURITY.md](../SECURITY.md)) means the dependency audit is not clean without reservation.
+
 ## Proposed release notes
 
 **v1.1.0 — security, installation and quality.** All 15 MCP tools now declare their annotations. No tool downloads anything
