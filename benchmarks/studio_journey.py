@@ -110,7 +110,7 @@ def child(code: str, argument: str, source: Path, env: dict | None = None) -> di
 
 
 def main(root: Path, short: bool) -> dict:
-    from omnivision import (assets, campaign, copilot, extensions, jobs, localize, metrics, projects, quality, restore,
+    from omnivision import (assets, campaign, copilot, extensions, jobs, localize, metrics, offers, projects, quality, restore,
                             review, styles, voice)
     from omnivision import blender_scene, director
     from omnivision.core import content_id, run, tool
@@ -220,7 +220,7 @@ def main(root: Path, short: bool) -> dict:
         indexed = assets.index_content(str(folder), extract=["fala", "texto"], language="pt")
         found = assets.search_content("337,30", folder=str(folder), modalities=["fala", "texto"], page_size=20)
         hits = [e | {"peca": Path(i["path"]).stem} for i in found["items"] for e in i["evidence"]
-                if campaign._value_in(OLD, e["text"])]
+                if offers.numbers(OLD) <= offers.numbers(e["text"])]  # a busca acha o número; o papel dele é outra conferência
         where = {m: [(h["peca"], h["time_s"]) for h in hits if h["modality"] == m] for m in ("texto", "fala")}
         heard = " ".join(w["w"] for w in director._words(str(folder / "piloto.mp4"), "pt"))
         length = campaign.get_metadata(str(state["initial"]))["duration_s"]
