@@ -22,7 +22,7 @@ classifiers = [
 dependencies = [
   "mcp>=2.4,<3", "numpy>=2", "scipy", "opencv-python-headless>=4.10", "onnxruntime>=1.20",
   "rapidocr>=3.10", "librosa>=1.1", "soundfile", "sherpa-onnx>=1.12", "psutil",
-  "opentimelineio>=0.18", "tokenizers>=0.21,<1", "pillow",
+  "opentimelineio>=0.18", "tokenizers>=0.21,<2", "pillow",
 ]
 
 [project.optional-dependencies]
