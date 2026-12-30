@@ -14,7 +14,7 @@
 
 **When does the gate number appear?** The scene changes at 2.000 s. The first sampled frame where OCR reads `GATE 07` is at 2.875 s. That distinction matters when trimming a clip. Use the match to locate the scene, then inspect nearby frames to pick the cut.
 
-[Demo script](examples/flight-board.sh) · [Actual JSON output](examples/flight-board.json) · [Release v1.0.0](https://github.com/JohnHunter3/OmniVision-MCP/releases/tag/v1.0.0)
+[Demo script](examples/flight-board.sh) · [Actual JSON output](examples/flight-board.json) · [Release v5.0.0](https://github.com/JohnHunter3/OmniVision-MCP/releases/tag/v5.0.0)
 
 ## Try the demo
 
@@ -117,9 +117,9 @@ omnivision dashboard
 
 Blender, Krita, Inkscape, Natron, Remotion and REAPER with SONORA are optional integrations. Run `omnivision capabilities --test` to exercise the tools on your machine.
 
-## New in the 5.0.0 release candidate
+## New in 5.0.0
 
-These are in the source code and not in the v1.0.0 release.
+These arrived after v1.0.0. The [changelog](CHANGELOG.md) has the full list.
 
 - **Search by question.** `search_video` takes natural-language queries, including "after X" and "before X", with a time range and pages.
 - **Picture and sound sync.** `measure_av_sync` reports offset and drift. It needs flash-and-beep or clap markers.
@@ -129,7 +129,7 @@ These are in the source code and not in the v1.0.0 release.
 - **Tracking and memory.** `track_objects` swaps identities less often when subjects cross and says when `max_frames` stopped it. A project exception no longer leaks into your general preferences.
 - **Model downloads.** An interrupted download resumes when the server confirms the same file, and is refused up front if disk space is short.
 - **Finding and cutting.** `search_content` searches indexed sources with timestamps. `find_highlights` proposes highlights from recorded files. The dashboard trims cuts, fixes captions and restores versions.
-- **Checked prices.** In campaigns, OmniVision tells price, instalment, down payment, discount and previous price apart in recorded Portuguese speech, shows the phrase and asks when in doubt. It helps; it does not replace your own check.
+- **Checked prices.** In campaigns, OmniVision tells price, instalment, down payment, discount and previous price apart in recorded Portuguese speech, shows the phrase and asks when in doubt. In 200 unseen phrases it was right in 88%, so check every price before you publish.
 - **Creating.** Briefs take required, forbidden and preserved content. Also new: comparable music versions, `motion_sequence`, optional local generators, campaigns, English and Spanish versions from translations you supply, and audio restoration.
 - **Sharing and extending.** A portable review package, local metrics import and declarative extensions. Extensions are **not sandboxed**: enable only code you have read. See [Privacy](docs/PRIVACY.md) and [Security](docs/SECURITY.md) (in Portuguese).
 
@@ -139,7 +139,7 @@ omnivision run preview_midi '{"midi": "idea.mid", "stems": true}'
 omnivision run export_project '{"project": "my-project", "formats": ["pacote"]}'
 ```
 
-The new measurements use synthetic media only. Human speech, real footage and people have not been measured. Some fast tempos are still reported at half speed (136 and 156 BPM in the unseen set) and some syncopated slow ones doubled (67 and 88 BPM); check `alternative` and `octave_confidence`, and a short dissolve out of a panning shot can be missed. See [Limitations](docs/LIMITATIONS.md) (in Portuguese).
+The new measurements use synthetic media only. Human speech, real footage and people have not been measured. Some fast tempos are still reported at half speed (136 and 156 BPM in the unseen set) and some syncopated slow ones doubled (67 and 88 BPM); check `alternative` and `ambiguous`. A short dissolve out of a panning shot can be missed. See [Limitations](docs/LIMITATIONS.md) (in Portuguese).
 
 ## Performance and limits
 

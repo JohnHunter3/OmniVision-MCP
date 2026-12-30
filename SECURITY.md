@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Fixes go into the latest published release. 5.0.0rc4 is a release candidate, not a supported release.
+Fixes go into the latest published release. The current release is 5.0.0.
 
 ## Reporting a vulnerability
 

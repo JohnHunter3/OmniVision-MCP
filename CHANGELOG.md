@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.0.0 — 2026-12-30, OmniVision Unified
+
+First stable release since 1.0.0. It brings together everything listed under 5.0.0rc1 to rc4 and the earlier unreleased versions
+below; the code is the one of rc4. The 15 MCP tools are the same as in 1.0.0.
+
+Known limits, measured and accepted for this release:
+
+- The price check in speech is a heuristic. On 200 sealed phrases it was right in 176, accepted 8 of 97 values that were not the
+  price and asked for 16 of 103 needless reviews. No piece is approved without a person.
+- Nobody has scored the voices by ear yet, and tests use synthetic media. Real footage, a second physical machine and the
+  Kdenlive, Shotcut and DaVinci Resolve windows have not been checked.
+- Linux only.
+
 ## 5.0.0rc4 — release candidate, OmniVision Unified
 
 Answers the audit of rc3. Still not a stable release: human listening, real footage and a second physical machine have not

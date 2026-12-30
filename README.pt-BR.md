@@ -12,7 +12,7 @@
 
 **Em que momento aparece o portão de embarque?** A cena muda aos 2,000 s. O primeiro quadro da amostra em que o reconhecimento de texto (OCR) lê `GATE 07` está em 2,875 s. Use a busca para localizar a cena e confira os quadros próximos para decidir onde cortar.
 
-[Script da demonstração](examples/flight-board.sh) · [Resultado real em JSON](examples/flight-board.json) · [Versão 1.0.0](https://github.com/JohnHunter3/OmniVision-MCP/releases/tag/v1.0.0)
+[Script da demonstração](examples/flight-board.sh) · [Resultado real em JSON](examples/flight-board.json) · [Versão 5.0.0](https://github.com/JohnHunter3/OmniVision-MCP/releases/tag/v5.0.0)
 
 ## Teste no Linux
 
@@ -104,9 +104,9 @@ omnivision jobs list
 omnivision dashboard
 ```
 
-## Novidades na candidata 5.0.0
+## Novidades na 5.0.0
 
-Estes recursos estão no código-fonte e não fazem parte da versão 1.0.0.
+Estes recursos chegaram depois da 1.0.0. A lista completa está no [registro de mudanças](CHANGELOG.md).
 
 - **Busca por perguntas.** `search_video` aceita perguntas em linguagem natural, inclusive "depois de X" e "antes de X", com trecho de tempo e páginas.
 - **Sincronia de imagem e som.** `measure_av_sync` informa atraso e deriva. Precisa de marcadores de clarão com bipe ou de palma.
@@ -116,7 +116,7 @@ Estes recursos estão no código-fonte e não fazem parte da versão 1.0.0.
 - **Rastreamento e memória.** `track_objects` troca menos as identidades quando os alvos se cruzam e avisa quando `max_frames` o interrompe. Uma exceção de um projeto não vaza para as preferências gerais.
 - **Download de modelos.** Um download interrompido continua quando o servidor confirma que o arquivo é o mesmo, e é recusado de início se faltar espaço.
 - **Achar e cortar.** `search_content` busca nas fontes indexadas, com tempos. `find_highlights` propõe destaques de arquivos gravados. O painel ajusta cortes, corrige legendas e restaura versões.
-- **Preço conferido.** Nas campanhas, o OmniVision separa preço, parcela, entrada, desconto e preço anterior na fala gravada, mostra o trecho e pede confirmação quando há dúvida. É uma ajuda, não substitui a sua conferência.
+- **Preço conferido.** Nas campanhas, o OmniVision separa preço, parcela, entrada, desconto e preço anterior na fala gravada, mostra o trecho e pede confirmação quando há dúvida. Em 200 frases inéditas acertou 88%, então confira todo preço antes de publicar.
 - **Criar.** O briefing aceita conteúdo obrigatório, proibido e preservado. Também há versões comparáveis de música, `motion_sequence`, geradores locais opcionais, campanhas, versões em inglês e espanhol a partir de traduções que você fornece e restauração de áudio.
 - **Compartilhar e estender.** Pacote de revisão portátil, importação local de métricas e extensões declarativas. Extensões **não têm sandbox**: habilite só código que você leu. Veja [Privacidade](docs/PRIVACY.md) e [Segurança](docs/SECURITY.md).
 
@@ -126,7 +126,7 @@ omnivision run preview_midi '{"midi": "ideia.mid", "stems": true}'
 omnivision run export_project '{"project": "meu-projeto", "formats": ["pacote"]}'
 ```
 
-As novas medições usam só mídia sintética. Fala humana, vídeo real e pessoas não foram medidos. Alguns andamentos rápidos ainda saem pela metade (136 e 156 BPM no conjunto inédito) e alguns lentos sincopados saem em dobro (67 e 88 BPM); confira `alternative` e `octave_confidence`, e uma dissolução curta que sai de um plano em pan pode passar despercebida. Veja [Limitações](docs/LIMITATIONS.md).
+As novas medições usam só mídia sintética. Fala humana, vídeo real e pessoas não foram medidos. Alguns andamentos rápidos ainda saem pela metade (136 e 156 BPM no conjunto inédito) e alguns lentos sincopados saem em dobro (67 e 88 BPM); confira `alternative` e `ambiguous`. Uma dissolução curta que sai de um plano em pan pode passar despercebida. Veja [Limitações](docs/LIMITATIONS.md).
 
 ## Desempenho e limites
 
