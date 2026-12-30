@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .core import OmniError, config
+from .core import OmniError, config, file_lock
 
 # Cada item é uma migração; nunca editar uma já publicada, só acrescentar.
 MIGRATIONS = [
@@ -82,8 +82,10 @@ def db():
     con = sqlite3.connect(path(), timeout=30, isolation_level=None)
     try:
         con.row_factory = sqlite3.Row
-        con.execute("PRAGMA journal_mode=WAL")
-        _migrate(con)
+        # trocar para WAL e migrar não respeitam o timeout do SQLite: dois processos num banco novo davam "locked"
+        with file_lock(path().with_name("studio.db.setup.lock")):
+            con.execute("PRAGMA journal_mode=WAL")
+            _migrate(con)
         con.execute("BEGIN IMMEDIATE")
         try:
             yield con
