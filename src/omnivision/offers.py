@@ -8,6 +8,7 @@ reconhece vira pedido de revisão em `assess`, não aprovação.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from .memory import fold
@@ -19,17 +20,18 @@ TENS = {w: 10 * i for i, w in enumerate("vinte trinta quarenta cinquenta sessent
 HUNDREDS = {w: 100 * i for i, w in enumerate("cento duzentos trezentos quatrocentos quinhentos seiscentos setecentos "
                                              "oitocentos novecentos".split(), 1)} | {"cem": 100}
 NUMBER = r"\d+(?:[.,]\d+)*"
-CURRENCY = {"real", "reais", "centavo", "centavos"}
+SLANG = {"conto", "contos", "pila", "pilas", "mangos", "pratas"}
+CURRENCY = {"real", "reais", "centavo", "centavos"} | SLANG
 SCALE = {"milhao", "milhoes"}
 COUNTED = {"vezes", "parcelas", "prestacoes", "mensalidades", "pagamentos", "x"}
-# sem "reais", um número por extenso só é quantia logo depois destas palavras
-BEFORE_BARE = {"custa", "custam", "custava", "custavam", "por", "apenas", "agora", "para", "pra", "era", "somente", "pague",
-               "paga", "leve", "leva", "esta", "ta", "sao", "e", "sai", "a", ":", "so", "antes", "digo", "alias", "perdao", "pagar", "cobro", "cobramos", "fica", "ficou", "faz", "faco"}
+# depois destas palavras o número é hora, tamanho, endereço ou contagem, não quantia
+NOT_BEFORE = set("as das ate sala numero tamanho lote quadra apartamento casa pagina capitulo dia dias idade turma turmas nivel linha onibus "
+                 "canal entre ha com mais menos duracao quase uns umas todos todas os tem temos tenho".split())
 
 ROLES = {"price": "preço", "previous": "valor anterior", "denied": "valor negado", "installment": "valor de parcela",
-         "entry": "valor de entrada", "remainder": "saldo restante", "monthly": "valor mensal", "annual": "valor anual",
+         "entry": "valor de entrada", "remainder": "saldo restante", "monthly": "valor mensal", "recurring": "valor recorrente", "fee": "taxa ou serviço à parte", "annual": "valor anual",
          "minimum": "valor mínimo", "maximum": "valor máximo", "discount": "desconto ou acréscimo", "unit": "valor por unidade",
-         "conditional": "valor condicional", "elsewhere": "preço de outro lugar", "credit": "valor de crédito", "unclear": "valor sem indicação de que é o preço", "percent": "porcentagem", "other": "número sem papel de preço"}
+         "conditional": "valor condicional", "elsewhere": "preço de outro lugar", "credit": "valor de crédito", "percent": "porcentagem", "other": "número sem papel de preço"}
 
 
 # ------------------------------------------------------------------------------------- números
@@ -71,17 +73,21 @@ def _digits(t: list[str]) -> list[str]:
         cents = out[-2:] in (["reais", "e"], ["real", "e"])
         after = t[j] if j < len(t) else ""
         big = out[-1:] == ["e"] and out[-2:-1] and out[-2] in SCALE  # "um milhão e duzentos mil"
-        cue = out[-1:] and (out[-1] in BEFORE_BARE or out[-1] == "," and out[-2:-1] and out[-2] in BEFORE_BARE)
-        if not loose and j > i and t[j:j + 1] == ["e"]:  # "vinte e nove e noventa" é 29,90
+        prev = out[-1] if out else ""
+        plain = j > i and not loose and prev not in NOT_BEFORE
+        if plain and t[j:j + 1] == ["e"]:  # "vinte e nove e noventa" é 29,90
             small, end = _group(t, j + 1)
-            # sem "custa" antes, só quando a frase é o próprio preço: "Chinelo, sessenta e sete e noventa, ..."
-            alone = (not out or out[-1] in ",.!:") and (end == len(t) or t[end] in ",.!") and (value % 10 or small in (50, 90))
-            if (cue or alone) and 10 <= small < 100 and t[end:end + 1] != ["mil"] and (end == len(t) or t[end] not in CURRENCY | SCALE | COUNTED):
+            then = t[end] if end < len(t) else "."
+            if 10 <= small < 100 and then != "mil" and then not in CURRENCY | SCALE | COUNTED and (value % 10 or value < 20 or small in (50, 90)):
                 out.append(f"{value},{small:02d}")
                 i = end
                 continue
-        bare = cue and value > 2 and out[-1] not in ("a", ":")
+        bare = plain and value > 2
         decimal = after == "virgula" or out[-1:] == ["virgula"]
+        if j > i and t[j:j + 2] == ["por", "cento"]:
+            out += [str(value), "por", "cento"]
+            i = j + 2
+            continue
         if j > i and (big or not loose and (cents or bare or decimal or after in CURRENCY | SCALE | COUNTED)):
             out.append(str(value))
             i = j
@@ -104,6 +110,7 @@ def canon(number: str) -> str:
 
 def normal(text: str) -> str:
     """Texto dobrado em que cada quantia em dinheiro vira ¤valor e cada porcentagem, %valor. Leitura duvidosa vira "ambiguo"."""
+    text = re.sub(r"\bé\b", "eh", unicodedata.normalize("NFC", text), flags=re.I)  # "é" (verbo) não é "e": "e o frete" não diz o que o valor é
     text = re.sub(r"(?<=\d) (?=[.,]\d{2,3}(?!\d))", "", fold(text))  # "49 ,90" partido entre palavras da transcrição
     s = " ".join(_digits(re.findall(rf"{NUMBER}|\w+|[^\w\s]", text)))
     s = re.sub(rf"({NUMBER}) mil\b( e\b| {NUMBER})?",
@@ -139,7 +146,7 @@ def normal(text: str) -> str:
     s = re.sub(rf"({NUMBER}) (?:%|por cento\b)", r"%\1", s)  # "10%" não é "R$ 10"
     s = re.sub(rf"\b(?:us|u s) \$ {NUMBER}|(?<![¤%\d.,]){NUMBER} (?:dolar(?:es)?|euros?)\b", "estrangeiro", s)
     s = re.sub(rf"(?:\br )?\$ ({NUMBER})(?: (?:reais|real)\b)?", r"¤\1", s)
-    s = re.sub(rf"(?<![¤%\d.,])({NUMBER}) (?:reais|real)\b", r"¤\1", s)
+    s = re.sub(rf"(?<![¤%\d.,])({NUMBER}) (?:reais|real|contos?|pilas?|mangos|pratas)\b", r"¤\1", s)
     return re.sub(rf"([¤%])({NUMBER})", lambda m: m[1] + canon(m[2]), s)
 
 
@@ -150,7 +157,8 @@ def numbers(text: str) -> set[str]:
 
 # -------------------------------------------------------------------------------------- papéis
 _ONLY = r"(?:so|apenas|somente|incriveis|exatos|exatamente|simplesmente|uns|cerca de|aproximadamente)"
-_LINK = rf"(?:de|por|a|e|em|r|{_ONLY}|:|,)"
+_LINK = rf"(?:de|por|a|e|eh|em|r|{_ONLY}|:|,)"
+_CLOSE = rf"(?:de|por|a|e|eh|em|r|{_ONLY})"  # sem vírgula: "não é não, é trinta" afirma o trinta
 _PER = r"(?:por|ao|a cada|cada|todo|/|no|a)"
 _UNITS = (r"(?:dia|semana|quinzena|hora|pessoa|unidade|metro|kg|quilo|litro|item|peca|par|cabeca|noite|diaria|aluno|aluna|usuario|"
           r"sessao|aula|convidado|km|quilometro|caixa|pacote|garrafa|foto|visita|veiculo|casal|crianca|funcionario|licenca|dose|"
@@ -165,9 +173,9 @@ _WHO = (r"(?:cupom|codigo|voucher|primeir\w+ (?:compra|mes|mensalidade|parcela|p
 # palavras coladas antes do valor (terminam nele)
 _LEFT = [(role, re.compile(pattern + r" *$")) for role, pattern in (
     ("maximum", rf"\bnao (?:pass\w+ d[eo]s?|(?:paga\w*|custa\w*|sai|gasta\w*) mais (?:de|do que|que))(?: {_ONLY})*"),
-    ("denied", rf"\b(?:nao|nem|nunca)(?: (?:mais|e|sao|custa\w*|sai|saem|fica\w*|vai|paga\w*|cobr\w+|esta|vale|ta|foi|sera|pague|vou|"
-               rf"pagar|precisa|{_LINK}))*"),
-    ("denied", r"\b(?:em vez d[eo]s?|ao inves d[eo]s?|no lugar d[eo]s?|esqueca(?: os)?)(?: pagar)?"),
+    ("denied", rf"\b(?:nao|nem|nunca)(?: (?:mais|eh|sao|custa\w*|sai|saem|fica\w*|vai|paga\w*|cobr\w+|esta|vale|ta|foi|sera|pague|vou|"
+               rf"pagar|precisa|{_CLOSE}))*"),
+    ("denied", r"\b(?:em vez d[eo]s?|ao inves d[eo]s?|no lugar d[eo]s?|esque[cç]\w*(?: \w+){0,3}(?: d[eo]s?| os)?|nada de)(?: pagar)?"),
     ("elsewhere", r"\b(?:concorren\w+|outr[oa]s? (?:loja|farmacia|lugar|oficina|clinica|academia|posto|escola|empresa|agencia|site|padaria|"
                   r"mercado|otica|pet ?shop|vendedor|corretor)\w*|(?:la fora|por ai)(?= )|vizinh[oa])\b(?:(?!\b(?:aqui|comigo|conosco|nos|a gente)\b)[^¤%])*"),
     ("credit", rf"\bcartas?(?: (?:de credito|contemplada|no valor|{_LINK}))*"),
@@ -176,10 +184,10 @@ _LEFT = [(role, re.compile(pattern + r" *$")) for role, pattern in (
                     rf"ate|acrescimo|suaves?|pequenas|leves|custa\w*|{_LINK}))*"),
     ("entry", rf"\b(?:entrada|sinal|adiantamento)(?: (?:no|valor|minima|pequena|facilitada|{_LINK}))*"),
     ("remainder", rf"\b(?:restantes?|saldo|resto|falta(?:m|ndo|ria)?)(?: (?:que|falta|pagar|devedor|final|ainda|fica|sao|{_LINK}))*"),
-    ("discount", rf"\b(?:taxa|frete|multa|matricula|instalacao|adesao|seguro|entrega)(?: d[aeo]s? \w+)?(?: (?:custa\w*|sai|fica|{_LINK}))+"),
+    ("discount", rf"\b(?:taxa|frete|multa|matricula|adesao|seguro|entrega)(?: d[aeo]s? \w+)?(?: (?:custa\w*|sai|fica|{_LINK}))+"),
     ("discount", r"\b(?:caiu|subiu|desceu|(?:baix|abaix|aument|cort|derrub|tir)(?:ou|amos|ei|aram)|reduzi\w+)"),
     ("discount", rf"\b(?:descontos?|cupom|vale compras|abatimento|cashback|economi\w+|poup\w+|bonus|creditos?|abat\w+|frete|entrega|multa|taxas?|juros|"
-                 rf"ganh\w+|premios?|vale|acrescimo|adicional|instalacao|matricula|menos|negativo|reembolso)"
+                 rf"ganh\w+|premios?|acrescimo|adicional|matricula|menos|negativo|reembolso)"
                  rf"(?: (?:ate|no|valor|voce|mais|imediat\w+|direto|especial|extra|total|{_LINK}))*"),
     ("minimum", r"\b(?:valor|pedido|compra|consumo|investimento|lance|gasto) minim[oa](?: d[aeo]s? \w+)?(?: (?:e|de|:|sao|fica|em))*"),
     ("minimum", rf"\b(?:a partir d[eo]s?|desde|(?:no )?minim[oa](?: de| e)?|acima de|mais de|partindo de|"
@@ -195,13 +203,15 @@ _LEFT = [(role, re.compile(pattern + r" *$")) for role, pattern in (
              rf"(?: (?:sai|fica|custa|{_LINK}))*"),
     ("conditional", r"\b(?<!sem )(?:cupom|codigo promocional|voucher|primeir[oa] (?:compra|pedido|mes|mensalidade|aula|consulta))\b[^¤%]*"),
     ("conditional", rf"\b(?:(?:para|pra|com|usando|n[ao]|se|caso|so) (?:o |a |os |as |seu |sua |voce (?:for|usar|levar|e) )?{_WHO}|"
-                    rf"quem (?![^¤%]*,)[^.!?;¤%]{{2,40}}|se [^,.!?;¤%]{{2,60}}|caso [^.!?;¤%]{{2,60}}|{_LATER}|assinantes?|socios?|membros?)"
+                    rf"quem (?!nao\b)(?![^¤%]*,)[^.!?;¤%]{{2,40}}|se [^,.!?;¤%]{{2,60}}|caso [^.!?;¤%]{{2,60}}|{_LATER}|(?<!nao eh )(?<!nao ser )(?:assinantes?|socios?|membros?))"
                     rf"(?: (?!por\b|sai|fica|custa|paga)\w+){{0,2}}(?: ?,)?(?: (?:o|preco|valor|voce|paga\w*|leva|custa\w*|sai\w*|fica\w*|cai|vai|ser|tem|{_LINK}))*"),
 )]
 # palavras coladas depois do valor
-_IS = r"(?:e|foi|era|sera) (?:so |apenas )?(?:o |a |de )?(?:valor |preco )?(?:d[aeo]s? )?"  # "R$ 50 é o valor da entrada"
+_IS = r"(?:eh|foi|era|sera) (?:so |apenas )?(?:o |a |de )?(?:valor |preco )?(?:d[aeo]s? )?"  # "R$ 50 é o valor da entrada"
 _RIGHT = [(role, re.compile(r"^ *" + pattern)) for role, pattern in (
     ("denied", r"\? (?:que |claro que )?nao\b"),
+    ("denied", r"(?: ?,)? ?(?:mas |so que )?(?:isso )?(?:ta|tava|esta|estava|eh|era|foi)? ?(?:errad\w+|mentira|engan\w+)\b|(?: ?,)? ?nao (?:vale|eh|custa) mais\b"),
+    ("previous", r"(?: ?,)? ?(?:ja )?(?:acabou|terminou|encerrou|expirou|venceu)\b"),
     ("entry", rf"{_IS}(?:entrada|sinal)\b|"
               r"(?:agora |hoje |na hora |ja )?e (?:o |a )?(?:resto|restante|saldo|outra metade) (?:de|na|no|em|depois|quando|voce|fica|daqui)\b"),
     ("installment", rf"{_IS}(?:parcela|prestacao|primeira|cada (?:uma|parcela))\b|d[ao] primeira\b"),
@@ -213,7 +223,7 @@ _RIGHT = [(role, re.compile(r"^ *" + pattern)) for role, pattern in (
     ("entry", r"(?:de|na|como|d[ea]|para a|pra|no ato|no) ?(?:entrada|sinal|ato)\b|(?:para|pra) (?:reservar|garantir|segurar|dar entrada)\b"),
     ("remainder", r"(?:restantes?|de saldo|que faltam?|faltando)\b"),
     ("discount", r"(?:(?:de|em|a|no) )?(?:descontos?|off|cashback|volta|menos|mais barat\w+|economia|abatimento|bonus|creditos?|juros|"
-                 r"taxas?|frete|multa|premio|mais car\w+|acrescimo|adesao|matricula|instalacao)\b(?! por)"),
+                 r"taxas?|frete|multa|premio|mais car\w+|mais\b(?! nada)|acrescimo|adesao|matricula)\b(?! por)"),
     ("installment", r"(?:(?:em )?cada (?:uma|parcela|prestacao|vez)|por parcela|a parcela|(?:de |a )?prestacao|d[ae] parcela)\b"),
     ("previous", r"(?:antes(?! (?:era|custa|de|do|da|que|eu|a |o |valia|saia|cobr))|antigamente|ate (?:ontem|semana passada|mes passado|ano passado|pouco tempo)|(?:n[ao] )?(?:mes|ano|semana) "
                  r"passad[ao])\b"),
@@ -221,7 +231,7 @@ _RIGHT = [(role, re.compile(r"^ *" + pattern)) for role, pattern in (
     ("monthly", rf"(?:{_PER} ?mes\b|(?:\w+ )?mensa(?:l|is|lmente)\b|(?:de |a )?mensalidade\b)"),
     ("annual", rf"(?:{_PER} ?(?:ano|semestre)\b|(?:\w+ )?anua(?:l|is|lmente)\b|(?:de |a )?anuidade\b)"),
     ("unit", rf"(?:{_PER} ?{_UNITS}\b|o (?:quilo|kg|metro|litro)\b|cada(?: um)?\b|diari[ao]s?\b|semana(?:l|is)\b)"),
-    ("minimum", r"(?:para cima|ou mais|no minimo)\b"),
+    ("minimum", r"(?:(?:para|pra) cima|ou mais|no minimo)\b"),
     ("maximum", r"(?:no maximo|ou menos)\b"),
     ("conditional", rf"(?:,? ?(?:mas )?(?:so |somente |apenas |exclusiv\w+ )?(?:para|pra|com|usando|n[ao]|se|caso)\b (?:o |a |os |as |seu |"
                     rf"sua |voce (?:for|usar|levar|e) )?{_WHO}\b|,? ?(?:se|caso|desde que) (?!preferir|quiser)\w+)"),
@@ -240,11 +250,79 @@ _NOW = re.compile(rf"\b(?:agora(?: (?:custa\w*|sai\w*|esta\w*|ta|fica\w*|paga|vo
                   rf"(?:novo (?:preco|valor)|preco novo|valor novo|[oa] nov[oa])(?: (?:custa|sai|fica|{_LINK}))*) *$")
 _FIX = re.compile(r"\b(?:quer dizer|ou melhor|na verdade|corrigindo|digo|perdao|desculp\w+|alias|errei|retificando|ops|opa|"
                   r"pera|melhor dizendo|minto|me enganei)\b[^.!?;]{0,45}$")
-# o que indica preço antes do valor: "custa", "por", "o preço é"; "Banho e tosa: R$ 80"; "digo, R$ 80"
-_PRICED = re.compile(rf"(?:\b(?:por|custa\w*|custando|sai\w*|agora|hoje|paga\w*|pague|e|sao|fica\w*|valor|preco|leva\w*|leve|para|pra|vista|total\w*|"
-                     rf"esta|ta|fechad\w+|unico|atual|promocao|oferta|digo|dizer|melhor|perdao|errei|alias|faco|faz|cobr\w+|{_ONLY})"
-                     rf"(?: {_LINK})*|[,:]) *$")
-_PRICE_AFTER = re.compile(r"^ ?,? ?(?:a vista|no (?:pix|dinheiro|debito|boleto|cartao)|em ate|em \d+|(?:e )?(?:so|pronto|ponto|nada mais)|parcelad\w+)\b")
+# ---- palavras de risco: o valor só é preço quando nenhuma delas vale para ele na frase
+_PERIOD = r"(?:dia|semana|quinzena|mes|bimestre|trimestre|semestre|ano)(?:s|es)?"
+_RISK = [(role, re.compile(rf"\b(?:{pattern})\b")) for role, pattern in (
+    ("monthly", r"mensa(?:l|is|lmente|lidade|lidades)|(?:por|ao|todo|cada|no|a cada) (?:santo )?mes"),
+    ("recurring", rf"(?:por|a cada|cada|todo|toda|todos os|todas as|ao) (?:\w+ )?{_PERIOD}|semana(?:l|is|lmente)|quinzena(?:l|is|lmente)|"
+                  rf"anua(?:l|is|lmente|lizado)|anuidade|diaria(?:s|mente)?|trimestral|semestral|renova\w*|recorr\w+|assinatura|"
+                  rf"a \w+ em \w+ {_PERIOD}|por visita|por sessao|por aula|por uso"),
+    ("conditional", r"cupom|cupons|codigo|voucher|cadastr\w+|cpf|clube|fidelidade|programa|assinantes?|socios?|associad\w+|membros?|inscrit\w+|seguidor\w*|"
+                    r"indica\w*|indicar|convid\w+|traz\w+|troux\w+|(?:pelo|no|via|baixar?|so) (?:nosso |meu |o )?(?:app|aplicativo|site|whatsapp|instagram)|"
+                    r"segund[oa]s? (?:unidade|par|peca|item|pessoa|via|dose|troca|compra|mensalidade|ingresso|pizza|\w+a|\w+o)|"
+                    r"(?:lev\w+|compr\w+|peg\w+|a partir de) (?:o segundo|a segunda|mais|dois|duas|2|tres|3|quatro|4|cinco|5|seis|6|o acompanhante|\w+ ou mais)|"
+                    r"na compra d[aeo]s?|tem que|tera que|precisa (?:ser|ter|levar|comprar|fazer|estar)|desde que|se voce|se (?:o|a) \w+|caso|"
+                    r"(?:so |somente |apenas |exclusiv\w+ )?(?:para|pra) (?:quem|clientes?|alunos?|novos|novas|alunas|moradores|funcionarios|estudantes?|idosos)|"
+                    r"quem (?:tem|for|eh|vier|fizer|fechar|trouxer|levar|assina|assinar|comprar|paga|pagar|ja|tiver|mora|indicar|contratar|entrar|chegar|usar|der)|"
+                    r"entregando|na troca|trocando|dando|usado|usada|velh[oa]|financ\w+|primeir[oa] (?:compra|pedido|mes|mensalidade|aula|consulta|\d+)|"
+                    r"primeir[oa]s (?:\w+ )?(?:clientes|compradores|pessoas|alunos|inscritos|meses|dias)|aniversariantes?|estudantes?|convenio|plano de saude|"
+                    r"mediante|condicionad[oa]s? a|promocional por|enquanto durar|fazendo|contratando|fechando|assinando|pagando (?:no|na|em)|combinad\w+ com"),
+    ("discount", r"desconto|cashback|economi\w+|bonus|brinde|vale[- ]\w+|vale presente|abatimento|acrescimo|de volta"),
+    ("fee", r"(?:frete|entrega|taxas?|inscricao|matricula|adesao|visita(?: tecnica)?|condominio(?! fechado)|iptu|garantia estendida|seguro|multa|juros|deslocamento|"
+            r"rolha|couvert|consumacao|caucao|comissao|emplacamento|transferencia|embalagem|estacionamento|opcional|por fora|a parte)"),
+    ("credit", r"carta|cartas|credito|contemplad\w+|lances?|parcela de|renda"),
+    ("installment", r"parcel\w+|prestac\w+|vezes|carne|boletos"),
+    ("entry", r"entrada|sinal|reservar?|adiantamento|pra garantir|para garantir"),
+    ("remainder", r"restante|saldo|resto|falta\w*|quitar"),
+    ("previous", r"antes|antig\w+|ontem|semana passada|mes passado|ano passado|(?:era|custava|valia|cobrava\w*|estava) \w*"),
+    ("elsewhere", r"concorr\w+|outr[oa]s? (?:loja|lugar|mercado|site|farmacia|oficina|posto|academia|escola|clinica|empresa|agencia)\w*|shopping|por ai|"
+                  r"la fora|vizinh\w+|na internet|na fabrica"),
+    ("minimum", r"a partir|desde|minim[oa]|comeca\w*|inicial"),
+    ("maximum", r"ate|maxim[oa]|limite|teto"),
+    ("unit", rf"(?:por|cada) (?:{_UNITS[3:-1]}|cento|duzia|fatia|bola|lata|cabeca)|[oa] (?:quilo|kg|litro|metro|duzia|cento|hora|unidade)|cada um|cada uma|cada"),
+)]
+_SAFE_BEFORE = re.compile(r"\b(?:sem|nem|nada de|nao (?:precisa|tem|cobr\w+|pag\w+|exig\w+|pede|pedimos|ha|existe|eh|depende)(?: \w+){0,2}|nao|ninguem|nenhum\w*|zero|livre de|isent\w+ de|"
+                          r"dispensa\w*|independente d\w+|inclu\w+|ja com|com)(?: (?:de|da|do|a|o|as|os|nenhum\w*|qualquer|mais|se|ter|ser|toda|todas))* ?$")
+_SAFE_AFTER = re.compile(r"^ (?:eh )?(?:gratis|gratuit\w+|inclus\w+|inclui\w*|por nossa conta|liberad\w+|zero|fica por nossa conta|a gente paga)\b|^ (?:nao|nunca) ?,|"
+                         r"^ (?:ja )?(?:esta|ta|estao|tao|vai|vao) (?:tudo )?inclus\w+")
+_MORE = re.compile(r"^ ?(?:todo|toda|cobrad\w+|renov\w+|por mes|ao mes|mas tem|tem que|so (?:no|pelo|pra|para|pro|com|quem)|somente (?:no|para|com)|"
+                   r"valid\w+|isso por|valor por|preco por|cada|com o cupom|para quem|pra quem|eh (?:a|o) (?:parcela|entrada|mensalidade|sinal|primeira))\b")
+
+
+_ONCE = re.compile(r"\b(?:pag\w+ (?:so |apenas )?uma (?:unica )?vez|pagamento unico|uma vez so|sem renovacao|avuls[oa]s?|valor unico)\b")
+
+
+_ANSWER = re.compile(r"\b(?:sai\w*|saindo|fic\w+|custa\w*|por|preco|paga\w*|leva\w*|total)\b")
+_TODAY = re.compile(r"\b(?:hoje|agora)\b")
+
+
+def _risk(left: str, right: str, whole: str, following: str) -> str:
+    """Papel sugerido por uma palavra de risco que vale para o valor. Vazio quando a frase está limpa.
+
+    left e right: o trecho do valor dentro da frase; whole: a frase antes dele; following: a frase seguinte.
+    """
+    def hit(text: str, roles: set[str] | None = None) -> str:
+        for role, rx in _RISK:
+            if roles is None or role in roles:
+                for m in rx.finditer(text):
+                    # "com" só livra taxas e frete: "com frete incluso", mas não "com cupom"
+                    before = _SAFE_BEFORE.search(text[:m.start()])
+                    fine = before and (not re.search(r"\bcom(?: \w+)? ?$", before[0]) or role == "fee")
+                    rest = text[m.end():]
+                    # "40% de desconto, sai por R$ 60"; "em dez vezes, o preço total é"; "era ontem, hoje é": o valor já é outro assunto
+                    fine = fine or role in ("discount", "installment") and _ANSWER.search(rest) or role == "previous" and _TODAY.search(rest)
+                    if not fine and not _SAFE_AFTER.match(text[m.end():]):
+                        return role
+        return ""
+    if _ONCE.search(f"{whole} {left} {right}") or _ONCE.match(following):
+        return ""  # "pagou uma vez, é seu"
+    lead = {"conditional", "monthly", "recurring", "elsewhere"}
+    after = {"conditional", "monthly", "recurring", "unit", "discount", "minimum", "remainder", "credit"}
+    cleared = re.search(r"\b(?:sem|aqui|comigo|quem nao|avuls[oa])\b", left)
+    return (hit(left) or hit(right, after) or ("" if cleared else hit(whole, lead))
+            or (hit(following) if _MORE.match(following) else ""))
+
+
 # número sem "reais" seguido de substantivo é contagem: "por dois meses"
 _NOUN = re.compile(r"^ (?!(?:a|no|na|por|ou|e|com|ao|em|mensa\w+|anua\w+|agora|so|apenas|hoje|cada|para|pra|mas|nao|ate|sem|aqui|"
                    r"antes|de|quer|digo|nesse|nessa|neste|nesta|contos?|pilas?|mangos|tudo|total|voce|se|o|os|as|que|parcelad\w+|"
@@ -264,6 +342,15 @@ def mentions(text: str) -> list[Mention]:
     s = normal(text)
     found = list(re.finditer(rf"([¤%]?)({NUMBER})", s))
     rows: list[dict] = []
+    # telefone falado ou escrito: três ou mais números seguidos, ou dois colados sem vírgula
+    bare = [not m[1] and "," not in m[2] for m in found]
+    gaps = [s[a.end():b.start()] for a, b in zip(found, found[1:])]
+    serial = set()
+    for i, gap in enumerate(gaps):
+        if bare[i] and bare[i + 1] and gap == " ":
+            serial |= {i, i + 1}
+        if i + 1 < len(gaps) and all(bare[i:i + 3]) and re.fullmatch(r"[ ,]+", gap) and re.fullmatch(r"[ ,]+", gaps[i + 1]):
+            serial |= {i, i + 1, i + 2}
     for i, m in enumerate(found):
         left = s[found[i - 1].end() if i else 0:m.start()]
         right = s[m.end():found[i + 1].start() if i + 1 < len(found) else len(s)]
@@ -273,19 +360,28 @@ def mentions(text: str) -> list[Mention]:
         if not role and m[1] != "¤" and (i and re.fullmatch(r" *[-/:] *", left) or left.endswith("$ - ") or re.match(r" *(?:[-/:] *\d|h\b|horas?\b)", s[m.end():])
                                          or not money and _NOUN.match(right)):
             role = "other"  # telefone, data, hora, "por dois meses", "12 parcelas"
+        if i in serial or s[max(0, m.start() - 1):m.start()] == "h" or re.match(r" (?:vezes|parcelas|prestacoes|mensalidades|pagamentos|x)\b", s[m.end():]):
+            role = "other"
+        if not role and re.search(r"\b(?:divid\w+|divide|parcel\w+|faz\w*)(?: \w+){0,2} em (?:ate )?\d+ (?:x |vezes )?(?:iguais )?de *$", s[:m.start()]):
+            role = "installment"  # "divide em seis de cem"
+        if not role and not money and re.search(r"\b(?:final|ramal|telefone|whats\w*|zap|numero|sala|lote|quadra|apartamento|apto|pagina|tamanho|canal|"
+                                                r"linha|dia|das|as|aos|desde|ano|idade|senha|artigo|km|protocolo) *$", near):
+            role = "other"
         role = role or next((r for r, p in _LEFT if p.search(near)), "") or "installment" * bool(_AFTER_SPLIT.search(left))
         if role in ("", "previous", "unit"):
             role = next((r for r, p in _RIGHT if p.search(right if r == "denied" else after)), role)
             if not role and _FOR_A_WHILE.search(s[m.end():]):
                 role = "conditional"  # preço promocional por alguns meses
-        if not role and not money and not _PRICED.search(near):
-            role = "other"
-        if not role and not (_PRICED.search(near) or _PRICE_AFTER.match(after) or not re.search(r"\w{3}", near)):
-            role = "unclear"
+        if not role:
+            tail = s[m.end():]
+            sentence = re.split(r"[.!?;]", tail)
+            clause = re.split(r" , | e (?=(?:o|a|os|as|tambem)\b)| mas | ou ", after)[0] if i + 1 < len(found) and after == right else after
+            head = re.split(r"[.!?;]", s[:m.start()])[-1]
+            role = _risk(near, clause, head, sentence[1].strip() if len(sentence) > 1 else "")
         rows.append({"value": canon(m[2]), "role": role or "price", "money": money, "near": near, "gap": right,
                      "context": re.sub(r"\s+", " ", (left[-45:] + m[0] + right[:30]).replace("¤", "R$ ")).strip()})
     for one, two in zip(rows, rows[1:]):
-        if one["role"] in ("price", "unclear") and two["role"] not in ("percent", "other"):
+        if one["role"] == "price" and two["role"] not in ("percent", "other"):
             if _FROM.search(one["near"]) and _TO.search(one["gap"].rstrip()) or _NOW.search(one["gap"]):
                 one["role"] = "previous"
             elif _FIX.search(one["gap"]):
@@ -314,7 +410,7 @@ def assess(value: str, heard: str, written: str = "") -> dict:
     for w in mentions(value):
         same = [m for m in said if m.value == w.value and (m.role == "percent") == (w.role == "percent")]
         roles = {m.role for m in same}
-        expected = ({m.role for m in told if m.value == w.value} | {w.role}) - {"price", "other", "unclear"}
+        expected = ({m.role for m in told if m.value == w.value} | {w.role}) - {"price", "other"}
         plain = w.role in ("percent", "other") or not w.money  # "30 dias", "10%": basta o número estar lá
         if not same:
             prices = [m for m in said if m.role == "price" and m.money]
