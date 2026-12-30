@@ -116,6 +116,7 @@ Estes recursos estão no código-fonte e não fazem parte da versão 1.0.0.
 - **Rastreamento e memória.** `track_objects` troca menos as identidades quando os alvos se cruzam e avisa quando `max_frames` o interrompe. Uma exceção de um projeto não vaza para as preferências gerais.
 - **Download de modelos.** Um download interrompido continua quando o servidor confirma que o arquivo é o mesmo, e é recusado de início se faltar espaço.
 - **Achar e cortar.** `search_content` busca nas fontes indexadas, com tempos. `find_highlights` propõe destaques de arquivos gravados. O painel ajusta cortes, corrige legendas e restaura versões.
+- **Preço conferido.** Nas campanhas, o OmniVision separa preço, parcela, entrada, desconto e preço anterior na fala gravada, mostra o trecho e pede confirmação quando há dúvida. É uma ajuda, não substitui a sua conferência.
 - **Criar.** O briefing aceita conteúdo obrigatório, proibido e preservado. Também há versões comparáveis de música, `motion_sequence`, geradores locais opcionais, campanhas, versões em inglês e espanhol a partir de traduções que você fornece e restauração de áudio.
 - **Compartilhar e estender.** Pacote de revisão portátil, importação local de métricas e extensões declarativas. Extensões **não têm sandbox**: habilite só código que você leu. Veja [Privacidade](docs/PRIVACY.md) e [Segurança](docs/SECURITY.md).
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## 5.0.0rc3 — release candidate, OmniVision Unified
+
+Answers the second independent review. Still not a stable release: human listening, real footage and a second physical
+machine have not been checked, and the final audit comes first.
+
+- Campaigns read the role of every price in the recorded speech, in figures or words: price, previous, denied, instalment,
+  entry, remainder, monthly, annual, minimum, maximum, discount, unit, conditional, credit or another shop's price. Only a
+  price is accepted; anything else asks for a review with the phrase that caused it. "De setenta e nove reais e noventa
+  centavos por..." and "Doze parcelas de R$ 49,90" were accepted before.
+- `campaign_status` lists `facts`: confirmed, missing, conflicting, ambiguous, unverified or manually confirmed, with the
+  evidence. `confirm_fact` records who confirmed what; it expires when the data, media, cut or text changes.
+- After a video piece is built, the prices read on screen are compared with the campaign data.
+- Narration says ChatGPT, Claude, GitHub, FFmpeg, Kdenlive, Pix, acronyms and versions such as 5.0.0rc3 properly in
+  Portuguese. `narrate` accepts `pronunciation`. Captions keep the written text. New narrations with these names sound different.
+- The natural voice style keeps each chosen sentence, so repeating or fixing one line does not record the others again.
+- Fixed: dissolves in Kdenlive projects did not happen, and colours of untagged sources differed from the render.
+- Operations answer a wrong parameter type with what is expected instead of an internal error.
+- Security: SVG images embedded in an SVG are refused, review packages have a total JSON limit, every catalogue model has a
+  fixed SHA-256, and voice and restoration inputs use the same FFmpeg protocol whitelist as the rest.
+- New synthetic benchmarks: `ocr_matrix.py` and `format_matrix.py`.
+
 ## 5.0.0rc2 — release candidate, OmniVision Unified
 
 Answers the independent engineering review of rc1. Still not a stable release: human listening, real footage and a second

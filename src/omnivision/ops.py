@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import difflib
+import functools
 import inspect
+import re
 import sys
 import time
+import types
+import typing
 
 from . import adaptive, analyze as az
 from . import (assets, audio, blender_scene, campaign, capabilities, captions, color, copilot, design, director,
@@ -191,7 +196,49 @@ def _find(operation: str, params: dict) -> tuple:
         inspect.signature(fn).bind(**params)
     except TypeError as exc:
         raise OmniError(f"Parâmetros inválidos para {name}: {exc}. Aceita: {', '.join(inspect.signature(fn).parameters)}") from exc
-    return name, fn, params
+    return name, fn, {k: v if v is None and _optional(fn, k) else _typed(name, k, v, _hints(fn).get(k)) for k, v in params.items()}
+
+
+@functools.lru_cache(maxsize=None)
+def _hints(fn) -> dict:
+    try:
+        return typing.get_type_hints(fn)
+    except (NameError, TypeError):  # anotação que só existe para o verificador de tipos
+        return {}
+
+
+def _optional(fn, name: str) -> bool:
+    p = inspect.signature(fn).parameters.get(name)
+    return p is None or p.default is None
+
+
+KINDS = {str: "texto", int: "número inteiro", float: "número", bool: "verdadeiro ou falso", list: "lista", dict: "objeto"}
+
+
+def _typed(operation: str, name: str, value, hint):
+    """Confere o tipo de fora do parâmetro. Aceita número onde se pede texto e número escrito como texto."""
+    if isinstance(value, str) and "\0" in value:
+        raise OmniError(f"{operation}: {name} tem um caractere nulo.")
+    if isinstance(value, str) and re.fullmatch(r"\$[\w-]+(?:\.[\w-]+)*", value):
+        return value  # referência a um passo anterior do fluxo: o tipo é conferido de novo na execução
+    if hint is None and name == "path":
+        hint = str
+    options = typing.get_args(hint) if typing.get_origin(hint) in (typing.Union, types.UnionType) else (hint,)
+    kinds = {typing.get_origin(o) or o for o in options}
+    if not kinds <= {*KINDS, type(None)} or type(value) in kinds or type(value) is int and float in kinds:
+        return value
+    if str in kinds and type(value) in (int, float):
+        return str(value)
+    if type(value) is str and str not in kinds and kinds & {int, float}:
+        with contextlib.suppress(ValueError):
+            number = float(value.replace(",", "."))
+            if float in kinds or number.is_integer():
+                return number if float in kinds else int(number)
+    if type(value) is float and int in kinds and value.is_integer():
+        return int(value)
+    wanted = " ou ".join(KINDS[k] for k in KINDS if k in kinds)
+    got = "nada (null)" if value is None else KINDS.get(type(value), type(value).__name__)
+    raise OmniError(f"{operation}: {name} deve ser {wanted}; veio {got}.")
 
 
 def check(operation: str, params: dict) -> None:

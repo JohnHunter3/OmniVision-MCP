@@ -46,7 +46,7 @@ Pelo terminal: `omnivision ops [grupo]` e `omnivision run <operação> '<JSON>'`
 
 <!-- operações: gerado por scripts/gen_tools_doc.py -->
 
-243 operações em 30 grupos.
+244 operações em 30 grupos.
 
 ### generate
 
@@ -62,6 +62,7 @@ Pelo terminal: `omnivision ops [grupo]` e `omnivision run <operação> '<JSON>'`
 - `build_campaign(campaign, pieces?, quality?)`: Constrói só o que falta ou mudou. Cancelado (cancel_job), pode ser chamado de novo sem duplicar.
 - `campaign_status(campaign)`: Situação de cada peça: dados e fontes de que depende, bloqueios, validação técnica e aprovação (separadas).
 - `approve_piece(campaign, piece, by, note?, simulated?)`: Registra o julgamento de uma pessoa sobre a versão atual. Validação técnica não aprova nada.
+- `confirm_fact(campaign, piece, key, by, note?, scene?)`: Uma pessoa confirma um dado que a conferência automática não resolveu (key de facts em campaign_status).
 - `export_campaign(campaign, approved_only?)`: Pacote de entrega com índice, manifesto, limitações e instruções; sem originais nem caminhos pessoais.
 - `verify_campaign_package(path)`: Reabre um pacote em qualquer pasta: confere arquivos e hashes do manifesto e decodifica os vídeos.
 
@@ -136,7 +137,7 @@ Pelo terminal: `omnivision ops [grupo]` e `omnivision run <operação> '<JSON>'`
 ### voice
 
 - `list_voices()`: Vozes locais disponíveis, com altura medida, e o que não está instalado.
-- `narrate(text, voice?, language?, speed?, pause?, project?, steps?, enhance?, style?)`: Narração local em WAV com os tempos de cada frase e palavra (prontos para legenda). voice: F1–F5, M1–M5.
+- `narrate(text, voice?, language?, speed?, pause?, project?, steps?, enhance?, style?, pronunciation?)`: Narração local em WAV com os tempos de cada frase e palavra (prontos para legenda). voice: F1–F5, M1–M5.
 - `clean_voice(path, strength?, target_lufs?, project?)`: Limpa a fala: ruído, graves, sibilância, equilíbrio e volume, na medida do que o áudio precisa.
 - `edit_audio(path, keep?, gain_db?, speed?, pitch?, fade_in?, fade_out?, fmt?, reverse?)`: Edição simples: trechos a manter ([[ini, fim], ...]), ganho, velocidade, tom em semitons, fades e formato.
 - `mix_audio(tracks, duration?, target_lufs?, true_peak_db?, duck_db?, project?, name?)`: Mixa faixas [{src, role: voice|music|sfx, at, gain_db, pan, fade_in, fade_out, automation, duck}] com ducking automático.

@@ -58,8 +58,11 @@
   as transformações e grava uma imagem errada sem acusar erro.
 - A voz `natural` leva várias vezes mais tempo que a padrão, sobretudo sem GPU. A escolha das tomadas usa transcrição e
   altura medida; ninguém julgou ainda como ela soa.
-- A conferência de preço na fala é heurística: compara valores e pede revisão nos casos ambíguos que conhece, mas não
-  atesta todas as condições de uma oferta.
+- A conferência de preço na fala é heurística e em português. Em 100 frases escritas sem ver a regra, acertou 89, aceitou 8 de 56
+  valores que não eram o preço e pediu revisão sem necessidade em 3 de 44. "R$ 49,90 em 12 vezes" é lido como preço total.
+  Não calcula custo total, juros nem taxas, e não substitui a conferência de uma pessoa antes de publicar.
+- A leitura da tela da peça pronta usa um quadro por cena. O que o OCR não leu fica como não verificado.
+- As pronúncias padrão foram escolhidas por transcrição automática. Corrija com `pronunciation` o que soar errado.
 - O formato `kdenlive` aponta para os arquivos originais. O `pacote` copia a mídia para a pasta do projeto e ocupa o espaço correspondente.
 - Legendas animadas, mixagem fina e efeitos ficam no render. Os editores recebem cortes, áudio, marcadores e o que cada formato aceita.
 - A conversão de SDR para HDR não cria detalhes que não existem na imagem.

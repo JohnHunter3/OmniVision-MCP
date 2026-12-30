@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Fixes go into the latest published release. 5.0.0rc2 is a release candidate, not a supported release.
+Fixes go into the latest published release. 5.0.0rc3 is a release candidate, not a supported release.
 
 ## Reporting a vulnerability
 

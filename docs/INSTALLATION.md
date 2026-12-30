@@ -11,6 +11,14 @@
   `inkscape`, `melt`, `node` (Remotion), `flatpak` com Natron e `ollama`.
   Veja o estado de cada um em `omnivision plugins` e `omnivision capabilities`.
 
+| | Mínimo | Recomendado |
+|---|---|---|
+| Memória | 8 GB, sem tarefas em paralelo | 16 GB |
+| Disco livre | 3 GB para processar, mais 1 GB de modelos | 20 GB |
+| Vídeo | não precisa de GPU | NVIDIA com 4 GB (transcrição e NVENC) |
+
+O mínimo é estimativa pelo consumo medido (pico de 1,4 GB nos benchmarks). Só o computador de 16 GB com GTX 1650 foi testado.
+
 ## Instalar
 
 ```bash

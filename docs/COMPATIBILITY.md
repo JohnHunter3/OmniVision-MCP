@@ -2,13 +2,14 @@
 
 ## Versions
 
-Semantic versioning. In a 1.x release:
+Semantic versioning. Within a major release:
 
 - MCP tool names and existing parameters are not removed or renamed. New optional parameters may appear.
 - Operation names used by `run_operation` stay; renames keep an alias.
 - Cached results may be recomputed after an upgrade. Projects, memory and styles are migrated, never discarded.
 
-A change that breaks any of these waits for 2.0.
+A change that breaks any of these waits for the next major release. Going from 1.x to 5.0 breaks none of them: 2.0, 3.0 and
+4.0 were internal milestones.
 
 ## What has been verified for 1.1.0
 
