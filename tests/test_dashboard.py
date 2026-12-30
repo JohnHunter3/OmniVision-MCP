@@ -63,13 +63,25 @@ def test_token_cookie_and_security_headers(server):
         assert request(server, "GET", path, auth=False)[0] == 401
     assert request(server, "GET", "/?token=errado", auth=False)[0] == 401
     status, headers, _ = request(server, "GET", f"/?token={server.token}", auth=False)
-    assert status == 303 and headers["Location"] == "/"
+    assert status == 303 and headers["Location"].startswith("/s-")
     assert "HttpOnly" in headers["Set-Cookie"] and "SameSite=Strict" in headers["Set-Cookie"]
     status, headers, body = request(server, "GET", "/")
     assert status == 200 and b"OmniVision" in body
     assert "script-src 'self'" in headers["Content-Security-Policy"] and "unsafe" not in headers["Content-Security-Policy"]
     assert headers["X-Content-Type-Options"] == "nosniff" and headers["Referrer-Policy"] == "no-referrer"
     assert headers["Cache-Control"] == "no-store" and "Access-Control-Allow-Origin" not in headers
+
+
+def test_cookie_is_scoped_to_a_secret_path(server):
+    """Outro servidor em 127.0.0.1 não pode receber o cookie: ele só vale dentro do caminho sorteado."""
+    _, headers, _ = request(server, "GET", f"/?token={server.token}", auth=False)
+    scope = headers["Set-Cookie"].split("Path=")[1]
+    assert scope == headers["Location"] == f"{server.base}/" and len(server.base) > 20
+    assert request(server, "GET", scope + "api/session")[0] == 200 and request(server, "GET", scope + "app.js")[0] == 200
+    assert request(server, "GET", scope + "api/session", auth=False)[0] == 401
+    web = Path(dashboard.__file__).parent / "web"
+    for f in [*web.glob("*.js"), web / "index.html"]:  # endereço absoluto sairia do caminho e perderia o cookie
+        assert not re.search(r"""["'`]/(?:api|app|ui|media)\b""", f.read_text(encoding="utf-8")), f.name
 
 
 def test_host_csrf_origin_and_body_limits(server):
@@ -176,7 +188,7 @@ def test_frontend_uses_only_real_routes_and_operations(server):
     assert "innerHTML" not in sources.replace("nunca innerHTML", "")
     flat = re.sub(r"\$\{[^{}]*\?[^{}]*\}", "", sources)  # trechos opcionais (ternários)
     flat = re.sub(r"\$\{[^{}]*\}", "x", flat)
-    routes = {m.split("?")[0].rstrip("/") for m in re.findall(r"[\"`](/api/[^\"`]*)", flat)}
+    routes = {"/" + m.split("?")[0].rstrip("/") for m in re.findall(r"[\"`](api/[^\"`]*)", flat)}
     assert len(routes) >= 8
     for route in routes:
         status, headers, raw = request(server, "GET", route)

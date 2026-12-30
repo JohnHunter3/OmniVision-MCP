@@ -19,7 +19,7 @@ from typing import Any
 
 import fcntl
 
-from .core import Job, OmniError, config, current_job, log
+from .core import Job, OmniError, config, current_job, log, trim_cache
 from .store import db, dumps, new_id
 
 WORKERS = 2
@@ -73,7 +73,8 @@ def submit_workflow(steps: list[dict], name: str = "", start: bool = True) -> di
         if not ready:
             raise OmniError("O fluxo tem dependência circular.")
         order += ready
-    wid, jobs, by = new_id("wf"), {}, dict(zip(ids, steps))
+    jobs: dict[str, str] = {}
+    wid, by = new_id("wf"), dict(zip(ids, steps))
     with db() as con:
         for i, sid in enumerate(order):
             s = by[sid]
@@ -110,10 +111,11 @@ def _alive(pid: int | None) -> bool:
 
 
 def recover() -> int:
-    """Tarefas cujo processo morreu voltam para a fila (ou ficam 'interrupted' após 2 tentativas)."""
+    """Tarefas cujo processo morreu voltam para a fila (ou ficam 'interrupted' após 2 tentativas).
+    As `dist:*` têm posse com prazo própria (distributed.py) e ficam de fora aqui e em `_claim`."""
     n = 0
     with db() as con:
-        for r in con.execute("SELECT * FROM jobs WHERE status='running'").fetchall():
+        for r in con.execute("SELECT * FROM jobs WHERE status='running' AND operation NOT LIKE 'dist:%'").fetchall():
             if not _alive(r["pid"]):
                 again = r["attempts"] < MAX_ATTEMPTS and not r["cancel"]
                 con.execute("UPDATE jobs SET status=?, pid=NULL, error=?, updated=? WHERE id=?",
@@ -206,7 +208,10 @@ def ensure_worker() -> bool:
     """Inicia um executor em segundo plano se houver vaga."""
     if os.environ.get("OMNIVISION_NO_WORKER"):
         return False
-    with open(config().data_dir / "worker.log", "ab") as out:
+    path = config().data_dir / "worker.log"
+    if path.is_file() and path.stat().st_size > 5_000_000:
+        path.replace(path.with_suffix(".log.1"))
+    with open(path, "ab") as out:
         subprocess.Popen([sys.executable, "-m", "omnivision.cli", "worker"], stdin=subprocess.DEVNULL, stdout=out,
                          stderr=out, start_new_session=True, cwd="/")
     return True
@@ -215,7 +220,8 @@ def ensure_worker() -> bool:
 def _claim() -> dict | None:
     """Pega a próxima tarefa pronta: dependências concluídas, maior prioridade, mais antiga."""
     with db() as con:
-        rows = con.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY priority, created, rowid").fetchall()
+        rows = con.execute("SELECT * FROM jobs WHERE status='queued' AND operation NOT LIKE 'dist:%'"
+                           " ORDER BY priority, created, rowid").fetchall()
         for r in rows:
             deps = json.loads(r["depends"])
             states = [con.execute("SELECT status FROM jobs WHERE id=?", (d,)).fetchone() for d in deps]
@@ -252,8 +258,10 @@ def _wait_resources(job: Job) -> None:
     """Antes de começar: espera a máquina ter folga de memória e temperatura (até 5 minutos)."""
     from .core import ram_available_mb
     from .perf import gpu_temperature
-    limit = time.monotonic() + 300
+    began, limit = time.monotonic(), time.monotonic() + 300
     while (ram_available_mb() < 700 or (gpu_temperature() or 0) > config().max_gpu_temp_c) and time.monotonic() < limit:
+        if time.monotonic() - began < 3:  # espera calada parecia travamento
+            log().warning("job aguardando recursos: %s MB de RAM livres, GPU %s °C", ram_available_mb(), gpu_temperature())
         job.check()
         time.sleep(3)
 
@@ -327,4 +335,6 @@ def work(idle: float = 3.0) -> int:
                 time.sleep(0.25)
     finally:
         lock.close()
+    if done:  # só depois de soltar a vaga: um job enviado durante a limpeza precisa de um executor novo que consiga entrar
+        trim_cache()
     return done

@@ -11,7 +11,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .core import cached, config, current_job, heavy_slot, safe_path
+from . import models
+from .core import cached, config, current_job, heavy_slot, log, safe_path
 from .media import get_metadata, iter_frames, load_frame
 from .video import detect_scenes
 
@@ -32,14 +33,34 @@ def tags_for(text: str) -> list[str]:
     return [name for name, rx in PATTERNS.items() if re.search(rx, text, re.I)]
 
 
+def latin_model() -> Path | None:
+    """O modelo instalado por `omnivision models install ocr-latin` ou o que versões anteriores deixaram no pacote."""
+    import rapidocr
+    packaged = Path(rapidocr.__file__).parent / "models" / models.CATALOG["ocr-latin"][1]
+    return models.path_of("ocr-latin") or (packaged if packaged.is_file() else None)
+
+
 @lru_cache(maxsize=1)
 def engine():
+    """Nunca baixa nada: sem o modelo latino, usa o que vem dentro do rapidocr."""
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
-    e = RapidOCR(params={"Rec.lang_type": LangRec.LATIN, "Rec.ocr_version": OCRVersion.PPOCRV5,
-                            "Rec.model_type": ModelType.MOBILE, "Global.log_level": "critical",
-                            "EngineConfig.onnxruntime.intra_op_num_threads": config().threads})
+    params = {"Global.log_level": "critical", "EngineConfig.onnxruntime.intra_op_num_threads": config().threads}
+    if found := latin_model():
+        params |= {"Rec.lang_type": LangRec.LATIN, "Rec.ocr_version": OCRVersion.PPOCRV5,
+                   "Rec.model_type": ModelType.MOBILE, "Rec.model_path": str(found)}
+    else:
+        log().warning("modelo ocr-latin ausente: usando o OCR embutido. Rode: omnivision models install ocr-latin")
+    e = RapidOCR(params=params)
     e(np.full((64, 64, 3), 255, np.uint8))  # o detector só carrega no primeiro uso
     return e
+
+
+# letras com o mesmo desenho nas duas caixas: no começo de palavra toda em maiúsculas o modelo às vezes lê "sÓ HOJE"
+_SAME_SHAPE = re.compile(r"(?<!\w)[scovwxz](?=[^\W\d_a-zà-öø-ÿ]+(?!\w))")
+
+
+def _case(text: str) -> str:
+    return _SAME_SHAPE.sub(lambda m: m[0].upper(), text)
 
 
 def read_image(img: np.ndarray, min_score: float = 0.6, fast: bool = False) -> list[dict]:
@@ -59,7 +80,7 @@ def read_image(img: np.ndarray, min_score: float = 0.6, fast: bool = False) -> l
             continue
         x0, y0 = box.min(axis=0)
         x1, y1 = box.max(axis=0)
-        out.append({"text": text.strip(), "confidence": round(float(score), 3),
+        out.append({"text": _case(text.strip()), "confidence": round(float(score), 3),
                     "bbox": [round(float(v), 4) for v in (x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h)]})
     return out
 
@@ -89,6 +110,9 @@ def _same(a: dict, b: dict) -> bool:
     return SequenceMatcher(None, x, y).ratio() >= (0.8 if near else 0.95)
 
 
+ADAPTIVE_LIMIT_S = 900.0  # acima disso, comparar 10 quadros por segundo custaria mais que ajuda
+
+
 def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 120,
                           start: float = 0.0, end: float | None = None) -> dict:
     p = safe_path(path)
@@ -106,27 +130,42 @@ def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 12
         times = {round(float(t), 3) for t in np.arange(start, stop, step)}
         times |= {s["key_time"] for s in scenes}
         times = sorted(times)[: max_frames + len(scenes)]
+        if stop - start > step:
+            times.append(round(max(times[-1], stop - 0.15), 3))  # sem isto o texto do fim parecia sumir antes da hora
         tracks: list[dict] = []
         previous_small, previous_items, read = None, [], 0
+        # Entre as amostras, 10 quadros por segundo passam só por uma comparação barata. Se a cena está parada e algo pequeno
+        # muda (um aviso que pisca), aquele quadro também é lido. Em cena agitada nada muda em relação à amostragem comum.
+        adaptive = stop - start <= ADAPTIVE_LIMIT_S
+        extra, spare = 0, max(6, len(times) // 3)
+        last_small, calm = None, 0
         wanted = iter(times)
         target = next(wanted, None)
         with heavy_slot():
             # uma decodificação só; OCR apenas quando a imagem muda
             # o ffmpeg descarta os quadros intermediários antes de escalar/copiar
             shortest = min((s["duration"] for s in scenes), default=step)
-            every = max(0.1, min(step, shortest / 2) * 0.95)
+            every = 0.1 if adaptive else max(0.1, min(step, shortest / 2) * 0.95)
             for t, frame in iter_frames(p, 960, start, end, every=every):
-                if target is None:
+                if target is None and not adaptive:
                     break
-                if t + 1e-3 < target:
+                due = target is not None and t + 1e-3 >= target
+                if not due and not adaptive:
                     continue
                 while target is not None and target <= t + 1e-3:
                     target = next(wanted, None)
                 current_job.get().check()
                 small = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (160, 160))
-                if previous_small is not None and (cv2.absdiff(small, previous_small) > 40).mean() < 0.002:
+                changed = 1.0 if previous_small is None else float((cv2.absdiff(small, previous_small) > 40).mean())
+                moved = 1.0 if last_small is None else float((cv2.absdiff(small, last_small) > 12).mean())
+                steady, last_small = calm >= 3, small
+                calm = calm + 1 if moved < 0.002 else 0
+                if changed < 0.002:
                     items = previous_items
+                elif not due and not (steady and changed < 0.25 and extra < spare):
+                    continue
                 else:
+                    extra += not due
                     items = read_image(frame, fast=True)
                     read += 1
                     previous_small, previous_items = small, items
@@ -145,9 +184,10 @@ def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 12
             tr["tags"] = tags_for(tr["text"])
         return {"texts": tracks, "frames_read": read, "frames_sampled": len(times),
                 "time_precision_s": round(step, 3),
-                "note": "Início/fim têm a precisão do intervalo de amostragem."}
+                "extra_reads": extra,
+                "note": "Início/fim têm a precisão do intervalo de amostragem; em cena parada, de 0,1 s."}
 
-    params = {"i": interval, "max": max_frames, "s": start, "e": end}
+    params = {"v": 2, "i": interval, "max": max_frames, "s": start, "e": end, "latin": latin_model() is not None}
     return cached(p, "ocr", params, compute)[0]
 
 

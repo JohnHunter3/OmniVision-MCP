@@ -267,7 +267,7 @@ def analyze(path: str, mode: str = "auto", request: str = "", start_time=None, e
     meta = get_metadata(str(p))
     chosen, why = choose_mode(meta, request) if mode == "auto" else (mode, "modo solicitado")
     max_frames = max(1, min(int(max_frames), 48))
-    params = {"mode": chosen, "s": start, "e": end, "n": max_frames, "lang": language}
+    params = {"mode": chosen, "s": start, "e": end, "n": max_frames, "lang": language, "latin": ocr.latin_model() is not None}
     job = current_job.get()
     token = None
     if max_processing_time:
@@ -322,19 +322,131 @@ def _fold(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
 
 
-def search(ref: str, query: str, types: list[str] | None = None, limit: int = 30) -> dict:
+_VALUE = re.compile(r"\d+(?:[.,:]\d+)*")
+
+
+def _values_form(text: str) -> str:
+    """'R$ 1.299,90' e '1299 reais e 90 centavos' viram 1299,90; o símbolo da moeda some."""
+    t = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", text)
+    t = re.sub(r"(\d+) reais e (\d\d) centavos", r"\1,\2", t)
+    return t.replace("r$", " ")
+
+
+def _has(term: str, hay: str) -> bool:
+    """Número só casa inteiro: 337,30 não está em 1337,30 nem em 337,305."""
+    if not _VALUE.fullmatch(term):
+        return term in hay
+    tail = r"(?!\d)" if term.isdigit() else r"(?!\d|[.,:]\d)"  # "499" acha 499,90; "337,30" não acha 337,305
+    return re.search(rf"(?<!\d)(?<!\d[.,:]){re.escape(term)}{tail}", hay) is not None
+
+
+# palavras de pergunta que não são o assunto; só saem quando a busca literal não acha nada
+_FILLER = frozenset("""a o as os um uma de do da dos das em no na nos nas num numa e ou que qual quais quando onde como
+se por para pra com sobre esse essa este esta isso nesse nessa neste nesta aquele aquela ha tem foi ser esta estao
+momento instante trecho parte video tela mostra mostrada mostrado mostram aparece aparecem exibe exibido exibida
+fala falam falado falada dito dita diz dizem valor preco quanto clicar clica clique apertar aperta""".split())
+_RELATION = re.compile(r"\b(depois d[eoa]|depois que|apos|antes d[eoa]|antes que)\b")
+_SPOKEN = ("fala", "legenda")
+
+
+def _norm(text: str) -> str:
+    return _values_form(_fold(text))
+
+
+def _hay(e: dict) -> str:
+    return _norm(f"{e['type']} {e['text']} {' '.join(e.get('tags') or [])}")
+
+
+def _content(text: str) -> list[str]:
+    """Termos de assunto; verbo no infinitivo casa as flexões (salvar, salva, salvas)."""
+    words = [w for w in re.findall(rf"{_VALUE.pattern}|\w+", text) if w not in _FILLER]
+    return [w[:-2] if len(w) >= 6 and w.endswith(("ar", "er", "ir")) else w for w in words]
+
+
+def _about(terms: list[str], hay: str) -> bool:
+    """Todos os termos, cada um no começo de uma palavra: 'erro' não está em 'ferro'."""
+    return bool(terms) and all(_has(t, hay) if _VALUE.fullmatch(t) else re.search(rf"\b{re.escape(t)}", hay)
+                               for t in terms)
+
+
+def _whole(terms: list[str], hay: str) -> bool:
+    return all(_VALUE.fullmatch(t) or re.search(rf"\b{re.escape(t)}\b", hay) for t in terms)
+
+
+def _rank(hits: list[dict], terms: list[str], query: str) -> list[dict]:
+    """Palavra inteira antes de pedaço de palavra, escrita igual antes de equivalente, depois o tempo."""
+    def key(e):
+        return (not _whole(terms, _hay(e)), query.lower().strip() not in e["text"].lower(), e["t"])
+    return sorted(hits, key=key)
+
+
+def _natural(events: list[dict], query: str) -> tuple[list[dict], dict | None]:
+    """Pergunta em linguagem natural, inclusive 'X depois/antes de Y'. Devolve os achados e a âncora Y."""
+    parts = _RELATION.split(_norm(query), maxsplit=1)
+    terms = _content(re.sub(r"\ba palavra\s+(?=\w)", "", parts[0]))
+    hits = [e for e in events if _about(terms, _hay(e))]
+    if len(parts) == 1:
+        return _rank(hits, terms, query), None
+    anchor_terms = _content(parts[2])
+    anchors = [e for e in events if _about(anchor_terms, _hay(e))]
+    if not anchors:
+        return [], None
+    # um rótulo fica na tela o tempo todo; quem narra a ação marca melhor o momento dela
+    anchor = min(anchors, key=lambda e: (e["type"] not in _SPOKEN, e["t"]))
+    sign = 1 if parts[1].startswith(("depois", "apos")) else -1
+    hits = [e for e in hits if e is not anchor and sign * (e["t"] - anchor["t"]) >= 0]
+    return sorted(hits, key=lambda e: sign * (e["t"] - anchor["t"])), anchor
+
+
+def _brief(e: dict) -> dict:
+    return {k: e[k] for k in ("type", "t", "end", "text")}
+
+
+def search(ref: str, query: str, types: list[str] | None = None, limit: int = 30, start_time=None,
+           end_time=None, page: int = 1) -> dict:
     data = load(ref)
-    terms = _fold(query).split()
+    terms = _norm(query).split()
     if not terms:
         raise OmniError("Consulta vazia.")
-    hits = []
-    for e in data["events"]:
-        if types and e["type"] not in types:
-            continue
-        hay = _fold(f"{e['type']} {e['text']} {' '.join(e.get('tags') or [])}")
-        if all(t in hay for t in terms):
-            hits.append(e)
-    return {"analysis_id": data["analysis_id"], "query": query, "total": len(hits), "hits": hits[:limit]}
+    start, end = parse_time(start_time) or 0.0, parse_time(end_time)
+    events = [e for e in data["events"] if (not start or e["end"] >= start) and (end is None or e["t"] <= end)]
+    wanted = [e for e in events if not types or e["type"] in types]
+    hits = _rank([e for e in wanted if all(_has(t, _hay(e)) for t in terms)], terms, query)
+    anchor, relaxed = None, False
+    if not hits:
+        hits, anchor = _natural(wanted, query)
+        relaxed = bool(hits)
+    limit, page = max(1, limit), max(1, page)
+    chunk = hits[(page - 1) * limit: page * limit]
+    if relaxed:
+        # o que se vê e o que se diz no mesmo trecho, lado a lado: os valores podem divergir
+        chunk = [h | ({"nearby": near} if i < 3 and (near := [
+            _brief(e) for e in events if e is not h and e["type"] in ("texto", *_SPOKEN)
+            and e["t"] <= h["end"] and e["end"] >= h["t"]][:3]) else {}) for i, h in enumerate(chunk)]
+    # A pergunta deve sinalizar o mesmo prefixo parcial da busca literal.
+    subject = _RELATION.split(_norm(query), maxsplit=1)[0]
+    match_terms = _content(re.sub(r"\ba palavra\s+(?=\w)", "", subject)) if relaxed else terms
+    chunk = [h if _whole(match_terms, _hay(h)) else h | {"partial": True} for h in chunk]
+    result = {"analysis_id": data["analysis_id"], "query": query, "total": len(hits), "hits": chunk}
+    res = data.get("results", {})
+    missing = [w for w in res.get("warnings", []) if w.startswith(("transcript", "ocr"))]
+    if data.get("mode") == "quick":  # o modo rápido não lê a tela nem transcreve: zero achados não é ausência
+        meta = res.get("metadata") or {}
+        skipped = {"ocr": meta.get("type") == "video", "transcript": bool(meta.get("audio_tracks"))}
+        missing += [f'{k}: não executado no modo rápido; analise de novo com mode="standard"'
+                    for k, due in skipped.items() if due and k not in res]
+    if missing:  # sem isto, "nada na fala" parecia resposta quando a fala nem foi indexada
+        result["not_indexed"] = missing
+    if len(hits) > limit:
+        result |= {"page": page, "pages": -(-len(hits) // limit)}
+    if anchor:
+        result["anchor"] = _brief(anchor)
+    if not hits and any(_VALUE.fullmatch(t) for t in _content(_norm(query))):
+        # não é resultado: mostra o que existe, para a pessoa conferir um número parecido ou dito de outro jeito
+        result["other_values"] = [{"value": v, "t": e["t"], "type": e["type"]} for e in events
+                                  if e["type"] in ("texto", *_SPOKEN) and (not types or e["type"] in types)
+                                  for v in _VALUE.findall(_norm(e["text"]))][:20]
+    return result
 
 
 def inspect_moment(ref: str, time_s, window: float = 2.0) -> dict:

@@ -1,0 +1,199 @@
+{
+ "versions": {
+  "omnivision": "1.0.0",
+  "source": "<v1.0.0 checkout>/src/omnivision",
+  "python": "3.13.18",
+  "ffmpeg": "n9.1",
+  "kernel": "7.4.0-6-cachyos",
+  "mcp": "2.4.0",
+  "numpy": "2.5.5",
+  "opencv-python-headless": "5.1.0.95",
+  "onnxruntime": "1.32.0",
+  "rapidocr": "3.10.1",
+  "librosa": "1.1.0",
+  "sherpa-onnx": "2.0.4"
+ },
+ "load_average_at_start": 8.69091796875,
+ "videos": {
+  "15s": {
+   "resolution": "1080x1920",
+   "size_mb": 0.23,
+   "runs": {
+    "quick": {
+     "cold": {
+      "seconds": 4.12,
+      "cpu_seconds": 8.1,
+      "peak_ram_mb": 224,
+      "vram_delta_mb": 0
+     },
+     "cached": {
+      "seconds": 0.57,
+      "cpu_seconds": 1.4,
+      "peak_ram_mb": 71,
+      "vram_delta_mb": 0
+     },
+     "cache_mb": 0.07,
+     "summary_chars": 774,
+     "quality": {
+      "metadata": 13,
+      "scenes": 12,
+      "timings_s": 2,
+      "keyframes_s": 3,
+      "audio": 18,
+      "warnings": 0
+     },
+     "warnings": []
+    },
+    "standard": {
+     "cold": {
+      "seconds": 37.83,
+      "cpu_seconds": 52.6,
+      "peak_ram_mb": 811,
+      "vram_delta_mb": 2027
+     },
+     "cached": {
+      "seconds": 0.7,
+      "cpu_seconds": 1.5,
+      "peak_ram_mb": 71,
+      "vram_delta_mb": 1
+     },
+     "cache_mb": 4.13,
+     "summary_chars": 1372,
+     "quality": {
+      "metadata": 13,
+      "scenes": 12,
+      "timings_s": 6,
+      "keyframes_s": 3,
+      "ocr": 5,
+      "quality": 3,
+      "audio": 18,
+      "transcript": 7,
+      "sounds": 5,
+      "warnings": 0
+     },
+     "warnings": []
+    }
+   }
+  },
+  "60s": {
+   "resolution": "1080x1920",
+   "size_mb": 0.99,
+   "runs": {
+    "quick": {
+     "cold": {
+      "seconds": 8.81,
+      "cpu_seconds": 24.3,
+      "peak_ram_mb": 224,
+      "vram_delta_mb": 0
+     },
+     "cached": {
+      "seconds": 0.58,
+      "cpu_seconds": 1.4,
+      "peak_ram_mb": 70,
+      "vram_delta_mb": 0
+     },
+     "cache_mb": 0.16,
+     "summary_chars": 969,
+     "quality": {
+      "metadata": 13,
+      "scenes": 12,
+      "timings_s": 2,
+      "keyframes_s": 12,
+      "audio": 18,
+      "warnings": 0
+     },
+     "warnings": []
+    },
+    "standard": {
+     "cold": {
+      "seconds": 64.86,
+      "cpu_seconds": 127.2,
+      "peak_ram_mb": 853,
+      "vram_delta_mb": 2085
+     },
+     "cached": {
+      "seconds": 0.83,
+      "cpu_seconds": 1.6,
+      "peak_ram_mb": 71,
+      "vram_delta_mb": 0
+     },
+     "cache_mb": 4.76,
+     "summary_chars": 2532,
+     "quality": {
+      "metadata": 13,
+      "scenes": 12,
+      "timings_s": 6,
+      "keyframes_s": 12,
+      "ocr": 5,
+      "quality": 3,
+      "audio": 18,
+      "transcript": 7,
+      "sounds": 5,
+      "warnings": 0
+     },
+     "warnings": []
+    }
+   }
+  },
+  "300s": {
+   "resolution": "1080x1920",
+   "size_mb": 4.92,
+   "runs": {
+    "quick": {
+     "cold": {
+      "seconds": 36.52,
+      "cpu_seconds": 112.5,
+      "peak_ram_mb": 268,
+      "vram_delta_mb": 46
+     },
+     "cached": {
+      "seconds": 0.57,
+      "cpu_seconds": 1.6,
+      "peak_ram_mb": 70,
+      "vram_delta_mb": 0
+     },
+     "cache_mb": 0.2,
+     "summary_chars": 1084,
+     "quality": {
+      "metadata": 13,
+      "scenes": 12,
+      "timings_s": 2,
+      "keyframes_s": 12,
+      "audio": 18,
+      "warnings": 0
+     },
+     "warnings": []
+    },
+    "standard": {
+     "cold": {
+      "seconds": 415.24,
+      "cpu_seconds": 1441.9,
+      "peak_ram_mb": 1203,
+      "vram_delta_mb": 51
+     },
+     "cached": {
+      "seconds": 0.71,
+      "cpu_seconds": 1.7,
+      "peak_ram_mb": 70,
+      "vram_delta_mb": 0
+     },
+     "cache_mb": 5.95,
+     "summary_chars": 4869,
+     "quality": {
+      "metadata": 13,
+      "scenes": 12,
+      "timings_s": 6,
+      "keyframes_s": 12,
+      "ocr": 5,
+      "quality": 3,
+      "audio": 18,
+      "transcript": 7,
+      "sounds": 5,
+      "warnings": 0
+     },
+     "warnings": []
+    }
+   }
+  }
+ }
+}

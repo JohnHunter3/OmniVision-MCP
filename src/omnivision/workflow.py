@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape
 
 from . import captions, director, jobs, projects, quality, sound, styles
 from .core import OmniError, report, safe_path, write_atomic
+from .kdenlive import to_kdenlive
 from .media import get_metadata
 from .timeline import layout, summary, to_blender, to_edl, to_mlt, to_otio, validate
 
 # funções que recebem uma timeline e devolvem {"timeline": ...}
 EDITS = {"apply_style": styles.apply_style, "auto_reframe": director.auto_reframe, "synchronize_music": director.synchronize_music,
          "plan_sound_design": sound.plan_sound_design, "apply_corrections": quality.apply_corrections}
-EXPORTS = {"otio": (".otio", to_otio), "edl": (".edl", to_edl), "mlt": (".mlt", to_mlt), "kdenlive": (".kdenlive", to_mlt),
+EXPORTS = {"otio": (".otio", to_otio), "edl": (".edl", to_edl), "mlt": (".mlt", to_mlt), "kdenlive": (".kdenlive", to_kdenlive),
            "blender": (".blend", to_blender)}
 
 
@@ -75,17 +78,39 @@ def render_final(project: str, version: int = 0, mode: str = "") -> dict:
     return _render(project, version, "final", "exports", mode)
 
 
+def _package(tl: dict, folder: Path, name: str) -> Path:
+    """Projeto Kdenlive/MLT com a mídia copiada para media/ e caminhos relativos: a pasta pode mudar de lugar."""
+    media = folder / "media"
+    media.mkdir(parents=True, exist_ok=True)
+    out = folder / f"{name}.kdenlive"
+    to_kdenlive(tl, out)
+    xml, copied = out.read_text(encoding="utf-8"), {}
+    sources = [c["src"] for track in ("video", "audio", "overlays") for c in tl.get(track) or [] if c.get("src")]
+    for src in dict.fromkeys(s for s in sources if not s.startswith("color:")):
+        target = media / f"{len(copied) + 1:02d}_{projects.slug(Path(src).stem)}{Path(src).suffix.lower()}"
+        shutil.copy2(safe_path(src), target)
+        copied[src] = f"media/{target.name}"
+    for src, relative in copied.items():  # o texto no XML está escapado; inclui o "velocidade:" do timewarp
+        xml = xml.replace(f">{escape(src)}<", f">{relative}<").replace(f":{escape(src)}<", f":{relative}<")
+    write_atomic(out, xml)
+    return out
+
+
 def export_project(project: str, formats: list[str], version: int = 0) -> dict:
     """Projeto editável em editable/: otio, edl, mlt, kdenlive, blender, davinci (pasta com mídia convertida e script);
-    legendas: srt, vtt, ass, json, svg."""
+    pacote (Kdenlive com a mídia junto e caminhos relativos); legendas: srt, vtt, ass, json, svg."""
     v = version or projects.manifest(project)["timeline_version"]
     tl, files = projects.load_timeline(project, v), {}
-    if bad := [f for f in formats if f not in EXPORTS and f not in captions.FORMATS and f != "davinci"]:
-        raise OmniError(f"Formatos desconhecidos: {', '.join(bad)}. Opções: {', '.join([*EXPORTS, 'davinci', *captions.FORMATS])}")
+    if bad := [f for f in formats if f not in EXPORTS and f not in captions.FORMATS and f not in ("davinci", "pacote")]:
+        raise OmniError(f"Formatos desconhecidos: {', '.join(bad)}. Opções: {', '.join([*EXPORTS, 'davinci', 'pacote', *captions.FORMATS])}")
     for f in formats:
         if f == "davinci":
             from .davinci import export
             files[f] = export(tl, projects.out_file(project, "editable", f"{projects.slug(project)}_v{v:03d}_davinci"), f"{projects.slug(project)}_v{v:03d}")
+            continue
+        if f == "pacote":
+            folder = projects.out_file(project, "editable", f"{projects.slug(project)}_v{v:03d}_pacote")
+            files[f] = str(_package(tl, folder, f"{projects.slug(project)}_v{v:03d}"))
             continue
         if f in EXPORTS:
             ext, fn = EXPORTS[f]
@@ -99,7 +124,9 @@ def export_project(project: str, formats: list[str], version: int = 0) -> dict:
         files[f] = str(out)
     projects.log_event(project, "exportado", version=v, formats=formats)
     return {"project": project, "version": v, "files": files,
-            "note": "Transições e textos são traduzidos para o que cada programa suporta; legendas estilizadas e mixagem fina ficam no render."}
+            "note": "Transições e textos são traduzidos para o que cada programa suporta; legendas estilizadas e mixagem fina ficam no render."
+                    + (" Para renderizar com melt ou kdenlive numa máquina sem tela: DISPLAY=:0 QT_QPA_PLATFORM=offscreen; sem isso a "
+                       "imagem sai errada sem aviso." if {"kdenlive", "pacote"} & set(formats) else "")}
 
 
 def correct_captions(project: str, corrections: dict[str, str]) -> dict:

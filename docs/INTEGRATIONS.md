@@ -12,11 +12,12 @@ status fica em "instalado". Os nomes da coluna "teste" são as chaves de `TESTS`
 | FFmpeg / ffprobe | render, análise, conversão e metadados | `ffmpeg`: codifica 5 quadros H.264/AAC e lê de volta. `nvenc`: codifica com `h264_nvenc`, só com GPU | entradas de `ffmpeg_input` têm whitelist de protocolos. Algumas chamadas internas usam `-i` direto. Com NVENC falhando, o render volta para CPU |
 | whisper.cpp (`whisper-cli`) | transcrição | sem teste próprio | precisa do binário e de um modelo `ggml`. Se a GPU falhar duas vezes, usa CPU |
 | Blender | cenas 3D, motion graphics, render, exportação (glb, gltf, obj, fbx), `.blend` da timeline | `blender`: roda script em modo `-b` e lê a versão | usa a versão mais alta em `/opt/blender-*/blender`, senão o `blender` do PATH. `.blend` de terceiros abre com `--disable-autoexec` |
+| OmniVision (embutido) | MIDI original por gênero: notas, sem áudio | testado | nada além do OmniVision |
 | REAPER + SONORA | projetos `.rpp`, composição, mixagem, master, render por faixa, crítica | `reaper`: lê as faixas de um `.rpp` pelo REAPER, via SONORA | precisa do SONORA em `sonora_dir` (executável `sonora`). Sem ele, a criação musical não funciona. A análise musical funciona |
 | Krita | design em camadas, `.kra` | `krita`: só `--version` | o `.kra` é gerado em modo headless. Se falhar, use `.ora`, que o Krita abre com as camadas |
 | Inkscape | SVG para PNG, PDF e exportação por camadas | `inkscape`: converte um SVG de 20 px para PNG | usa `--actions` do Inkscape |
 | MLT (`melt`) | timeline `.mlt` | `melt`: renderiza 10 quadros | gerado por `to_mlt`. Abre no melt, Shotcut e Kdenlive |
-| Kdenlive | `.kdenlive` para edição manual | sem teste próprio (usa o teste do `melt`) | é o mesmo XML do `.mlt`, com outra extensão. O arquivo renderiza no `melt`. A abertura no próprio Kdenlive não foi confirmada: `kdenlive --render` sem tela não terminou em 100 s nesta máquina |
+| Kdenlive | `.kdenlive` para edição manual | teste próprio (`tests/test_kdenlive_project.py`) | projeto nativo, com bin, trilhas, transições e enquadramento. O próprio Kdenlive carrega e renderiza sem interface (24.12 e 26.12). A abertura na interface não foi conferida nos testes. |
 | OpenTimelineIO | `.otio` de exportação e importação de cortes simples | `opentimelineio`: grava e lê uma timeline | a importação lê só a primeira trilha de vídeo, como cortes |
 | EDL | cortes para importação em outros editores | sem teste | gerado por `to_edl` e por `export_edit` |
 | Remotion | 3 modelos de animação (`captions_pop`, `title_card`, `stat_counter`) | `remotion`: renderiza um quadro de `title_card` | precisa de `node`, do projeto em `remotion_dir/node_modules` e de Chromium. Sem áudio |

@@ -47,8 +47,8 @@ OMNIVISION_CACHE_LIMIT_GB=8 omnivision cache status
 | `performance_mode` | `"standard"` | modo padrão de desempenho (tabela abaixo) |
 | `min_free_disk_gb` | `3.0` | espaço livre mínimo antes de gravar uma saída |
 | `max_gpu_temp_c` | `84` | acima dessa temperatura, o NVENC não é usado |
-| `music_studio_dir` | `~/Music/Production` | estúdio musical local. A área `music` só fica disponível se existir `_tools/studio.py` e o REAPER |
-| `sonora_dir` | `~/Music/SONORA` | instalação do SONORA (precisa do executável `sonora`) |
+| `music_studio_dir` | `~/Music/Production` | estúdio musical local, repassado à ponte. O SONORA atual lê `~/Music/Production` direto e ignora outro caminho |
+| `sonora_dir` | `~/Music/SONORA` | instalação do SONORA (executável `sonora` com permissão de execução). Sem ele, gêneros e MIDI continuam ([MUSIC.md](MUSIC.md)) |
 | `remotion_dir` | `~/VideoStudio/remotion` | projeto Remotion com `node_modules` (somente leitura) |
 
 ## Modos de desempenho

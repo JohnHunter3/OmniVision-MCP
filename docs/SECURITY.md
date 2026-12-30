@@ -13,7 +13,8 @@ Este documento descreve o que o código faz. Não é uma auditoria. Não há rev
 - A extensão precisa estar na lista de mídia (vídeo, áudio, imagem e legenda).
 - Tamanho máximo: `max_file_gb` (padrão 20 GB).
 
-Bloqueados por padrão: `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config/gh` e `~/.local/share/keyrings`.
+Bloqueados por padrão: `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config/gh`, `~/.config/gcloud`, `~/.kube`, `~/.docker` e
+`~/.local/share/keyrings`.
 
 A análise de pasta (`assets.py`) segue as mesmas regras. Também recusa a pasta pessoal inteira e
 a raiz do sistema.
@@ -41,13 +42,28 @@ Arquivos existentes não são sobrescritos (`out_file` em `projects.py`, `_targe
 Limite: Blender, Remotion, FFmpeg e whisper.cpp não têm sandbox do sistema. Rodam com as
 permissões do usuário. Um arquivo malicioso pode explorar falhas desses programas.
 
+## Extensões (`extensions.py`)
+
+**Extensões não são sandbox.** Rodam em outro processo, com o seu usuário, e podem ler, escrever e usar a rede
+como qualquer programa seu. Habilite só código que você leu e em que confia.
+
+O que o código impõe:
+
+- Ficam desligadas até serem habilitadas pelo terminal (`python -m omnivision.extensions enable <id>`), nunca
+  por ferramenta MCP.
+- A aprovação fica presa ao hash do conteúdo. Se o código mudar, é preciso habilitar de novo.
+- Ambiente sem credenciais; limites de tempo, memória e tamanho de arquivo; entradas tipadas copiadas de
+  diretórios autorizados e saídas conferidas.
+- Só são lidas de `data_dir/extensions`. Importar um pacote de revisão não carrega extensões.
+
 ## Painel web (`omnivision dashboard`)
 
 Implementado em `src/omnivision/dashboard.py`. Só usa a biblioteca padrão.
 
 - Escuta só em `127.0.0.1`.
 - A URL de abertura tem um token aleatório, de 24 bytes, gerado a cada execução. Ao abrir, o token
-  vira um cookie `HttpOnly; SameSite=Strict`.
+  vira um cookie `HttpOnly; SameSite=Strict` que só vale dentro de um caminho sorteado a cada execução. Outro servidor em
+  `127.0.0.1` não o recebe.
 - Toda requisição confere o cabeçalho `Host`. Valor fora de `127.0.0.1:<porta>` ou
   `localhost:<porta>` recebe 421.
 - POST exige cookie, `Origin` local, cabeçalho `X-OmniVision-CSRF` com token próprio,
@@ -77,14 +93,16 @@ ser influenciado mesmo assim. Trate a saída das ferramentas como conteúdo não
 
 ## Modelos e rede
 
-- Download só ocorre por comando explícito (`omnivision models install`). O SHA-256 é registrado no
-  primeiro download e conferido nos seguintes. Checksum diferente aborta a instalação.
-- A única chamada de rede no código, além dos downloads, é ao `ollama_url` (`vision.py`). O padrão
-  é `127.0.0.1`. Se você apontar para outro endereço, as imagens vão para ele.
+- Download só ocorre por comando explícito (`omnivision models install`). Nenhuma ferramenta MCP baixa nada.
+- Todos os modelos do catálogo têm o SHA-256 fixado no código. Checksum diferente aborta a instalação.
+- Fora dos downloads, a única chamada de rede do código do OmniVision (extensões à parte) é ao `ollama_url` (`vision.py`), aceito apenas se o host for `127.0.0.1`,
+  `localhost` ou `::1`.
 
 ## Limites conhecidos
 
 - O padrão de `allowed_dirs` cobre a pasta pessoal inteira. Restrinja se quiser.
+- O Demucs opcional (`omnivision setup`, só quando pedido) instala versões fixas do PyPI e do índice do PyTorch, mas sem conferir hashes.
+- Não há sandbox para o `subprocess` do SONORA: o cancelamento só é percebido quando ele termina.
 - A lista de `denied_dirs` é curta. Outros arquivos sensíveis da pasta pessoal não são bloqueados.
 - Conteúdo lido pelas ferramentas é enviado ao cliente de IA. Se o cliente for um serviço na nuvem,
   esse conteúdo sai da máquina (ver `PRIVACY.md`).

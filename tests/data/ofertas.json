@@ -1,0 +1,2522 @@
+[
+{
+"id": "c001",
+"heard": "o apartamento não sai por trezentos mil sai por trezentos e quarenta mil",
+"value": "R$ 300.000",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c002",
+"heard": "O valor anterior de quatrocentos e vinte reais caiu para trezentos e dez.",
+"value": "R$ 420",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c003",
+"heard": "O preço normal é R$ 89,90, mas na liquidação sai por R$ 62,90.",
+"value": "R$ 62,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c004",
+"heard": "Cento e quarenta e nove reais cobrados mensalmente.",
+"value": "R$ 149",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c005",
+"heard": "diária de cento e cinquenta reais",
+"value": "R$ 150",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c006",
+"heard": "seguro por R$ 2.400 anuais",
+"value": "R$ 2.400",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "c007",
+"heard": "preço de cento e quarenta e nove exclusivo para sócios do clube",
+"value": "R$ 149",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c008",
+"heard": "parcela de apenas setenta e cinco reais",
+"value": "R$ 75",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c009",
+"heard": "A smart TV de quarenta e três polegadas sai por R$ 1.299,90.",
+"value": "R$ 1.299,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c010",
+"heard": "Em até dez vezes sem juros, o preço total é R$ 1.799.",
+"value": "R$ 1.799",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c011",
+"heard": "a casa com piscina sai por um milhão e duzentos mil reais",
+"value": "R$ 1.200.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c012",
+"heard": "baixou tava mil cento e noventa e nove e noventa e caiu pra oitocentos e noventa e nove e noventa",
+"value": "R$ 899,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c013",
+"heard": "essa geladeira agora custa mil duzentos e noventa e nove reais e noventa centavos",
+"value": "R$ 1.299,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c014",
+"heard": "já foi duzentos e cinquenta reais hoje tá cento e oitenta",
+"value": "R$ 250",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c015",
+"heard": "Leva por dezenove e noventa e nove essa capinha.",
+"value": "R$ 19,99",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c016",
+"heard": "o carro pode ser seu em quarenta e oito prestações de dois mil reais",
+"value": "R$ 2.000",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c017",
+"heard": "Voltou! O balde de pipoca de volta por vinte e cinco reais.",
+"value": "R$ 25",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c018",
+"heard": "são cem parcelas de três mil e quinhentos reais direto com a construtora",
+"value": "R$ 3.500",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c019",
+"heard": "Internet fibra por noventa e nove e noventa por mês.",
+"value": "R$ 99,90",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c020",
+"heard": "quarenta e cinco e noventa era o preço de ontem hoje é trinta e nove",
+"value": "R$ 45,90",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c021",
+"heard": "levando três ou mais cada kit fica trinta e cinco",
+"value": "R$ 35",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c022",
+"heard": "não paga mais trinta reais agora são vinte e dois",
+"value": "R$ 30",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c023",
+"heard": "doze de doze e noventa no crédito",
+"value": "R$ 12,90",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c024",
+"heard": "O preço não é R$ 59,90, houve um erro; o correto é R$ 69,90.",
+"value": "R$ 59,90",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c025",
+"heard": "De setenta e nove reais e noventa centavos não, perdão, o preço é setenta e nove e noventa mesmo.",
+"value": "R$ 79,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c026",
+"heard": "pratos desde trinta e cinco reais",
+"value": "R$ 35",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c027",
+"heard": "imóveis até um milhão de reais",
+"value": "R$ 1.000.000",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "c028",
+"heard": "fica setenta, quer dizer, sessenta e cinco reais",
+"value": "R$ 65",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c029",
+"heard": "a esteira ergométrica hoje custa R$1650",
+"value": "R$ 1.650",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c030",
+"heard": "Não sai por menos de seiscentos reais, e tem modelos bem mais caros.",
+"value": "R$ 600",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c031",
+"heard": "chinelo de volta por setenta e dois",
+"value": "R$ 72",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c032",
+"heard": "o apartamento não sai por trezentos mil sai por trezentos e quarenta mil",
+"value": "R$ 340.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c033",
+"heard": "duzentos e cinquenta reais no ato e o saldo em cinco vezes",
+"value": "R$ 250",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c034",
+"heard": "bônus de quinhentos reais na troca do seu usado",
+"value": "R$ 500",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c035",
+"heard": "O valor é duzentos e vinte e nove, perdão, duzentos e dezenove reais.",
+"value": "R$ 229",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c036",
+"heard": "cada prestação fica em sessenta e quatro reais",
+"value": "R$ 64",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c037",
+"heard": "Garrafa térmica? Quarenta e sete reais!",
+"value": "R$ 47",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c038",
+"heard": "São duas parcelas de R$ 1.299,90.",
+"value": "R$ 1.299,90",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c039",
+"heard": "dez mil de entrada e os trinta e cinco mil restantes financiados",
+"value": "R$ 35.000",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "c040",
+"heard": "Camiseta por cinquenta e quatro e noventa, bermuda por sessenta e nove e noventa.",
+"value": "R$ 69,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c041",
+"heard": "já foi duzentos e cinquenta reais hoje tá cento e oitenta",
+"value": "R$ 180",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c042",
+"heard": "a chaleira elétrica tá saindo a R$ 49,90 aproveita",
+"value": "R$ 49,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c043",
+"heard": "o celular custava mil trezentos e noventa e nove agora novecentos e noventa e nove",
+"value": "R$ 1.399",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c044",
+"heard": "agora por trinta e cinco antes era cinquenta reais",
+"value": "R$ 35",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c045",
+"heard": "na loja custava R$199,90 aqui você paga R$ 139,90",
+"value": "R$ 139,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c046",
+"heard": "quatro x de cento e dez",
+"value": "R$ 110",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c047",
+"heard": "a tabela antiga marcava dezoito mil reais, a nova é quinze mil e quinhentos",
+"value": "R$ 18.000",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c048",
+"heard": "picanha a quarenta e cinco e noventa o quilo",
+"value": "R$ 45,90",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c049",
+"heard": "leva o chaveiro por dois reais e cinquenta centavos",
+"value": "R$ 2,50",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c050",
+"heard": "R$19,90/mês",
+"value": "R$ 19,90",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c051",
+"heard": "lanches que não passam de quinze reais",
+"value": "R$ 15",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "c052",
+"heard": "mil duzentos e trinta e quatro reais leva o kit gamer completo",
+"value": "R$ 1.234",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c053",
+"heard": "Kit com quinze peças, preço no site.",
+"value": "R$ 15",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c054",
+"heard": "as quinhentas primeiras caixas já acabaram",
+"value": "R$ 500",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c055",
+"heard": "hoje não é cento e setenta e nove, é cento e vinte e nove reais",
+"value": "R$ 129",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c056",
+"heard": "Com o cupom VOLTEI fica por setenta e nove reais.",
+"value": "R$ 79",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c057",
+"heard": "a escola cobra doze mil reais de anuidade",
+"value": "R$ 12.000",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "c058",
+"heard": "quem trouxer o aparelho usado paga mil oitocentos e noventa e nove",
+"value": "R$ 1.899",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c059",
+"heard": "Antes trezentos e cinquenta. Agora, duzentos e setenta.",
+"value": "R$ 350",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c060",
+"heard": "açaí de meio litro saindo por vinte e três e noventa",
+"value": "R$ 23,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c061",
+"heard": "o imóvel estava em um milhão e quinhentos mil e baixou para um milhão e trezentos mil",
+"value": "R$ 1.300.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c062",
+"heard": "dezoito vezes de dezenove e noventa no boleto",
+"value": "R$ 19,90",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c063",
+"heard": "tá por noventa e dois e trinta o ventilador de mesa",
+"value": "R$ 92,30",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c064",
+"heard": "Máquina de lavar onze quilos por R$ 1.549,90 à vista.",
+"value": "R$ 1.549,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c065",
+"heard": "oitenta e cinco não desculpa noventa e cinco reais",
+"value": "R$ 85",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c066",
+"heard": "Quem comprou mês passado pagou dois mil novecentos e noventa e nove, hoje leva por dois mil e trezentos.",
+"value": "R$ 2.999",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c067",
+"heard": "a bicicleta fica em mil e cinco reais",
+"value": "R$ 1.005",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c068",
+"heard": "sinal na assinatura e cento e vinte mil nas chaves",
+"value": "R$ 120.000",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "c069",
+"heard": "a licença custa trezentos e cinquenta reais por ano",
+"value": "R$ 350",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "c070",
+"heard": "Pizza grande cinquenta e nove reais, a média sai por quarenta e cinco.",
+"value": "R$ 59",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c071",
+"heard": "mansão por três milhões de reais",
+"value": "R$ 3.000.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c072",
+"heard": "Não custa cem reais, custa setenta e oito.",
+"value": "R$ 100",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c073",
+"heard": "o total da cesta fica cento e oitenta e sete reais e quarenta e cinco centavos",
+"value": "R$ 187,45",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c074",
+"heard": "plano premium R$ 39,90 mensais",
+"value": "R$ 39,90",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c075",
+"heard": "se você for um dos dez primeiros, leva por quinhentos reais",
+"value": "R$ 500",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c076",
+"heard": "Nada de quarenta e nove e noventa: a oferta certa é cinquenta e quatro e noventa.",
+"value": "R$ 49,90",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c077",
+"heard": "Falta só pagar R$ 2.700 depois da entrada.",
+"value": "R$ 2.700",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "c078",
+"heard": "Antes trezentos e cinquenta. Agora, duzentos e setenta.",
+"value": "R$ 270",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c079",
+"heard": "abrimos até as dezoito horas",
+"value": "R$ 18",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c080",
+"heard": "Sai por cento e noventa e nove reais.",
+"value": "R$ 199,90",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "c081",
+"heard": "Leve agora o fone sem fio por apenas quarenta e nove reais e noventa centavos.",
+"value": "R$ 49,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c082",
+"heard": "noventa e nove reais ao ano no cartão sem outra cobrança",
+"value": "R$ 99",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "c083",
+"heard": "Com cinquenta por cento de desconto, sai por R$ 199.",
+"value": "R$ 199",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c084",
+"heard": "a geladeira sai em doze vezes de cento e vinte e nove e noventa",
+"value": "R$ 129,90",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c085",
+"heard": "o fone sai por setenta e nove e noventa",
+"value": "R$ 89,90",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "c086",
+"heard": "com dez mil de entrada você sai dirigindo",
+"value": "R$ 10.000",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c087",
+"heard": "a picape está anunciada por R$ 42.500",
+"value": "R$ 42.500",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c088",
+"heard": "pague duzentos agora e os outros quatrocentos depois",
+"value": "R$ 400",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "c089",
+"heard": "Só R$ 799 à vista, ou dez vezes de R$ 89,90.",
+"value": "R$ 799",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c090",
+"heard": "apenas R$ 2,99 cada",
+"value": "R$ 2,99",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c091",
+"heard": "deu a entrada ficam faltando sessenta e seis reais",
+"value": "R$ 66",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "c092",
+"heard": "cento e cinquenta ops errei cento e setenta e cinco reais",
+"value": "R$ 175",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c093",
+"heard": "8x R$ 45,50 aproveita",
+"value": "R$ 45,50",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c094",
+"heard": "olha só cinquenta e sete e noventa o conjunto de panelas tá barato demais",
+"value": "R$ 57,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c095",
+"heard": "TV de quarenta e três polegadas com imagem incrível",
+"value": "R$ 43",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c096",
+"heard": "preços imperdíveis chama no direct",
+"value": "R$ 59",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "c097",
+"heard": "R$ 20.000 de entrada mais parcelas que cabem no bolso",
+"value": "R$ 20.000",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c098",
+"heard": "quatro mil e quinhentos reais o metro quadrado",
+"value": "R$ 4.500",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c099",
+"heard": "preço fechado de setecentos e sessenta reais para o serviço inteiro",
+"value": "R$ 760",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c100",
+"heard": "quarenta e cinco e noventa era o preço de ontem hoje é trinta e nove",
+"value": "R$ 39",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c101",
+"heard": "não é quarenta não é trinta e cinco é vinte e nove e noventa",
+"value": "R$ 29,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c102",
+"heard": "na loja custava R$199,90 aqui você paga R$ 139,90",
+"value": "R$ 199,90",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c103",
+"heard": "são quatro vezes no cartão cada parcela é vinte e sete e noventa",
+"value": "R$ 27,90",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c104",
+"heard": "O valor anterior de quatrocentos e vinte reais caiu para trezentos e dez.",
+"value": "R$ 310",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c105",
+"heard": "R$ 1.299,90? Que nada! Por R$ 999,90.",
+"value": "R$ 999,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c106",
+"heard": "estacionamento vinte e cinco reais por hora",
+"value": "R$ 25",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c107",
+"heard": "só para assinantes: R$ 59,90",
+"value": "R$ 59,90",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c108",
+"heard": "o plano anual sai por mil e duzentos reais por ano",
+"value": "R$ 1.200",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "c109",
+"heard": "seiscentos e quarenta e nove reais e noventa e nove centavos é o preço da cafeteira expresso",
+"value": "R$ 649,99",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c110",
+"heard": "pacotes começando em mil e quinhentos reais",
+"value": "R$ 1.500",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c111",
+"heard": "pacote fechado quatrocentos e oitenta reais tudo incluso",
+"value": "R$ 480",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c112",
+"heard": "o imóvel estava em um milhão e quinhentos mil e baixou para um milhão e trezentos",
+"value": "R$ 1.500.000",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c113",
+"heard": "Anuidade de cento e noventa e nove reais.",
+"value": "R$ 199",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "c114",
+"heard": "Camiseta por cinquenta e quatro e noventa, bermuda por sessenta e nove e noventa.",
+"value": "R$ 54,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c115",
+"heard": "o pastel tá sete e cinquenta hoje",
+"value": "R$ 7,50",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c116",
+"heard": "de R$ 1.199,90 por R$ 899,90",
+"value": "R$ 899,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c117",
+"heard": "peças até quarenta e nove e noventa",
+"value": "R$ 49,90",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "c118",
+"heard": "Ligue três dois dois quatro, cinco seis sete oito.",
+"value": "R$ 3.224",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c119",
+"heard": "Guarda roupa casal tá saindo a R$ 1.099.",
+"value": "R$ 1.099",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c120",
+"heard": "Ar condicionado doze mil BTUs, três mil oitocentos e noventa e nove reais.",
+"value": "R$ 3.899",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c121",
+"heard": "Tudo na loja por até cem reais.",
+"value": "R$ 100",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "c122",
+"heard": "Vestidos a partir de quarenta e nove e noventa.",
+"value": "R$ 49,90",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c123",
+"heard": "O corte de cabelo passou para trinta e oito reais.",
+"value": "R$ 38",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c124",
+"heard": "custa trinta e nove e noventa digo trinta e quatro e noventa",
+"value": "R$ 34,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c125",
+"heard": "Esqueça os dois mil reais. O pacote está mil e quatrocentos.",
+"value": "R$ 2.000",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c126",
+"heard": "O preço não é R$ 59,90, houve um erro; o correto é R$ 69,90.",
+"value": "R$ 69,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c127",
+"heard": "aluguel de mil e duzentos reais ao mês",
+"value": "R$ 1.200",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c128",
+"heard": "a promoção vai até o dia vinte e cinco",
+"value": "R$ 25",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c129",
+"heard": "hoje não é cento e setenta e nove, é cento e vinte e nove reais",
+"value": "R$ 179",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c130",
+"heard": "whatsapp nove nove nove nove nove traço zero zero um dois",
+"value": "R$ 9.999",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c131",
+"heard": "dá só noventa e nove reais de entrada e leva a moto",
+"value": "R$ 99",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c132",
+"heard": "apartamento com entrada facilitada de quarenta e cinco mil",
+"value": "R$ 45.000",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c133",
+"heard": "Só R$ 799 à vista, ou dez vezes de R$ 89,90.",
+"value": "R$ 89,90",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c134",
+"heard": "total de quinhentos e noventa reais que você pode dividir em dez vezes de cinquenta e nove",
+"value": "R$ 590",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c135",
+"heard": "notebook na promoção R$1299,90 corre",
+"value": "R$ 1.299,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c136",
+"heard": "Carro seminovo quitado por quinze mil e novecentos reais.",
+"value": "R$ 15.900",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c137",
+"heard": "Coleção dois mil e vinte e cinco já nas lojas.",
+"value": "R$ 2.025",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c138",
+"heard": "cupom de vinte reais pra usar no app",
+"value": "R$ 20",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c139",
+"heard": "No aplicativo, apenas para novos usuários, oitenta e nove e noventa.",
+"value": "R$ 89,90",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c140",
+"heard": "passagens a partir de R$ 199 o trecho",
+"value": "R$ 199",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c141",
+"heard": "Na oferta relâmpago o liquidificador está R$ 74,90.",
+"value": "R$ 74,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c142",
+"heard": "custa noventa, quer dizer, oitenta reais",
+"value": "R$ 80",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c143",
+"heard": "Ganhe cem reais de desconto na compra do fogão.",
+"value": "R$ 100",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c144",
+"heard": "o carro está por cento e vinte mil reais",
+"value": "R$ 12.000",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "c145",
+"heard": "de cento e trinta por cem, são trinta reais a menos",
+"value": "R$ 30",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c146",
+"heard": "à vista dois mil quatrocentos e noventa e nove reais ou em doze parcelas de duzentos e quarenta",
+"value": "R$ 2.499",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c147",
+"heard": "Quem comprou mês passado pagou dois mil novecentos e noventa e nove, hoje leva por dois mil e trezentos.",
+"value": "R$ 2.300",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c148",
+"heard": "você economiza trezentos reais levando agora",
+"value": "R$ 300",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c149",
+"heard": "entrada mínima três mil reais",
+"value": "R$ 3.000",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c150",
+"heard": "a entrada é de mil e quinhentos reais",
+"value": "R$ 1.500",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c151",
+"heard": "Por cinquenta reais o que antes saía por sessenta e cinco.",
+"value": "R$ 65",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c152",
+"heard": "cento e cinquenta ops errei cento e setenta e cinco reais",
+"value": "R$ 150",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c153",
+"heard": "Entrada de quinhentos reais e o resto em doze vezes.",
+"value": "R$ 500",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c154",
+"heard": "a moto elétrica por cinco mil novecentos e noventa reais sem pegadinha",
+"value": "R$ 5.990",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c155",
+"heard": "o celular custava mil trezentos e noventa e nove agora novecentos e noventa e nove",
+"value": "R$ 999",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c156",
+"heard": "Era R$ 99,90, agora é R$ 59,90.",
+"value": "R$ 59,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c157",
+"heard": "Primeira parcela como entrada: R$ 49,90, o restante depois.",
+"value": "R$ 49,90",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c158",
+"heard": "o preço caiu duzentos reais essa semana",
+"value": "R$ 200",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c159",
+"heard": "academia oitenta e nove reais a mensalidade",
+"value": "R$ 89",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c160",
+"heard": "promoção de aniversário o relógio por R$132",
+"value": "R$ 132",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c161",
+"heard": "o restante, setecentos e cinquenta reais, fica para a entrega",
+"value": "R$ 750",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "c162",
+"heard": "quatrocentos e oito reais à vista fechou",
+"value": "R$ 408",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c163",
+"heard": "em até doze vezes sem juros",
+"value": "R$ 12",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c164",
+"heard": "à vista dois mil quatrocentos e noventa e nove reais ou em doze parcelas de duzentos e quarenta",
+"value": "R$ 240",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c165",
+"heard": "O valor é duzentos e vinte e nove, perdão, duzentos e dezenove reais.",
+"value": "R$ 219",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c166",
+"heard": "a mensalidade do curso é dois mil e trezentos",
+"value": "R$ 2.300",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c167",
+"heard": "Por R$ 99,90 você leva a airfryer pra casa.",
+"value": "R$ 99,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c168",
+"heard": "doze e noventa a unidade no fardo",
+"value": "R$ 12,90",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c169",
+"heard": "fica setenta, quer dizer, sessenta e cinco reais",
+"value": "R$ 70",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c170",
+"heard": "Baixamos de setecentos para quinhentos e cinquenta reais.",
+"value": "R$ 550",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c171",
+"heard": "A pizza grande é sessenta, mas a promoção de hoje é a média por quarenta e cinco reais.",
+"value": "R$ 45",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c172",
+"heard": "a lavadora tá mil duzentos e noventa reais",
+"value": "R$ 1.299,90",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "c173",
+"heard": "Saiu de mil e noventa e nove e noventa e foi pra oitocentos e quarenta e nove.",
+"value": "R$ 849",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c174",
+"heard": "Trezentos e vinte reais. Esse é o preço da mochila.",
+"value": "R$ 320",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c175",
+"heard": "Entrada de cem reais e saldo de novecentos.",
+"value": "R$ 900",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "c176",
+"heard": "o terreno inteiro tá saindo por um milhão de reais",
+"value": "R$ 1.000.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c177",
+"heard": "o pacote de obra sai a onze mil cento e onze reais",
+"value": "R$ 11.111",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c178",
+"heard": "baixou tava mil cento e noventa e nove e noventa e caiu pra oitocentos e noventa e nove e noventa",
+"value": "R$ 1.199,90",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c179",
+"heard": "o preço é oitenta e quatro e noventa",
+"value": "R$ 84,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c180",
+"heard": "Era R$ 99,90, agora é R$ 59,90.",
+"value": "R$ 99,90",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c181",
+"heard": "gasolina a cinco e quarenta e nove o litro",
+"value": "R$ 5,49",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c182",
+"heard": "sete reais o metro do tecido",
+"value": "R$ 7",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c183",
+"heard": "Esqueça os dois mil reais. O pacote está mil e quatrocentos.",
+"value": "R$ 1.400",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c184",
+"heard": "R$ 15 de cashback em cada pedido",
+"value": "R$ 15",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c185",
+"heard": "fazenda completa por dois milhões cento e cinquenta mil reais",
+"value": "R$ 2.150.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c186",
+"heard": "cem por cento algodão",
+"value": "R$ 100",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c187",
+"heard": "você não paga mais que trezentos reais em nenhum item",
+"value": "R$ 300",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "c188",
+"heard": "desde mil novecentos e noventa cuidando da sua família",
+"value": "R$ 1.990",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c189",
+"heard": "o passeio custa oitenta e nove reais por pessoa",
+"value": "R$ 89",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c190",
+"heard": "ANTES CENTO E VINTE HOJE NOVENTA E SEIS REAIS",
+"value": "R$ 120",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c191",
+"heard": "o adesivo do evento está custando só noventa e nove centavos",
+"value": "R$ 0,99",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c192",
+"heard": "vinte e quatro e noventa somente para quem tem o cartão da loja",
+"value": "R$ 24,90",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c193",
+"heard": "a TV está com mil reais de abatimento",
+"value": "R$ 1.000",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c194",
+"heard": "O jantar romântico completo para o casal custa duzentos e cinquenta reais no total.",
+"value": "R$ 250",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c195",
+"heard": "sinal de cem reais pra reservar o pacote que custa novecentos",
+"value": "R$ 100",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "c196",
+"heard": "O tênis que você queria, por R$ 149,90.",
+"value": "R$ 149,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c197",
+"heard": "saldo devedor de mil e oitocentos reais parcelado no cartão",
+"value": "R$ 1.800",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "c198",
+"heard": "o valor mínimo do pedido é oitenta reais",
+"value": "R$ 80",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c199",
+"heard": "R$ 149,90 é o que você paga no tênis esta semana",
+"value": "R$ 149,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c200",
+"heard": "na primeira compra você paga noventa e nove",
+"value": "R$ 99",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c201",
+"heard": "A primeira parcela e as demais são de oitenta e nove reais cada.",
+"value": "R$ 89",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c202",
+"heard": "colchão de solteiro agora apenas cento e trinta e nove reais",
+"value": "R$ 139",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c203",
+"heard": "não é quarenta não é trinta e cinco é vinte e nove e noventa",
+"value": "R$ 35",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c204",
+"heard": "oitenta e sete reais nada mais que isso",
+"value": "R$ 87",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c205",
+"heard": "lotes a partir de duzentos e cinquenta mil reais",
+"value": "R$ 250.000",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c206",
+"heard": "Apartamento de dois quartos por quatrocentos e cinquenta mil reais.",
+"value": "R$ 450.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c207",
+"heard": "assine por apenas vinte e nove ao mês",
+"value": "R$ 29",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c208",
+"heard": "o boné hoje por dezesseis reais",
+"value": "R$ 16",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c209",
+"heard": "Quanto custa? Duzentos e dez reais. Simples assim.",
+"value": "R$ 210",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c210",
+"heard": "cinquenta reais off em qualquer tênis",
+"value": "R$ 50",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c211",
+"heard": "crédito liberado de até dois mil reais",
+"value": "R$ 2.000",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "c212",
+"heard": "preço atual cento e dez reais preço antigo cento e sessenta",
+"value": "R$ 110",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c213",
+"heard": "duzentos e dez reais caso feche com seguro junto",
+"value": "R$ 210",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "c214",
+"heard": "você economiza setenta reais e paga só trezentos e trinta",
+"value": "R$ 330",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c215",
+"heard": "sai por mil e cinquenta, ou melhor, mil cento e cinquenta reais",
+"value": "R$ 1.150",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c216",
+"heard": "Não custa cem reais, custa setenta e oito.",
+"value": "R$ 78",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c217",
+"heard": "a tabela antiga marcava dezoito mil reais, a nova é quinze mil e quinhentos",
+"value": "R$ 15.500",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c218",
+"heard": "presentes de no máximo quinhentos reais",
+"value": "R$ 500",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "c219",
+"heard": "são cinquenta e nove reais e noventa centavos mensais sem fidelidade",
+"value": "R$ 59,90",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c220",
+"heard": "são trinta unidades em estoque corre",
+"value": "R$ 30",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c221",
+"heard": "sessenta e oito reais é quanto custa o kit completo",
+"value": "R$ 68",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c222",
+"heard": "Cada lata sai por três e cinquenta.",
+"value": "R$ 3,50",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "c223",
+"heard": "condomínio quatrocentos e cinquenta reais todo mês",
+"value": "R$ 450",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "c224",
+"heard": "diárias partindo de cento e vinte reais",
+"value": "R$ 120",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c225",
+"heard": "até 70% off só esse fim de semana",
+"value": "R$ 70",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c226",
+"heard": "cinco pagamentos de novecentos e noventa e nove reais",
+"value": "R$ 999",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c227",
+"heard": "três vezes de trinta e três reais no cartão",
+"value": "R$ 33",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c228",
+"heard": "ANTES CENTO E VINTE HOJE NOVENTA E SEIS REAIS",
+"value": "R$ 96",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c229",
+"heard": "Cobertura à venda, valor total de dois milhões e quinhentos mil reais.",
+"value": "R$ 2.500.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c230",
+"heard": "Aproveite a maior liquidação do ano, venha conferir nossas ofertas.",
+"value": "R$ 49,90",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "c231",
+"heard": "Sem taxa escondida, sem letra miúda: vinte e nove e noventa.",
+"value": "R$ 29,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c232",
+"heard": "preço atual cento e dez reais preço antigo cento e sessenta",
+"value": "R$ 160",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c233",
+"heard": "total de quinhentos e noventa reais que você pode dividir em dez vezes de cinquenta e nove",
+"value": "R$ 59",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c234",
+"heard": "custa trinta e nove e noventa digo trinta e quatro e noventa",
+"value": "R$ 39,90",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c235",
+"heard": "de R$ 1.199,90 por R$ 899,90",
+"value": "R$ 1.199,90",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c236",
+"heard": "Doze parcelas de quarenta e nove reais e noventa centavos.",
+"value": "R$ 49,90",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c237",
+"heard": "não paga mais trinta reais agora são vinte e dois",
+"value": "R$ 22",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c238",
+"heard": "agora por trinta e cinco antes era cinquenta reais",
+"value": "R$ 50",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c239",
+"heard": "de cento e vinte e nove por oitenta e nove reais só hoje",
+"value": "R$ 89",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c240",
+"heard": "Desconto de setenta reais, mas só nesta sexta.",
+"value": "R$ 70",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "c241",
+"heard": "tem coisa de nove e noventa pra cima",
+"value": "R$ 9,90",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "c242",
+"heard": "de cento e vinte e nove por oitenta e nove reais só hoje",
+"value": "R$ 129",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c243",
+"heard": "reforma do banheiro fechada em quatro mil reais",
+"value": "R$ 4.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c244",
+"heard": "O sofá retrátil está por mil duzentos e noventa reais.",
+"value": "R$ 1.290",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c245",
+"heard": "perfume de cem ml por quarenta e quatro reais e noventa centavos",
+"value": "R$ 44,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c246",
+"heard": "O preço normal é R$ 89,90, mas na liquidação sai por R$ 62,90.",
+"value": "R$ 89,90",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c247",
+"heard": "O curso completo, pagamento único, três mil e duzentos reais.",
+"value": "R$ 3.200",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c248",
+"heard": "não é quarenta não é trinta e cinco é vinte e nove e noventa",
+"value": "R$ 40",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c249",
+"heard": "você não vai pagar mil reais por isso vai pagar seiscentos e noventa",
+"value": "R$ 1.000",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c250",
+"heard": "De setenta e nove reais e noventa centavos por quarenta e nove reais e noventa centavos.",
+"value": "R$ 79,90",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c251",
+"heard": "custa noventa, quer dizer, oitenta reais",
+"value": "R$ 90",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "c252",
+"heard": "paga só doze reais no combo do almoço",
+"value": "R$ 12",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c253",
+"heard": "Parcelamos em seis vezes, cada uma de cento e cinquenta.",
+"value": "R$ 150",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "c254",
+"heard": "você não vai pagar mil reais por isso vai pagar seiscentos e noventa",
+"value": "R$ 690",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c255",
+"heard": "Baixamos de setecentos para quinhentos e cinquenta reais.",
+"value": "R$ 700",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "c256",
+"heard": "Só R$ 799 à vista, ou dez vezes de R$ 89,90 no cartão da sua preferência.",
+"value": "R$ 799",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c257",
+"heard": "Cinquenta por cento de desconto em toda a coleção.",
+"value": "R$ 50",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c258",
+"heard": "estamos na rua das Flores número mil e duzentos",
+"value": "R$ 1.200",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "c259",
+"heard": "O quilo não, a bandeja inteira sai por dezoito e cinquenta.",
+"value": "R$ 18,50",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "c260",
+"heard": "leva a TV em 10x de R$ 99 sem juros",
+"value": "R$ 99",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "k029",
+"heard": "Digita o cupom VERAO no caixa e a canga fica por dezenove reais.",
+"value": "R$ 19",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "k005",
+"heard": "Era R$ 1.300 o pacote, agora fechamos em 990.",
+"value": "R$ 1.300",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "k042",
+"heard": "A promoção vai até o dia trinta de janeiro, não perde.",
+"value": "R$ 30",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "k169",
+"heard": "Antes eu cobrava setecentos nessa mentoria, hoje ela tá em quatrocentos e cinquenta.",
+"value": "R$ 700",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "k082",
+"heard": "O clareamento completo aqui no consultório fica R$ 1.200, já com a moldeira.",
+"value": "R$ 1.200",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k103",
+"heard": "Paga R$ 400 pra reservar e os 600 restantes no dia do embarque.",
+"value": "R$ 400",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "k121",
+"heard": "Venha até as 18 horas e pegue o seu brinde.",
+"value": "R$ 18",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "k158",
+"heard": "Banho e tosa para porte médio: R$ 115, com perfume e lacinho.",
+"value": "R$ 115",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k014",
+"heard": "Parcelamos em até 12 vezes no cartão.",
+"value": "R$ 12",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "k065",
+"heard": "Academia com musculação e aulas, mensalidade de R$ 99, sem taxa de matrícula.",
+"value": "R$ 99",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "k122",
+"heard": "Temos casas a partir de cento e cinquenta mil reais, vem conhecer.",
+"value": "R$ 150.000",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "k087",
+"heard": "O preço caiu de oitenta e cinco pra cinquenta e nove reais.",
+"value": "R$ 85",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "k007",
+"heard": "O vizinho cobra três mil, comigo sai por dois mil e duzentos.",
+"value": "R$ 2.200",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k068",
+"heard": "A castração do seu gatinho tá saindo por R$ 250, com anestesia e retorno.",
+"value": "R$ 250",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k076",
+"heard": "O tratamento com alinhador, do começo ao fim, sai quatro mil e trezentos.",
+"value": "R$ 4.300",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k004",
+"heard": "Consórcio de imóvel com parcela de quinhentos e cinquenta reais por mês.",
+"value": "R$ 550",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "k095",
+"heard": "Assinante do nosso clube paga só vinte e dois reais no pacote de café.",
+"value": "R$ 22",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "k106",
+"heard": "o curso de confeitaria inteirinho fica mil e quinhentos reais com apostila",
+"value": "R$ 1.500",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k030",
+"heard": "O jantar de réveillon sai noventa reais por pessoa.",
+"value": "R$ 90",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "k197",
+"heard": "Depois da entrada, fica um saldo de vinte e cinco mil pra financiar.",
+"value": "R$ 25.000",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "k115",
+"heard": "O cruzeiro de três noites sai por mil setecentos e cinquenta reais, cabine interna.",
+"value": "R$ 1.750",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k026",
+"heard": "São 24 lotes disponíveis, escolha o seu antes que acabe.",
+"value": "R$ 24",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "k129",
+"heard": "Corte com escova, setenta e cinco reais, é só chegar.",
+"value": "R$ 75",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k002",
+"heard": "Esse curso já foi 497, mas agora você leva por R$ 197.",
+"value": "R$ 197",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k034",
+"heard": "Restam só três unidades no estoque, gente.",
+"value": "R$ 3",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "k067",
+"heard": "Na feira hoje tem peça de roupa de até cinquenta reais.",
+"value": "R$ 50",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "k033",
+"heard": "Check-up do seu pet com exame de sangue: duzentos e setenta reais.",
+"value": "R$ 270",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k116",
+"heard": "Gasolina aditivada hoje aqui no posto: R$ 5,79. Aproveita pra calibrar os pneus.",
+"value": "R$ 5,79",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k199",
+"heard": "Nosso rodízio completo de sábado está R$ 58,90, vem experimentar.",
+"value": "R$ 58,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k159",
+"heard": "Tosa na tesoura, cento e dez reais, marca seu horário.",
+"value": "R$ 110",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k114",
+"heard": "Baixamos dez mil reais nesse apartamento pra vender rápido.",
+"value": "R$ 10.000",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "k182",
+"heard": "Na concorrência você vê por R$ 3.200, aqui é 2.799 e ponto.",
+"value": "R$ 3.200",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "k131",
+"heard": "Na concorrência você vê por 3.200, aqui é R$ 2.799 e ponto.",
+"value": "R$ 2.799",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k181",
+"heard": "Meu kit de pincéis tá R$ 149 no link, são doze peças.",
+"value": "R$ 149",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k188",
+"heard": "Na nossa liquidação tem blusa de até R$ 70, vem garimpar.",
+"value": "R$ 70",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "k133",
+"heard": "Fechando o ano inteiro, a anuidade fica novecentos e sessenta reais.",
+"value": "R$ 960",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "k180",
+"heard": "Chinelo ortopédico, sessenta e sete e noventa, conforto o dia todo.",
+"value": "R$ 67,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k195",
+"heard": "O valor do curso completo é R$ 990, com certificado no final.",
+"value": "R$ 990",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k073",
+"heard": "O sofá está dois mil oitocentos e noventa à vista, ou dez vezes de trezentos.",
+"value": "R$ 300",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "k048",
+"heard": "Demos vinte por cento de desconto e a calça ficou oitenta e nove reais.",
+"value": "R$ 20",
+"expect": "nao",
+"role": "absent"
+},
+{
+"id": "k038",
+"heard": "O domínio com hospedagem renova por noventa e seis reais ao ano.",
+"value": "R$ 96",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "k179",
+"heard": "A vacina importada pro seu cachorro está cento e oitenta reais.",
+"value": "R$ 180",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k001",
+"heard": "Três caixas de morango por 24 reais, só na minha banca!",
+"value": "R$ 24",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k140",
+"heard": "Meninas, a paleta tá quarenta e sete reais, eu comprei três.",
+"value": "R$ 47",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k043",
+"heard": "Só hoje o kit com três panelas sai por apenas R$ 49,90, corre pra loja!",
+"value": "R$ 49,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k070",
+"heard": "Carta de crédito de 80 mil com parcela de R$ 650 por mês.",
+"value": "R$ 650",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "k084",
+"heard": "De R$ 1.099 por R$ 799, a cama box casal que você queria.",
+"value": "R$ 1.099",
+"expect": "nao",
+"role": "previous"
+},
+{
+"id": "k152",
+"heard": "O vizinho cobra três mil, comigo sai por dois mil e duzentos.",
+"value": "R$ 3.000",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "k113",
+"heard": "A geladeira frost free tá R$ 3.499 à vista ou em 10 vezes de 389.",
+"value": "R$ 3.499",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k111",
+"heard": "O pote pequeno é trinta e dois reais e o grande cinquenta e oito.",
+"value": "R$ 32",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k124",
+"heard": "Alugue o notebook por R$ 45 a diária.",
+"value": "R$ 45",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "k170",
+"heard": "Não é duzentos, é cento e trinta reais a limpeza de pele.",
+"value": "R$ 200",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "k104",
+"heard": "São cinco mil e quatrocentos no total, com mil de entrada.",
+"value": "R$ 1.000",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "k186",
+"heard": "Terreno de 250 metros, documentação em dia, por R$ 18.500 à vista.",
+"value": "R$ 18.500",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k153",
+"heard": "O par de pneus aro 15 instalado sai por 650 reais.",
+"value": "R$ 650",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k080",
+"heard": "Sua TV nova em 12 vezes de R$ 189 no cartão, sem juros.",
+"value": "R$ 189",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "k183",
+"heard": "Armação mais lente antirreflexo, tudo por R$ 420.",
+"value": "R$ 420",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k069",
+"heard": "Atenção, cliente, o ventilador de mesa tá saindo por apenas trinta e nove reais e noventa centavos!",
+"value": "R$ 39,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k056",
+"heard": "Pão de queijo recheado, R$ 3,50 cada.",
+"value": "R$ 3,50",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "k099",
+"heard": "Você não precisa gastar mil e oitocentos num colchão, o nosso é novecentos e setenta.",
+"value": "R$ 1.800",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "k164",
+"heard": "O intensivo de inglês de férias custa novecentos reais, tudo incluso.",
+"value": "R$ 900",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k091",
+"heard": "O projeto de energia solar pra sua casa sai por sete mil e quinhentos reais, instalado.",
+"value": "R$ 7.500",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k166",
+"heard": "O etanol tá R$ 6,49 o litro, completa o tanque.",
+"value": "R$ 6,49",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "k036",
+"heard": "O kit de limpeza completo, quarenta e três reais e cinquenta centavos.",
+"value": "R$ 43,50",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k052",
+"heard": "Uma carta de duzentos mil reais pra você comprar onde quiser, fale com o consultor.",
+"value": "R$ 200.000",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "k092",
+"heard": "Você pode pagar até dois mil reais no seu usado, depende do estado dele.",
+"value": "R$ 2.000",
+"expect": "nao",
+"role": "maximum"
+},
+{
+"id": "k156",
+"heard": "Aula particular de violão: R$ 120 por aula.",
+"value": "R$ 120",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "k011",
+"heard": "Galeto assado com farofa, sessenta reais, leva quentinho.",
+"value": "R$ 60",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k101",
+"heard": "O aplicativo de treino sai trinta e nove reais por mês.",
+"value": "R$ 39",
+"expect": "nao",
+"role": "monthly"
+},
+{
+"id": "k071",
+"heard": "Não é R$ 100, não é R$ 90, é só 67 reais!",
+"value": "R$ 100",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "k051",
+"heard": "O pote pequeno é trinta e dois reais e o grande cinquenta e oito.",
+"value": "R$ 58",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k176",
+"heard": "Dez facetas de resina, o tratamento inteiro, por R$ 7.900.",
+"value": "R$ 7.900",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k146",
+"heard": "Pizza grande de calabresa por 34,90, só ligar e pedir.",
+"value": "R$ 34,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k085",
+"heard": "Era quinhentos, agora é quatrocentos e dez reais o kit de ferramentas.",
+"value": "R$ 410",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k028",
+"heard": "No total são quatrocentos e oitenta reais, podendo dividir em três vezes.",
+"value": "R$ 480",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k136",
+"heard": "Levando três ou mais, cada camiseta sai por R$ 49.",
+"value": "R$ 49",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "k100",
+"heard": "A funilaria dessa porta fica seiscentos e vinte, já pintada.",
+"value": "R$ 620",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k190",
+"heard": "O combo com lanche, batata e refri é R$ 15,50 e ponto final.",
+"value": "R$ 15,50",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k119",
+"heard": "Não é 100, não é 90, é só 67 reais!",
+"value": "R$ 67",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k046",
+"heard": "A moto sai no total por 1.890, você dá R$ 500 de entrada e o resto a gente conversa.",
+"value": "R$ 500",
+"expect": "nao",
+"role": "entry"
+},
+{
+"id": "k060",
+"heard": "A anuidade da escolinha de futebol é R$ 2.400.",
+"value": "R$ 2.400",
+"expect": "nao",
+"role": "annual"
+},
+{
+"id": "k003",
+"heard": "O pacote Natal Luz em Gramado fica R$ 4.780 o casal inteiro, hotel e passeios.",
+"value": "R$ 4.780",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k107",
+"heard": "As parcelas ficam em mil e duzentos reais, igual um aluguel.",
+"value": "R$ 1.200",
+"expect": "nao",
+"role": "installment"
+},
+{
+"id": "k050",
+"heard": "Pacote completo pra Buenos Aires por três mil e seiscentos reais, com traslado.",
+"value": "R$ 3.600",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k125",
+"heard": "Coxinha de frango, seis reais a unidade.",
+"value": "R$ 6",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "k126",
+"heard": "Na outra farmácia esse protetor está sessenta e cinco, aqui a gente faz por quarenta e oito.",
+"value": "R$ 65",
+"expect": "nao",
+"role": "other"
+},
+{
+"id": "k173",
+"heard": "Carro popular pra alugar por cento e trinta reais a diária.",
+"value": "R$ 130",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "k200",
+"heard": "E não vai pagar R$ 75 nesse shampoo não, viu? Aqui é 48.",
+"value": "R$ 75",
+"expect": "nao",
+"role": "denied"
+},
+{
+"id": "k040",
+"heard": "Você dá a entrada e o saldo de R$ 40.000 parcela direto com a construtora.",
+"value": "R$ 40.000",
+"expect": "nao",
+"role": "remainder"
+},
+{
+"id": "k008",
+"heard": "A banana prata tá catorze reais o quilo, acredite se quiser.",
+"value": "R$ 14",
+"expect": "nao",
+"role": "unit"
+},
+{
+"id": "k118",
+"heard": "Viagens pro Nordeste saindo a partir de R$ 700, consulte datas.",
+"value": "R$ 700",
+"expect": "nao",
+"role": "minimum"
+},
+{
+"id": "k185",
+"heard": "Sedã automático, revisado, por cinquenta e seis mil reais.",
+"value": "R$ 56.000",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k090",
+"heard": "O tênis infantil sai por 89,90 e o adulto por 129,90.",
+"value": "R$ 129,90",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k061",
+"heard": "Primeira compra no site, o frasco sai por trinta e cinco.",
+"value": "R$ 35",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "k163",
+"heard": "Com 40% de desconto a jaqueta ficou por R$ 269 pra todo mundo.",
+"value": "R$ 269",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k165",
+"heard": "gente esse sérum mudou minha pele e ele tá custando 59 reais, eu juro",
+"value": "R$ 59",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k009",
+"heard": "Esse hatch 2019, único dono, tá saindo por R$ 45.900. Aceito seu usado na troca.",
+"value": "R$ 45.900",
+"expect": "ok",
+"role": "price"
+},
+{
+"id": "k059",
+"heard": "Fechando o pacote essa semana você ganha R$ 300 de desconto.",
+"value": "R$ 300",
+"expect": "nao",
+"role": "discount"
+},
+{
+"id": "k174",
+"heard": "Com o cupom de estreia a camiseta cai pra quarenta e cinco reais.",
+"value": "R$ 45",
+"expect": "nao",
+"role": "conditional"
+},
+{
+"id": "k134",
+"heard": "Liga agora no 0800 250 4000 e garanta a sua vaga.",
+"value": "R$ 250",
+"expect": "nao",
+"role": "absent"
+}
+]

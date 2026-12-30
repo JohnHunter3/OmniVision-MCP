@@ -13,6 +13,7 @@ from .core import OmniError, cached, safe_path, uses_librosa
 from .media import audio_samples, get_metadata
 
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+OCTAVE_SPLIT = 0.8  # ajustado só no conjunto dev de benchmarks/perception_music.py
 MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
 MINOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
 CHORDS = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10), "m7": (0, 3, 7, 10),
@@ -29,6 +30,9 @@ def _key(chroma_mean: np.ndarray) -> dict:
     scores.sort(reverse=True)
     best, second = scores[0], scores[1]
     conf = float(np.clip((best[0] - second[0]) * 5 + max(0.0, best[0] - 0.5), 0.05, 0.95))
+    a, b = NOTES.index(best[1].split()[0]), NOTES.index(second[1].split()[0])
+    if best[2] != second[2] and (b - a) % 12 == (9 if best[2] == "maior" else 3):
+        conf = min(conf, 0.6)  # relativos têm as mesmas notas; o perfil sozinho não decide entre eles
     scale = [0, 2, 4, 5, 7, 9, 11] if best[2] == "maior" else [0, 2, 3, 5, 7, 8, 10]
     root = NOTES.index(best[1].split()[0])
     return {"key": best[1], "confidence": round(conf, 2), "alternative": second[1],
@@ -113,6 +117,46 @@ def _structure(y: np.ndarray, chroma: np.ndarray, duration: float) -> list[dict]
     return out
 
 
+def _octave(y: np.ndarray, onset: np.ndarray, beats: np.ndarray) -> tuple[np.ndarray, float | None]:
+    """Escolhe a oitava do andamento quando as duas leituras caem em 62-95 e 125-190 BPM.
+
+    Na grade rápida, o pulso de verdade tem ataque grave/médio-grave (bumbo, caixa) em todas as batidas;
+    se uma batida sim, outra não fica bem mais fraca, o que há ali é subdivisão (chimbal, baixo).
+    Devolve a grade escolhida e a razão fraca/forte (None quando não há o que decidir)."""
+    import librosa
+    if len(beats) < 8:
+        return beats, None
+    bpm = 60 * SR / HOP / float(np.median(np.diff(beats)))
+    if 62 <= bpm <= 95:
+        grid = np.empty(2 * len(beats) - 1, dtype=int)
+        grid[::2], grid[1::2] = beats, (beats[1:] + beats[:-1]) // 2
+    elif 125 <= bpm <= 190:
+        grid = beats
+    else:
+        return beats, None
+    mel = librosa.power_to_db(librosa.feature.melspectrogram(y=y, sr=SR, hop_length=HOP, n_mels=64, fmax=11000),
+                              ref=np.max, top_db=60)
+    flux = np.maximum(0, np.diff(mel, axis=1, prepend=mel[:, :1]))
+    hz = librosa.mel_frequencies(n_mels=64, fmax=11000)
+
+    def alternation(env: np.ndarray) -> tuple[float, int]:
+        hit = np.array([env[max(0, i - 2):i + 3].max() for i in grid])
+        even, odd = float(np.median(hit[::2])), float(np.median(hit[1::2]))
+        return min(even, odd) / (max(even, odd) + 1e-9), int(odd > even)
+
+    band = lambda low, high: flux[(hz >= low) & (hz < high)].mean(axis=0)
+    body, phase = alternation(band(150, 700))
+    sub, _ = alternation(band(0, 150))
+    # o grave sozinho engana (baixo em colcheias), mas grave claramente alternado também descarta o dobro
+    ratio = body if sub >= 0.6 else min(body, sub)
+    # bumbo em todos os tempos (four-on-floor): ataques percussivos iguais nas duas metades da grade
+    ratio = max(ratio, alternation(onset)[0])
+    fast = ratio >= OCTAVE_SPLIT
+    if fast == (bpm > 110):
+        return beats, ratio
+    return (grid if fast else grid[phase::2]), ratio
+
+
 def analyze_music(path: str) -> dict:
     p = safe_path(path)
     meta = get_metadata(str(p))
@@ -126,9 +170,11 @@ def analyze_music(path: str) -> dict:
         duration = len(y) / SR
         harmonic, percussive = librosa.effects.hpss(y)
         chroma = librosa.feature.chroma_cqt(y=harmonic, sr=SR, hop_length=HOP)
-        onset = librosa.onset.onset_strength(y=percussive, sr=SR, hop_length=HOP)
+        # sem os pratos agudos, a subdivisão do contratempo não toma o lugar do pulso
+        onset = librosa.onset.onset_strength(y=percussive, sr=SR, hop_length=HOP, fmax=4000)
         tempo, beats = librosa.beat.beat_track(onset_envelope=onset, sr=SR, hop_length=HOP)
         tempo = float(np.atleast_1d(tempo)[0])
+        beats, octave = _octave(y, onset, beats)
         beat_times = librosa.frames_to_time(beats, sr=SR, hop_length=HOP)
         out: dict = {"duration_s": round(duration, 3), "analyzed_limit_s": 900}
         if len(beat_times) >= 4:
@@ -145,6 +191,11 @@ def analyze_music(path: str) -> dict:
             out["tempo"] = {"bpm": round(bpm, 1), "tracker_bpm": round(tempo, 1),
                             "confidence": round(float(np.clip(stability, 0.05, 0.95)), 2),
                             "half_double": [round(bpm / 2, 1), round(bpm * 2, 1)]}
+            if octave is not None:
+                # o mesmo som pode ser contado nas duas oitavas: a alternativa vai sempre junto
+                out["tempo"]["alternative"] = round(bpm / 2 if bpm > 110 else bpm * 2, 1)
+                out["tempo"]["ambiguous"] = True  # metade ou dobro: só o ouvido (ou quem fez a música) decide
+                out["tempo"]["octave_confidence"] = round(float(np.clip(abs(octave - OCTAVE_SPLIT) * 3, 0.1, 0.7)), 2)
             out["beats_s"] = [round(float(t), 3) for t in beat_times]
             out["downbeats_s"] = out["beats_s"][phase::4]
             out["meter"] = {"estimate": "4/4 (assumido)", "downbeat_confidence":

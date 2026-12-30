@@ -169,7 +169,7 @@ def _wrap(text: str, family: str, weight: int, size: float, limit: float, spacin
     for para in text.split("\n"):
         words = []
         for token in para.split():  # número e palavra de uma letra não ficam soltos no fim da linha
-            if words and (words[-1].isdigit() or len(words[-1]) == 1 and words[-1].isalpha()):
+            if words and (words[-1].isdigit() or words[-1].endswith(("$", "€", "£")) or len(words[-1]) == 1 and words[-1].isalpha()):
                 words[-1] += f" {token}"
             else:
                 words.append(token)
@@ -856,6 +856,9 @@ def _tag(el: ET.Element) -> str:
     return el.tag.rsplit("}", 1)[-1] if isinstance(el.tag, str) else ""
 
 
+RASTER = r"data:image/(?:png|jpe?g|webp|gif);base64,"  # só imagem pronta: SVG embutido escaparia da conferência
+
+
 def _load_svg(path: str | os.PathLike) -> tuple[Path, ET.Element]:
     """Lê um SVG recusando scripts, entidades e referências externas não autorizadas."""
     p = safe_path(path, {".svg"})
@@ -871,13 +874,15 @@ def _load_svg(path: str | os.PathLike) -> tuple[Path, ET.Element]:
     for el in root.iter():
         if _tag(el) in ("script", "foreignObject", "include", "handler", "set", "animate"):
             raise OmniError(f"SVG com elemento não permitido: <{_tag(el)}>.")
-        if _tag(el) == "style" and re.search(r"://|@import|url\(\s*['\"]?(?!#|data:)", el.text or ""):
+        if _tag(el) == "style" and re.search(rf"://|@import|url\(\s*['\"]?(?!#|{RASTER})", el.text or ""):
             raise OmniError("SVG com estilo que carrega recurso externo.")
         for key, value in list(el.attrib.items()):
             name = key.rsplit("}", 1)[-1]
-            if name.startswith("on") or (name != "href" and re.search(r"url\(\s*['\"]?(?!#|data:)", value)):
+            if name.startswith("on") or (name != "href" and re.search(rf"url\(\s*['\"]?(?!#|{RASTER})", value)):
                 raise OmniError("SVG com manipulador de evento ou referência externa.")
-            if name in ("href", "absref") and value and not value.startswith(("#", "data:image/")):
+            if name in ("href", "absref") and value and not re.match(rf"#|{RASTER}", value):
+                if value.lstrip().lower().startswith("data:"):  # um SVG embutido pode apontar para arquivos desta máquina
+                    raise OmniError("SVG com imagem embutida que não é PNG, JPEG, WebP ou GIF.")
                 if name == "absref":
                     del el.attrib[key]
                     continue

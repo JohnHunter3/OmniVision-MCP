@@ -1,3 +1,3 @@
-"""OmniVision MCP - inteligência audiovisual local."""
+"""OmniVision Unified - inteligência audiovisual local (pacote omnivision-mcp)."""
 
-__version__ = "1.0.0"
+__version__ = "5.0.0"

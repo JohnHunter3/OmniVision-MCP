@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import shutil
 import subprocess
 import tempfile
 import textwrap
@@ -17,12 +18,19 @@ from pathlib import Path
 
 from . import projects
 from .capabilities import blender_path
-from .core import OmniError, config, current_job, ffmpeg_input, gpu_usable, heavy_slot, report, run, safe_output, safe_path, tool
+from .core import (OmniError, config, current_job, digest, ffmpeg_input, file_lock, gpu_usable, heavy_slot, report, run,
+                   safe_output, safe_path, tool)
 
 SCRIPT = Path(__file__).parent / "bridges" / "blender_build.py"
 MAX_OBJECTS, MAX_PARTICLES, MAX_FRAMES, MAX_SIZE = 200, 5000, 3600, 4096
 FORMATS = ("mp4", "png", "exr", "webm_alpha", "mov_alpha")
 EXPORTS = ("glb", "gltf", "obj", "fbx")
+CODECS = {"mp4": ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart"],
+          "webm_alpha": ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "24", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0"],
+          "mov_alpha": ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"]}
+SUFFIX = {"mp4": ".mp4", "webm_alpha": ".webm", "mov_alpha": ".mov"}
+MAX_SCENES, MAX_SHIFT = 12, 0.4
+_FIELD = re.compile(r"\{([A-Za-z_][\w.]*)\}")
 EASINGS = ("constant", "linear", "smooth", "ease_in", "ease_out", "ease_in_out", "back", "bounce", "elastic")
 KINDS = ("title_3d", "logo_3d", "lower_third", "counter", "bar_chart", "kinetic_text", "particles_background")
 PRIMITIVES = ("cube", "sphere", "cylinder", "cone", "torus", "plane")
@@ -508,7 +516,7 @@ def render_blender(blend: str, project: str = "", start: int | None = None, end:
     single = still is not None
     sequence = fmt in ("png", "exr") and not single
     ext = "exr" if fmt == "exr" else "png"
-    suffix = f".{ext}" if single else "" if sequence else {"mp4": ".mp4", "webm_alpha": ".webm", "mov_alpha": ".mov"}[fmt]
+    suffix = f".{ext}" if single else "" if sequence else SUFFIX[fmt]
     target = _target(project, "exports", f"{source.stem}{'_quadro' if single else ''}{suffix or '_quadros'}")
     with tempfile.TemporaryDirectory(dir=target.parent, prefix=".render-") as tmp, heavy_slot():
         frames_dir = Path(tmp)
@@ -534,9 +542,7 @@ def render_blender(blend: str, project: str = "", start: int | None = None, end:
                 f.rename(target / f.name)
         else:
             report(0.92, "codificando")
-            codec = {"mp4": ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart"],
-                     "webm_alpha": ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "24", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0"],
-                     "mov_alpha": ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"]}[fmt]
+            codec = CODECS[fmt]
             try:
                 run([tool("ffmpeg"), "-v", "error", "-n", "-framerate", f"{data['fps']:.6f}", "-i", str(frames_dir / "f%05d.png"),
                      *codec, str(target)])
@@ -726,11 +732,23 @@ def motion_spec(kind: str, text: str = "", subtitle: str = "", items: list | Non
         prefix, number, suffix = match.groups()
         decimals = len(re.split("[.,]", number)[1]) if re.search("[.,]", number) else 0
         start = _num(items[0], "items[0]", -1e9, 1e9) if items else 0
-        objects.append({"name": "contador", "type": "counter", "from": start, "to": float(number.replace(",", ".")),
-                        "decimals": min(4, decimals), "prefix": prefix, "suffix": suffix, "size": min(w, h) * 0.34,
-                        "font": "sans-black", "location": [0, 0, h * 0.04], "rotation": [90, 0, 0],
-                        "fit": [w * 0.82, h * 0.3], "material": "texto", "end_time": duration * 0.7,
-                        "keyframes": _pop(0, [0, 0, h * 0.04], length=0.35), "easing": "ease_out"})
+        final = float(number.replace(",", "."))
+        entry = _pop(0, [0, 0, h * 0.04], length=0.35)
+        if "," not in number:
+            objects.append({"name": "contador", "type": "counter", "from": start, "to": final,
+                            "decimals": min(4, decimals), "prefix": prefix, "suffix": suffix, "size": min(w, h) * 0.34,
+                            "font": "sans-black", "location": [0, 0, h * 0.04], "rotation": [90, 0, 0],
+                            "fit": [w * 0.82, h * 0.3], "material": "texto", "end_time": duration * 0.7,
+                            "keyframes": entry, "easing": "ease_out"})
+        else:  # o nó de número do Blender só escreve ponto: com vírgula, são textos em sequência
+            steps = 12
+            for i in range(steps + 1):
+                value = start + (final - start) * (1 - (1 - i / steps) ** 2)
+                shown = text if i == steps else prefix + f"{value:.{min(4, decimals)}f}".replace(".", ",") + suffix
+                t0, t1 = duration * 0.7 * i / steps, duration * 0.7 * (i + 1) / steps
+                objects.append(_text(f"contador{i}", shown, min(w, h) * 0.34, [0, 0, h * 0.04], [w * 0.82, h * 0.3],
+                                     "texto", font="sans-black", keyframes=entry, easing="ease_out",
+                                     visible=[t0, duration if i == steps else t1]))
         y = -min(w, h) * 0.17
         objects.append(_box("barra", [0, 0, y], [w * 0.5, 0.02, 0.12], "destaque", easing="ease_out",
                             keyframes=[{"time": 0, "scale": [0.001, 1, 1]}, {"time": duration * 0.7, "scale": 1}]))
@@ -837,3 +855,309 @@ def create_motion_graphics(kind: str, text: str = "", subtitle: str = "", items:
     if render:
         out["render"] = render_blender(out["blend"], project, fmt="webm_alpha" if transparent else "mp4")
     return out
+
+
+# ----------------------------------------------------- sequência parametrizada
+def _fill(value, data: dict, where: str):
+    """Troca {campo} pelos dados; um texto que é só o campo conserva o tipo (número de uma barra, por exemplo)."""
+    if isinstance(value, list):
+        return [_fill(v, data, where) for v in value]
+    if isinstance(value, dict):
+        return {k: _fill(v, data, where) for k, v in value.items()}
+    if not isinstance(value, str):
+        return value
+
+    def get(m):
+        v = data
+        for key in m.group(1).split("."):
+            if not isinstance(v, dict) or key not in v:
+                _fail(where, f"o campo {{{m.group(1)}}} nos dados do projeto (brief) ou em 'data'")
+            v = v[key]
+        if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+            _fail(where, f"um texto ou número em {{{m.group(1)}}}")
+        return v
+
+    if whole := _FIELD.fullmatch(value):
+        return get(whole)
+    return _FIELD.sub(lambda m: str(get(m)), value)
+
+
+def _sequence_spec(scene: dict, i: int, data: dict, colors, size, position, transparent: bool) -> dict:
+    at = f"scenes[{i}]"
+    scene = _dict(scene, at, ("kind", "text", "subtitle", "items", "duration", "colors", "position"))
+    text, subtitle = (str(_fill(scene.get(k, ""), data, f"{at}.{k}")) for k in ("text", "subtitle"))
+    spec = motion_spec(scene.get("kind"), text, subtitle, _fill(scene.get("items"), data, f"{at}.items"),
+                       scene.get("colors", colors), scene.get("duration", 2), size, transparent)
+    x, y = _vec(scene.get("position", position), f"{at}.position", -MAX_SHIFT, MAX_SHIFT, 2)
+    # a câmera anda ao contrário: o conteúdo vai para x (direita) e y (baixo), em frações do quadro
+    for point in (spec["camera"]["location"], spec["camera"]["target"]):
+        point[0] -= x * 10
+        point[2] += y * 10 * spec["size"][1] / spec["size"][0]
+    return spec
+
+
+def _card(spec: dict, engine: str, samples, fmt: str) -> tuple[Path, dict, bool]:
+    """Quadros PNG de uma cena, guardados por conteúdo: só o que mudou é renderizado de novo."""
+    clean = validate_spec(spec)
+    assets = [o["path"] for o in clean["objects"] if o.get("path")]
+    stamps = [(p, Path(p).stat().st_size, Path(p).stat().st_mtime_ns) for p in assets]
+    base = config().cache_dir / "motion"
+    base.mkdir(parents=True, exist_ok=True, mode=0o700)
+    exe = blender_path()
+    key = digest([clean, stamps, engine, samples, fmt == "mp4", exe, exe and Path(exe).stat().st_mtime_ns, SCRIPT.read_text()])
+    folder, info = base / key, base / key / "card.json"
+    with file_lock(base / f"{key}.lock"):
+        if info.is_file():
+            data = json.loads(info.read_text())
+            if (folder / "scene.blend").is_file() and len(list(folder.glob("f*.png"))) == data["frames"]:
+                return folder, data, True
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(mode=0o700)
+        try:
+            blend = folder / "scene.blend"
+            _blender({"mode": "build", "spec": clean, "blend": str(blend), "preview": None, "preview_scale": 100,
+                      "preview_frame": 1})
+            # o .blend gravado é reaberto em outro processo, sem scripts, antes de renderizar
+            seen = _blender({"mode": "inspect"}, blend)
+            if (seen["size"], seen["fps"], seen["frame_end"]) != (clean["size"], clean["fps"], clean["frames"]):
+                raise OmniError("O .blend reaberto não confere com a cena pedida.")
+            if seen["missing_files"]:
+                raise OmniError(f"O .blend reaberto perdeu {len(seen['missing_files'])} arquivo(s).")
+            done = _blender({"mode": "render", "start": None, "end": None, "still": None, "engine": engine,
+                             "samples": samples, "scale": 100, "fmt": "mp4" if fmt == "mp4" else "webm_alpha",
+                             "max_frames": MAX_FRAMES, "gpu": engine == "cycles" and gpu_usable(),
+                             "frames_dir": str(folder)}, blend)
+            if len(list(folder.glob("f*.png"))) != clean["frames"] or done["size"] != clean["size"]:
+                raise OmniError("Render incompleto de uma das cenas.")
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        data = {"frames": clean["frames"], "size": clean["size"], "fps": clean["fps"], "device": done["device"]}
+        info.write_text(json.dumps(data))
+    return folder, data, False
+
+
+def _sample(video: Path, fmt: str, index: int) -> dict:
+    """Mede um quadro do arquivo final, já decodificado: faixa de alfa e variação da imagem."""
+    decoder = ["-c:v", "libvpx-vp9"] if fmt == "webm_alpha" else []
+    raw = run([tool("ffmpeg"), "-v", "error", "-nostdin", *decoder, *ffmpeg_input(video), "-vf",
+               f"select=eq(n\\,{index}),scale=96:-2:flags=area,format=rgba", "-frames:v", "1", "-f", "rawvideo", "-"]).stdout
+    if not raw:
+        raise OmniError(f"Não foi possível ler o quadro {index} de {video.name}.")
+    alpha, luma = raw[3::4], raw[1::4]
+    return {"frame": index, "alpha": [min(alpha), max(alpha)], "range": max(luma) - min(luma)}
+
+
+def motion_sequence(scenes: list[dict], data: dict | None = None, colors: list | None = None, size: tuple = (1080, 1920),
+                    position: tuple = (0, 0), fmt: str = "mp4", project: str = "", name: str = "sequencia",
+                    engine: str = "eevee", samples: int | None = None) -> dict:
+    """Vinheta de várias cenas (kinds de create_motion_graphics) com texto, duração, cor e posição editáveis.
+
+    scenes = [{"kind","text","subtitle","items","duration","colors","position"}], até 12. Textos aceitam {campo},
+    preenchido pelo brief do projeto e por `data` (que prevalece). position = [x, y] em frações do quadro
+    (-0.4 a 0.4; y para baixo). fmt: mp4 | webm_alpha | mov_alpha. Cada cena fica em cache: repetir ou mudar uma
+    cena só renderiza o que mudou. O resultado é conferido no arquivo (quadros, tamanho, alfa) e cada .blend é
+    reaberto antes do render; os .blend editáveis acompanham a saída. Sem áudio.
+    """
+    _choice(fmt, "fmt", tuple(CODECS))
+    _choice(engine, "engine", ("eevee", "cycles"))
+    samples = None if samples is None else _num(samples, "samples", 1, 4096, True)
+    scenes = _list(scenes, "scenes", MAX_SCENES)
+    if not scenes:
+        _fail("scenes", f"de 1 a {MAX_SCENES} cenas")
+    if data is not None and not isinstance(data, dict):
+        _fail("data", "um objeto {campo: valor}")
+    values = {}
+    if project and (file := projects.folder(project) / "brief.json").is_file():
+        try:
+            values = dict(json.loads(file.read_text()))
+        except (OSError, ValueError, TypeError) as exc:
+            raise OmniError("brief.json do projeto está ilegível.") from exc
+    values |= data or {}
+    transparent = fmt != "mp4"
+    # valida tudo antes do primeiro render
+    specs = [_sequence_spec(s, i, values, colors, size, position, transparent) for i, s in enumerate(scenes)]
+    frames = sum(validate_spec(s)["frames"] for s in specs)
+    if frames > MAX_FRAMES:
+        raise OmniError(f"Sequência com {frames} quadros; o limite é {MAX_FRAMES}.")
+    width, height = (v - v % 2 for v in specs[0]["size"])
+    target = _target(project, "exports", projects.slug(name) + SUFFIX[fmt])
+    cards = []
+    with heavy_slot():
+        for i, spec in enumerate(specs):
+            report(0.05 + 0.8 * i / len(specs), f"cena {i + 1}/{len(specs)}")
+            cards.append(_card(spec, engine, samples, fmt))
+        report(0.9, "montando")
+        with tempfile.TemporaryDirectory(dir=target.parent, prefix=".seq-") as tmp:
+            n = 0
+            for folder, _, _ in cards:
+                for frame in sorted(folder.glob("f*.png")):
+                    n += 1
+                    (Path(tmp) / f"f{n:05d}.png").symlink_to(frame)
+            fps = cards[0][1]["fps"]
+            try:
+                run([tool("ffmpeg"), "-v", "error", "-n", "-framerate", str(fps), "-i", str(Path(tmp) / "f%05d.png"),
+                     *CODECS[fmt], str(target)])
+                if _probe(target) != (width, height, frames):
+                    raise OmniError(f"Vídeo inconsistente: esperado {frames} quadros {width}x{height}.")
+                samples_seen = [_sample(target, fmt, k) for k in sorted({0, frames // 2, frames - 1})]
+                if max(s["range"] for s in samples_seen) <= 8:
+                    raise OmniError("Os quadros conferidos saíram vazios.")
+                if transparent and not (min(s["alpha"][0] for s in samples_seen) < 10
+                                        and max(s["alpha"][1] for s in samples_seen) > 245):
+                    raise OmniError("A saída não tem alfa real (fundo transparente e conteúdo opaco).")
+            except (OmniError, subprocess.SubprocessError):
+                target.unlink(missing_ok=True)
+                raise
+    blends = []
+    for i, (folder, _, _) in enumerate(cards, 1):
+        blend = _target(project, "editable", f"{target.stem}_cena{i}.blend")
+        shutil.copyfile(folder / "scene.blend", blend)
+        blends.append(str(blend))
+    reused = [hit for _, _, hit in cards]
+    if project:
+        projects.log_event(project, "sequência animada", file=target.name, frames=frames, rendered=reused.count(False))
+    report(1.0, "sequência pronta")
+    return {"output": str(target), "blends": blends, "frames": frames, "fps": fps, "size": [width, height],
+            "duration": round(frames / fps, 3), "alpha": transparent, "reused": reused, "checked": samples_seen}
+
+
+# ----------------------------------------------------- vinheta 3D sobre um vídeo
+CAMERA_MOVES = {"static": (0, 0, 0), "push_in": (0.08, 0, 0.4), "dolly": (0.25, 0, 0.6), "orbit": (15, -45, 45),
+                "pan": (0.6, -2, 2)}  # preset: (padrão, mínimo, máximo)
+HDR_TRANSFERS = ("smpte2084", "arib-std-b67")
+
+
+def _base_video(path: Path) -> dict:
+    out = run([tool("ffprobe"), "-v", "error", "-show_streams", "-show_format", "-of", "json", *ffmpeg_input(path)]).stdout
+    data = json.loads(out)
+    video = next((s for s in data["streams"]
+                  if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")), None)
+    if not video:
+        raise OmniError(f"{path.name} não tem trilha de vídeo.")
+    if video.get("color_transfer") in HDR_TRANSFERS:
+        raise OmniError("Vídeo HDR: converta para SDR (convert_dynamic_range) antes de compor a vinheta.")
+    size = [int(video["width"]), int(video["height"])]
+    if any(abs(int(d.get("rotation", 0))) % 180 == 90 for d in video.get("side_data_list", [])):
+        size.reverse()  # o ffmpeg gira o quadro ao decodificar
+    num, den = map(int, video["avg_frame_rate"].split("/"))
+    audio = [s["codec_name"] for s in data["streams"] if s["codec_type"] == "audio"]
+    return {"size": size, "fps": num / den if den else 30.0, "audio": audio,
+            "duration": float(video.get("duration") or data["format"]["duration"]),
+            "matrix": "bt601" if video.get("color_space") in ("smpte170m", "bt470bg") else "bt709"}
+
+
+def _luma(source: list[str], index: int, matrix: str, size: list[int]):
+    """Plano Y de um quadro, convertido do mesmo jeito para a base, a sobreposição e o resultado."""
+    import numpy as np
+
+    raw = run([tool("ffmpeg"), "-v", "error", "-nostdin", *source, "-vf",
+               f"select=eq(n\\,{index}),scale={size[0]}:{size[1]}:out_color_matrix={matrix}:out_range=tv,"
+               "format=yuv444p,extractplanes=y", "-frames:v", "1", "-f", "rawvideo", "-"]).stdout
+    if len(raw) != size[0] * size[1]:
+        raise OmniError("Não foi possível ler um quadro para conferir a composição.")
+    return np.frombuffer(raw, np.uint8).astype(np.int16)
+
+
+def vignette_over(video: str, text: str, subtitle: str = "", colors: list | None = None, camera: dict | None = None,
+                  start: float = 0.0, duration: float = 2.0, position: tuple = (0, 0), data: dict | None = None,
+                  project: str = "", name: str = "vinheta", engine: str = "eevee", samples: int | None = None,
+                  export_glb: bool = False) -> dict:
+    """Vinheta 3D (título extrudado) com alfa e câmera controlada, composta sobre um vídeo, sem alterar o original.
+
+    camera = {"preset": static|push_in|dolly|orbit|pan, "amount", "lens" (20 a 200 mm), "easing"}. start e duration em
+    segundos; position = [x, y] em frações do quadro. Textos aceitam {campo} de `data`. Saídas: mp4 composto, mov com
+    alfa, .blend editável e, com export_glb, GLB (que não leva câmera animada, luzes de mundo nem o vídeo). Mudar cor ou
+    texto só renderiza a vinheta de novo. Sem sombra projetada sobre o vídeo.
+    """
+    import numpy as np
+
+    source = safe_path(video)
+    _choice(engine, "engine", ("eevee", "cycles"))
+    samples = None if samples is None else _num(samples, "samples", 1, 4096, True)
+    base = _base_video(source)
+    start = _num(start, "start", 0, 36000)
+    duration = _num(duration, "duration", 0.5, 30)
+    if start + duration > base["duration"] + 0.05:
+        _fail("start/duration", f"uma vinheta que termine até {base['duration']:.2f} s")
+    if data is not None and not isinstance(data, dict):
+        _fail("data", "um objeto {campo: valor}")
+    cam = _dict(camera or {}, "camera", ("preset", "amount", "lens", "easing"))
+    preset = _choice(cam.get("preset", "push_in"), "camera.preset", tuple(CAMERA_MOVES))
+    default, low, high = CAMERA_MOVES[preset]
+    amount = _num(cam.get("amount", default), "camera.amount", low, high)
+    fps = min(60, max(1, round(base["fps"])))
+    spec = _sequence_spec({"kind": "title_3d", "text": text, "subtitle": subtitle, "duration": duration}, 0, data or {},
+                          colors, tuple(base["size"]), position, True)
+    spec["fps"] = fps
+    view = spec["camera"]
+    lens = _num(cam.get("lens", view["lens"]), "camera.lens", 20, 200)
+    # a distância acompanha a lente: o enquadramento fica, a perspectiva muda
+    view["location"][1] *= lens / view["lens"]
+    view |= {"lens": lens, "preset": None if preset == "static" else preset, "amount": amount,
+             "easing": _choice(cam.get("easing", "smooth"), "camera.easing", EASINGS)}
+
+    stem = projects.slug(name)
+    target = _target(project, "exports", f"{stem}.mp4")
+    overlay = _target(project, "exports", f"{target.stem}_alfa.mov")
+    size = [v - v % 2 for v in base["size"]]
+    matrix, end = base["matrix"], start + duration
+    made = [target, overlay]
+    with heavy_slot():
+        report(0.1, "renderizando a vinheta")
+        folder, card, reused = _card(spec, engine, samples, "webm_alpha")
+        frames = str(folder / "f%05d.png")
+        try:
+            report(0.8, "compondo sobre o vídeo")
+            run([tool("ffmpeg"), "-v", "error", "-n", "-framerate", str(fps), "-i", frames, *CODECS["mov_alpha"], str(overlay)])
+            alpha = run([tool("ffmpeg"), "-v", "error", "-nostdin", *ffmpeg_input(overlay), "-vf",
+                         "scale=96:96:flags=area,format=rgba,alphaextract,format=gray", "-f", "rawvideo", "-"]).stdout
+            planes = np.frombuffer(alpha, np.uint8).reshape(-1, 96 * 96)
+            empty = int((planes.max(axis=1) == 0).sum())
+            alpha_range = [int(planes.min()), int(planes.max())]
+            if len(planes) != card["frames"] or empty or not (alpha_range[0] < 10 and alpha_range[1] > 245):
+                raise OmniError(f"Vinheta sem alfa válido: {len(planes)} quadros, {empty} vazios, alfa {alpha_range}.")
+            graph = (f"[0:v]scale={size[0]}:{size[1]}:out_color_matrix={matrix}:out_range=tv,format=yuv444p[b];"
+                     f"[1:v]scale=out_color_matrix={matrix}:out_range=tv,format=yuva444p,setpts=PTS-STARTPTS+{start:.6f}/TB[o];"
+                     f"[b][o]overlay=format=yuv444:eof_action=pass:enable='gte(t,{start:.6f})*lt(t,{end:.6f})',format=yuv420p[v]")
+            sound = "copy" if all(c in ("aac", "mp3", "ac3", "eac3", "alac") for c in base["audio"]) else "aac"
+            tags = "smpte170m" if matrix == "bt601" else "bt709"
+            run([tool("ffmpeg"), "-v", "error", "-n", *ffmpeg_input(source), "-framerate", str(fps), "-i", frames,
+                 "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", "-fps_mode", "passthrough", *CODECS["mp4"],
+                 "-colorspace", tags, "-color_primaries", tags, "-color_trc", tags, "-color_range", "tv",
+                 "-c:a", sound, str(target)])
+            report(0.95, "conferindo")
+            seen, before = _probe(target), _probe(source)
+            if seen != (*size, before[2]):
+                raise OmniError(f"Composição inconsistente: {seen}; a base tem {before[2]} quadros.")
+            index = min(before[2] - 1, math.ceil((start + duration * 0.75) * base["fps"]))
+            inner = min(card["frames"] - 1, max(0, int((index / base["fps"] - start) * fps + 1e-6)))
+            a = _luma(ffmpeg_input(source), index, matrix, size)
+            b = _luma(ffmpeg_input(target), index, matrix, size)
+            o = _luma(["-i", frames % (inner + 1)], 0, matrix, size)
+            mask = np.frombuffer(run([tool("ffmpeg"), "-v", "error", "-i", frames % (inner + 1), "-vf",
+                                      f"scale={size[0]}:{size[1]},format=rgba,alphaextract,format=gray", "-f", "rawvideo",
+                                      "-"]).stdout, np.uint8)
+            clear, solid = mask == 0, mask == 255
+            if not clear.any() or not solid.any():
+                raise OmniError("O quadro conferido não tem área transparente e área opaca.")
+            check = {"frame": index, "outside_vs_base": round(float(np.abs(b - a)[clear].mean()), 2),
+                     "inside_vs_vignette": round(float(np.abs(b - o)[solid].mean()), 2),
+                     "opaque_fraction": round(float(solid.mean()), 4)}
+            if check["outside_vs_base"] > 3 or check["inside_vs_vignette"] > 8:
+                raise OmniError(f"A composição não confere com o alfa: {check}")
+            blend = _target(project, "editable", f"{target.stem}.blend")
+            shutil.copyfile(folder / "scene.blend", blend)
+            made.append(blend)
+            glb = export_scene(str(blend), "glb", project) if export_glb else None
+        except BaseException:
+            for path in made:
+                path.unlink(missing_ok=True)
+            raise
+    if project:
+        projects.log_event(project, "vinheta 3D composta", file=target.name, rendered=not reused)
+    report(1.0, "vinheta composta")
+    return {"output": str(target), "overlay": str(overlay), "blend": str(blend), "glb": glb, "size": size,
+            "fps": round(base["fps"], 3), "frames": before[2], "vignette_frames": card["frames"], "start": start,
+            "audio": len(base["audio"]), "color": tags, "camera": {"preset": preset, "amount": amount, "lens": lens},
+            "alpha_range": alpha_range, "empty_frames": empty, "composite_check": check, "reused": reused}

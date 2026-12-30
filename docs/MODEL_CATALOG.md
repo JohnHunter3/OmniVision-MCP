@@ -40,10 +40,13 @@ comercial. Também proíbe imitar pessoas sem consentimento e publicar sem deixa
 conteúdo foi gerado por máquina. Os termos completos têm restrições de uso. Leia o texto da
 licença antes de usar a voz em trabalho comercial.
 
+## OCR
+
+`ocr-latin` (PP-OCRv5 latino, Apache-2.0, 8 MB) está no catálogo, com SHA-256 fixado. A detecção e o modelo reserva vêm no
+pacote `rapidocr`. Instalações anteriores que já tinham o arquivo dentro do pacote continuam a usá-lo.
+
 ## Fora do catálogo
 
-- **OCR**: PP-OCRv5 latino, via `rapidocr` (`ocr.py`). Os arquivos `.onnx` vêm com o pacote
-  instalado. Não há entrada no catálogo.
 - **demucs (htdemucs)**: `omnivision models install demucs` cria `demucs-venv` em `data_dir`, com
   torch (CPU), torchaudio e demucs. A licença não é verificada pelo código. Tamanho não medido.
 - **Whisper já instalado**: `find_whisper_model()` aceita `whisper_model` (caminho) e procura

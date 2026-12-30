@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import uuid
 from dataclasses import dataclass, field, fields
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -49,7 +50,8 @@ class Config:
     data_dir: Path = field(default_factory=lambda: _xdg("XDG_DATA_HOME", ".local/share"))
     allowed_dirs: list[Path] = field(default_factory=lambda: [Path.home(), Path("/tmp")])
     denied_dirs: list[Path] = field(default_factory=lambda: [
-        Path.home() / p for p in (".ssh", ".gnupg", ".aws", ".config/gh", ".local/share/keyrings")])
+        Path.home() / p for p in (".ssh", ".gnupg", ".aws", ".config/gh", ".config/gcloud", ".kube", ".docker",
+        ".local/share/keyrings")])
     max_file_gb: float = 20.0
     cache_limit_gb: float = 5.0
     timeout_s: int = 3600
@@ -317,9 +319,48 @@ def file_lock(path: Path):
 
 def write_atomic(path: Path, data: str | bytes) -> None:
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(data.encode() if isinstance(data, str) else data)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data.encode() if isinstance(data, str) else data)
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def write_once(base: Path, data: bytes) -> Path:
+    """Grava `data` em `base`, ou em `base_2`, `base_3`..., sem nunca tocar num arquivo existente. Se um deles já tem
+    exatamente esse conteúdo, devolve-o sem escrever. O arquivo aparece inteiro ou não aparece."""
+    part = base.parent / f".{base.name}.{uuid.uuid4().hex}.tmp"
+    try:
+        n, target = 1, base
+        while True:
+            if target.exists():
+                if target.read_bytes() == data:
+                    return target
+                n += 1
+                target = base.with_name(f"{base.stem}_{n}{base.suffix}")
+                continue
+            if not part.exists():
+                with part.open("xb") as fh:
+                    fh.write(data)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+            try:
+                os.link(part, target)  # atômico e exclusivo: se outra chamada chegou antes, confere o que ela gravou
+            except FileExistsError:
+                continue
+            except OSError:  # sistema de arquivos sem hard link
+                try:
+                    with target.open("xb") as fh:
+                        fh.write(data)
+                except FileExistsError:
+                    continue
+                except OSError:
+                    target.unlink(missing_ok=True)  # acabamos de criar
+                    raise
+            return target
+    finally:
+        part.unlink(missing_ok=True)
 
 
 @functools.lru_cache(maxsize=256)
@@ -422,6 +463,14 @@ def cache_clean(everything: bool = False, limit_gb: float | None = None) -> dict
     return {"removed": removed, "size_mb": round(total / 1e6, 2)}
 
 
+def trim_cache() -> None:
+    """Aplica `cache_limit_gb` sem ninguém pedir. Falhar aqui nunca derruba o servidor nem a fila."""
+    try:
+        cache_clean()
+    except Exception:
+        log().exception("limpeza automática do cache")
+
+
 # ----------------------------------------------------------------------------- recursos
 def gpu_info() -> dict | None:
     if not shutil.which("nvidia-smi"):
@@ -440,7 +489,7 @@ def gpu_usable() -> bool:
     if mode == "never":
         return False
     gpu = gpu_info()
-    return bool(gpu) and (mode == "always" or gpu["vram_free_mb"] >= config().min_free_vram_mb)
+    return gpu is not None and (mode == "always" or gpu["vram_free_mb"] >= config().min_free_vram_mb)
 
 
 def uses_librosa(fn):

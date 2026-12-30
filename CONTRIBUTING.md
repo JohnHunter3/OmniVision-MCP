@@ -30,6 +30,10 @@ bash examples/flight-board.sh
 
 Some tests depend on local programs or models. List skips, missing dependencies and any checks you could not run. For a performance change, include the hardware, clip duration, resolution and whether the cache was warm.
 
+Setup, checks and review criteria: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Ideas to work on:
+[docs/community/CONTRIBUTION_IDEAS.md](docs/community/CONTRIBUTION_IDEAS.md). By participating you accept the
+[code of conduct](CODE_OF_CONDUCT.md).
+
 ## Submit a pull request
 
 Fork the project, branch from `main` and keep the change focused. Include a regression test for a bug fix when possible. Explain how to reproduce the difference and link the issue if there is one. Leave generated media, model weights, credentials and machine-specific settings out of the commit.

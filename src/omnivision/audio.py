@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from functools import lru_cache
@@ -11,7 +12,7 @@ import cv2
 import numpy as np
 
 from .core import OmniError, cached, config, ffmpeg_input, heavy_slot, run, safe_path, tool
-from .media import audio_samples, fmt_time, get_metadata
+from .media import audio_samples, fmt_time, get_metadata, iter_frames
 from .models import path_of, require
 
 
@@ -31,6 +32,47 @@ def _runs(mask: np.ndarray, hop_s: float, min_s: float) -> list[dict]:
     edges = np.flatnonzero(np.diff(np.r_[0, mask.astype(np.int8), 0]))
     return [{"start": round(a * hop_s, 3), "end": round(b * hop_s, 3)}
             for a, b in zip(edges[::2], edges[1::2]) if (b - a) * hop_s >= min_s]
+
+
+def measure_av_sync(path: str, max_offset: float = 0.5) -> dict:
+    """Atraso entre imagem e som em mídia com marcadores (claquete, palma ou par clarão+bipe).
+
+    Positivo: o som chega depois da imagem. Precisão de um quadro. Sem marcadores, não mede.
+    """
+    p, meta = _source(path)
+    if not meta.get("video"):
+        raise OmniError("Arquivo sem vídeo: não há com o que comparar o som.")
+    flashes, previous = [], None
+    for t, frame in iter_frames(p, 64):
+        level = float(frame.mean())
+        if previous is not None and level - previous > 40:
+            flashes.append(float(t))
+        previous = level
+    rate = 8000
+    samples = np.abs(audio_samples(p, rate))
+    hop = rate // 200  # 5 ms
+    envelope = samples[: len(samples) // hop * hop].reshape(-1, hop).max(axis=1)
+    loud = envelope > max(0.05, float(envelope.max(initial=0)) * 0.3)
+    onsets = [i * hop / rate for i in range(len(loud)) if loud[i] and (i == 0 or not loud[i - 20:i].any())]
+    pairs = []
+    for flash in flashes:
+        near = min(onsets, key=lambda o: abs(o - flash), default=None)
+        if near is not None and abs(near - flash) <= max_offset:
+            pairs.append((flash, near - flash))
+    if not pairs:
+        raise OmniError("Não achei um clarão acompanhado de som (claquete, palma ou bipe): sem marcadores não dá para medir.")
+    times, offsets = np.array([a for a, _ in pairs]), np.array([b for _, b in pairs])
+    drift = float(np.polyfit(times, offsets, 1)[0]) * 60_000 if len(pairs) >= 3 and np.ptp(times) >= 2 else None
+    third = max(1, len(pairs) // 3)
+    start, middle, end = (float(np.median(x)) for x in (offsets[:third], offsets[third:-third] if len(pairs) > 2 * third else offsets, offsets[-third:]))
+    median = float(np.median(offsets))
+    drifting = drift is not None and abs(end - start) > 0.04
+    return {"pairs": len(pairs), "offset_s": round(median, 3), "start_s": round(start, 3), "middle_s": round(middle, 3),
+            "end_s": round(end, 3), "drift_ms_per_min": None if drift is None else round(drift, 1),
+            "audio": "no tempo" if abs(median) <= 0.04 else "atrasado" if median > 0 else "adiantado",
+            "correction_s": round(-median, 3),
+            "note": "Há deriva: um deslocamento fixo não resolve; corrija a velocidade do áudio." if drifting
+                    else "Desloque o áudio por correction_s. Precisão de um quadro."}
 
 
 def loudness(path: str) -> dict:
@@ -299,13 +341,20 @@ def render_audio_image(path: str, kind: str = "spectrogram") -> dict:
     return cached(p, kind, {}, compute)[0]
 
 
+def demucs_weights() -> bool:
+    """Os pesos do htdemucs já estão no cache do torch? A ferramenta nunca os baixa."""
+    cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    hub = Path(os.environ.get("TORCH_HOME") or Path(cache) / "torch") / "hub/checkpoints"
+    return any(hub.glob("955717e8*.th"))
+
+
 def separate_sources(path: str, stems: str = "2") -> dict:
     """Separação de fontes com Demucs (ambiente opcional instalado à parte)."""
     p, meta = _source(path)
     if stems not in ("2", "4"):
         raise OmniError("stems deve ser '2' (voz/instrumental) ou '4' (voz/bateria/baixo/outros).")
     venv = config().data_dir / "demucs-venv" / "bin" / "python"
-    if not venv.is_file():
+    if not venv.is_file() or not demucs_weights():
         raise OmniError("Separação de fontes é opcional: rode 'omnivision models install demucs'.")
     if meta.get("duration_s", 0) > 1200:
         raise OmniError("Separação limitada a 20 minutos neste hardware; recorte com extract_audio.")

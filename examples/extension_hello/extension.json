@@ -1,0 +1,27 @@
+{
+  "manifest": 1,
+  "id": "hello",
+  "version": "1.0.0",
+  "license": "MIT",
+  "api": 1,
+  "description": "Mede a legibilidade de um título e devolve alertas. Não altera mídia.",
+  "entry": "main.py",
+  "effects": ["write_output"],
+  "limits": {"timeout_s": 30, "max_output_mb": 1},
+  "operations": {
+    "title_check": {
+      "description": "Estima se o título cabe no quadro e é legível.",
+      "inputs": {
+        "title": {"type": "string"},
+        "width": {"type": "integer", "default": 1080},
+        "height": {"type": "integer", "default": 1920},
+        "font_px": {"type": "integer", "default": 64}
+      },
+      "outputs": {
+        "alerts": {"type": "array"},
+        "lines": {"type": "integer"},
+        "report": {"type": "file"}
+      }
+    }
+  }
+}

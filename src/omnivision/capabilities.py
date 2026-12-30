@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .core import OmniError, config, gpu_info, report, run, write_atomic
+from .core import Config, OmniError, config, gpu_info, report, run, write_atomic
 
 FLATPAKS = {"natron": "fr.natron.Natron", "material-maker": "io.github.RodZill4.Material-Maker"}
 PROGRAMS = {
@@ -32,6 +32,33 @@ def blender_path() -> str | None:
     version = lambda p: [int(x) for x in re.findall(r"\d+", p.parent.name)]
     found = sorted(Path("/opt").glob("blender-*/blender"), key=version, reverse=True)
     return str(found[0]) if found else shutil.which("blender")
+
+
+def _signature(name: str) -> list:
+    """Muda quando muda a versão, o programa ou o estúdio: uma prova antiga deixa de valer."""
+    def stamp(path) -> list:
+        try:
+            st = Path(path).stat()
+            return [str(path), st.st_mtime_ns, st.st_ctime_ns, st.st_mode]
+        except (OSError, TypeError):
+            return [str(path), 0]
+    sig = [__version__, stamp(program(name)) if name in PROGRAMS else None]
+    if name in ("reaper", "sonora"):
+        sig += [stamp(config().sonora_dir / "sonora"), str(config().music_studio_dir)]
+    return sig
+
+
+def _stored() -> dict:
+    try:
+        data = json.loads(_file().read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(v, dict) and "ok" in v} if isinstance(data, dict) else {}
+
+
+def _tested() -> dict:
+    """Só as provas feitas neste ambiente."""
+    return {k: v for k, v in _stored().items() if v.get("for") == _signature(k)}
 
 
 def program(name: str) -> str | None:
@@ -118,6 +145,11 @@ def _t_reaper(d: Path) -> str:
     return "abriu um projeto e leu as faixas"
 
 
+def _t_sonora(_: Path) -> str:
+    from .music_studio import _ask
+    return f"ponte respondeu com {len(_ask('genres', 90)['with_recipe'])} gêneros"
+
+
 def _t_narration(_: Path) -> str:
     from .voice import narrate
     r = narrate("Teste de voz.")
@@ -153,68 +185,130 @@ def _t_version(name: str, *args: str):
 
 TESTS = {"ffmpeg": _t_ffmpeg, "nvenc": _t_nvenc, "blender": _t_blender, "melt": _t_melt, "inkscape": _t_inkscape, "opentimelineio": _t_otio,
          "semantic": _t_clip, "database": _t_db, "magick": _t_version("magick", "-version"), "node": _t_version("node", "--version"),
-         "reaper": _t_reaper, "narration": _t_narration, "remotion": _t_remotion, "natron": _t_natron,
+         "sonora": _t_sonora, "reaper": _t_reaper, "narration": _t_narration, "remotion": _t_remotion, "natron": _t_natron,
          "hunspell": _t_version("hunspell", "-v"), "sox": _t_version("sox", "--version"), "krita": _t_version("krita", "--version")}
+
+
+def _blocked(name: str) -> str:
+    """Por que um teste não pode rodar aqui (vazio = pode)."""
+    from .music_studio import FIX, sonora_problem
+    if name in PROGRAMS and not program(name):
+        return f"{name} não encontrado"
+    if name in ("sonora", "reaper") and (problem := sonora_problem()):
+        return f"{problem} (SONORA): {FIX['sonora']}"
+    if name == "nvenc" and not gpu_info():
+        return "sem GPU NVIDIA"
+    return ""
 
 
 def run_diagnostics(only: list[str] | None = None) -> dict:
     """Testa de verdade cada integração (codifica, abre, converte) e guarda o resultado."""
-    results = json.loads(_file().read_text()) if _file().is_file() else {}
+    results = _stored()
     names = only or list(TESTS)
     if bad := [n for n in names if n not in TESTS]:
         raise OmniError(f"Testes desconhecidos: {', '.join(bad)}. Opções: {', '.join(TESTS)}")
+    skipped: dict[str, str] = {}
     for i, n in enumerate(names):
         report(i / len(names), n)
-        if n in PROGRAMS and not program(n):
+        if reason := _blocked(n):
+            skipped[n] = reason
             results.pop(n, None)
             continue
-        if n == "nvenc" and not gpu_info():
-            continue
-        t0 = time.monotonic()
+        t0, scope = time.monotonic(), ""
         config().cache_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=config().cache_dir) as tmp:
             try:
                 ok, detail = True, TESTS[n](Path(tmp))
             except (OmniError, OSError, ValueError, ImportError, subprocess.SubprocessError) as exc:
-                ok, detail = False, str(exc)[:200]
-        results[n] = {"ok": ok, "detail": detail, "seconds": round(time.monotonic() - t0, 2), "at": time.strftime("%Y-%m-%d %H:%M")}
+                ok, detail = False, str(exc).replace(str(Path.home()), "~")[:200]
+                if n == "sonora":  # ponte inteira fora, ou só a ação testada respondeu errado
+                    scope = "bridge" if getattr(exc, "bridge", True) else "action"
+        results[n] = {"ok": ok, "detail": detail, "seconds": round(time.monotonic() - t0, 2), "at": time.strftime("%Y-%m-%d %H:%M"), "for": _signature(n), **({"scope": scope} if scope else {})}
     write_atomic(_file(), json.dumps(results, ensure_ascii=False, indent=1))
-    return {"ok": all(results[n]["ok"] for n in names if n in results), "results": {n: results[n] for n in names if n in results},
-            "missing": [n for n in names if n not in results]}
+    ran = {n: {k: v for k, v in results[n].items() if k != "for"} for n in names if n in results}
+    # pedir um teste específico que não pode rodar não é sucesso; no diagnóstico geral, opcional ausente não reprova
+    return {"ok": all(r["ok"] for r in ran.values()) and not (only and skipped), "results": ran, "missing": list(skipped), "skipped": skipped}
+
+
+def operations_status() -> dict:
+    """Situação de cada operação musical: unavailable, failed, working (testada) ou available (dependências presentes)."""
+    from .music_studio import NEEDS, available, how_to_fix, missing
+    tested = _tested()
+    sonora, reaper = tested.get("sonora"), tested.get("reaper")
+    bridge_down = bool(sonora and not sonora["ok"] and sonora.get("scope") != "action")
+    exercised = {"list_genres": sonora, "inspect_reaper": reaper}  # o que cada teste de fato executa
+    out = {}
+    for name, needs in NEEDS.items():
+        if gone := missing(name):
+            out[name] = {"status": "unavailable", "missing": gone, "fix": how_to_fix(gone)}
+            continue
+        broken = sonora if bridge_down and "sonora" in needs else reaper if "reaper" in needs and reaper and not reaper["ok"] else None
+        if broken:
+            out[name] = {"status": "failed", "missing": [], "fix": f"integração via SONORA falhou: {broken['detail']}"}
+            continue
+        own = exercised.get(name)
+        out[name] = {"status": "working" if own and own["ok"] else "available"}
+        if name in ("list_genres", "genre_profile", "generate_midi") and sonora and not sonora["ok"] and available():
+            out[name]["note"] = "o teste do SONORA falhou; se ele falhar no uso, responde o compositor do OmniVision"
+    return out
+
+
+def _summary(operations: dict, names: list[str]) -> str | dict:
+    """Uma linha para várias operações, derivada exatamente dos mesmos requisitos."""
+    bad = [n for n in names if operations[n]["status"] in ("unavailable", "failed")]
+    if not bad:
+        return "working" if all(operations[n]["status"] == "working" for n in names) else "available"
+    gone = sorted({c for n in bad for c in operations[n]["missing"]})
+    reason = f"falta: {', '.join(gone)}" if gone else operations[bad[0]]["fix"]
+    return {"status": "unavailable" if len(bad) == len(names) else "partial", "reason": f"{reason} ({len(bad)} de {len(names)} operações)"}
+
+
+def _creation_music(operations: dict) -> str | dict:
+    from .music_studio import STUDIO_OPS
+    bad = {n: operations[n] for n in STUDIO_OPS if operations[n]["status"] in ("unavailable", "failed")}
+    if not bad:
+        return "working" if all(operations[n]["status"] == "working" for n in STUDIO_OPS) else "available"
+    return {"status": "partial", "reason": f"gêneros e MIDI disponíveis; {len(bad)} operações de estúdio não. {next(iter(bad.values()))['fix']}"}
 
 
 def list_integrations() -> dict:
     """Programas externos: caminho, uso e situação (working|failed|found|unavailable)."""
-    tested = json.loads(_file().read_text()) if _file().is_file() else {}
+    tested = _tested()
     out = {}
     for name, (use, _) in PROGRAMS.items():
         path = program(name)
         t = tested.get(name)
+        if name == "reaper":  # o programa encontrado e a integração pelo SONORA são coisas diferentes
+            out[name] = {"status": "found" if path else "unavailable", "use": use, **({"path": path} if path else {}),
+                         "integration": "unavailable" if _blocked("reaper") else "untested" if not t else "working" if t["ok"] else "failed",
+                         **({"detail": t["detail"]} if t else {})}
+            continue
         status = "unavailable" if not path else "found" if not t else "working" if t["ok"] else "failed"
         out[name] = {"status": status, "use": use, **({"path": path} if path else {}), **({"tested": t["at"], "detail": t["detail"]} if t and path else {})}
     return out
 
 
-def get_capabilities(area: str = "") -> dict:
+def get_capabilities(area: str = "", details: bool = False) -> dict:
     """O que funciona nesta máquina, por área: working, partial, unavailable e o motivo."""
     from . import models
+    from .music_studio import NEEDS, available
     prog = {n: bool(program(n)) for n in PROGRAMS}
     have = {m["name"]: m["installed"] for m in models.status()}
-    tested = json.loads(_file().read_text()) if _file().is_file() else {}
+    tested = _tested()
     lib = lambda n: importlib.util.find_spec(n) is not None
     gpu = gpu_info()
     clip = all(have.get(n) for n in ("clip-vision", "clip-text", "clip-tokenizer")) and lib("tokenizers")
     speech = prog["whisper-cli"] and any(v for k, v in have.items() if k.startswith("whisper"))
-    studio = (config().music_studio_dir / "_tools/studio.py").is_file()
+    operations = operations_status()
     from .external import natron_available, remotion_available
     table = {
-        "analysis": {"video": (prog["ffmpeg"], ""), "objects": (have.get("yolox-s"), "modelo yolox-s"), "ocr": (lib("rapidocr"), "rapidocr"),
+        "analysis": {"video": (prog["ffmpeg"] and prog["ffprobe"], "ffmpeg e ffprobe"), "objects": (have.get("yolox-s"), "modelo yolox-s"), "ocr": (lib("rapidocr"), "rapidocr"),
                      "speech": (speech, "whisper-cli e modelo"), "music": (lib("librosa"), "librosa"), "editing_style": (prog["ffmpeg"], ""),
                      "color_grade": (True, ""), "typography": (lib("rapidocr"), "rapidocr"), "sound_design": (True, ""),
                      "semantic_search": (clip, "modelos clip-*"), "people": (have.get("face-yunet") and have.get("pose-movenet"), "face-yunet e pose-movenet"),
                      "segmentation": (have.get("segment-u2netp"), "segment-u2netp"), "stems": (have.get("demucs"), "models install demucs")},
         "creation": {"timeline_render": (prog["ffmpeg"], ""), "captions": (prog["ffmpeg"], ""), "sfx": (True, ""), "design": (prog["inkscape"], "inkscape"), "design_layers": (prog["krita"], "krita"),
-                     "blender": (prog["blender"], "blender"), "music": (studio and prog["reaper"], "reaper e estúdio musical local"),
+                     "blender": (prog["blender"], "blender"), "music": (True, ""),
                      "remotion": (remotion_available(), "node, projeto Remotion local e Chromium"), "natron": (natron_available(), "Natron (Flatpak)"),
                      "narration": (have.get("tts-supertonic") and lib("sherpa_onnx"), "models install tts-supertonic"),
                      "voice_cleanup": (have.get("speech-denoiser") and lib("sherpa_onnx"), "models install speech-denoiser (sem ele usa filtro espectral)")},
@@ -222,7 +316,7 @@ def get_capabilities(area: str = "") -> dict:
                    "blender_vse": (prog["blender"], "blender"), "davinci": (True, "")},
         "system": {"memory": (True, ""), "library": (True, ""), "jobs": (True, ""), "quality": (prog["ffmpeg"], ""), "gpu_encode": (bool(gpu), "GPU NVIDIA")}}
     proof = {"timeline_render": "ffmpeg", "video": "ffmpeg", "blender": "blender", "blender_vse": "blender", "mlt": "melt", "kdenlive": "melt", "otio": "opentimelineio",
-             "gpu_encode": "nvenc", "semantic_search": "semantic", "design": "inkscape", "design_layers": "krita", "memory": "database", "music": "reaper", "remotion": "remotion", "natron": "natron", "narration": "narration"}
+             "gpu_encode": "nvenc", "semantic_search": "semantic", "design": "inkscape", "design_layers": "krita", "memory": "database", "remotion": "remotion", "natron": "natron", "narration": "narration"}
     out: dict = {}
     for group, items in table.items():
         if area and group != area:
@@ -232,13 +326,20 @@ def get_capabilities(area: str = "") -> dict:
             t = tested.get(proof.get(name, ""))
             state = "unavailable" if not ok else "partial" if t and not t["ok"] else "working" if t else "available"
             out[group][name] = state if ok and state != "partial" else {"status": state, "reason": t["detail"] if ok else f"falta: {need}"}
+            if (group, name) == ("creation", "music"):
+                out[group][name] = _creation_music(operations)
+            elif (group, name) == ("analysis", "music"):
+                out[group][name] = _summary(operations, [n for n, needs in NEEDS.items() if "sonora" not in needs and needs])
     if area and not out:
         raise OmniError(f"Área deve ser uma de: {', '.join(table)}")
-    return {"version": __version__, "capabilities": out, "partial_notes": {
+    extra: dict = {"operations": operations} if details else {}
+    if config().music_studio_dir != Config().music_studio_dir and available():
+        extra["warnings"] = ["O SONORA atual lê ~/Music/Production direto e ignora `music_studio_dir`."]
+    return extra | {"product": "OmniVision Unified", "version": __version__, "capabilities": out, "partial_notes": {
         "remotion": "três modelos prontos, sem áudio", "natron": "grafo fixo: fundo, frente, chroma key, correção, desfoque e transformação; só CPU",
         "davinci": "entrega timeline, mídia convertida e script; o usuário roda o script no Console do Resolve (a edição gratuita não aceita controle externo)",
         "narration": "vozes prontas, sem clonagem", "people": "expressão é aparência, não emoção"},
-        "hint": "`available` = instalado e sem teste; rode run_diagnostics para confirmar." if not tested else ""}
+        "hint": "`available` = instalado e sem teste; rode run_diagnostics para confirmar. details=true mostra cada operação musical." if not tested else ""}
 
 
 def list_plugins() -> dict:

@@ -1,0 +1,5 @@
+# ~/.config/omnivision/config.toml - narrow what a connected client can read
+allowed_dirs = ["~/Videos", "~/OmniVision-Studio"]
+cache_limit_gb = 5.0
+timeout_s = 3600
+use_gpu = "auto"   # auto | never | always

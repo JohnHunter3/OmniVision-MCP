@@ -19,18 +19,40 @@ def _print(obj) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=2))
 
 
+FIX = {"ffmpeg": "sudo pacman -S ffmpeg  |  sudo apt install ffmpeg", "ffprobe": "vem com o ffmpeg",
+       "whisper-cli": "Arch: yay -S whisper.cpp  |  compile https://github.com/ggml-org/whisper.cpp (sem ele não há transcrição)"}
+
+
+def _first_line(cmd: list[str]) -> str:
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return out.splitlines()[0] if out else ""
+
+
 def doctor() -> int:
     from . import models
     from .integrations import providers
 
     ok = True
-    print(f"OmniVision {__version__}")
+    print(f"OmniVision Unified {__version__}")
     for name, required in (("ffmpeg", True), ("ffprobe", True), ("whisper-cli", True),
                            ("nvidia-smi", False), ("ollama", False), ("gh", False), ("claude", False),
                            ("codex", False), ("blender", False), ("melt", False)):
         found = shutil.which(name)
         ok &= bool(found) or not required
         print(f"  [{'ok' if found else 'FALTA' if required else '--'}] {name}: {found or 'não encontrado'}")
+        if required and not found:
+            print(f"        correção: {FIX[name]}")
+    print(f"  Python {sys.version.split()[0]} (mínimo 3.13)")
+    if shutil.which("ffmpeg"):
+        version = _first_line(["ffmpeg", "-version"])
+        print(f"  {version.split(' Copyright')[0]}")
+        encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=20).stdout
+        print(f"  NVENC no ffmpeg: {'sim' if 'h264_nvenc' in encoders else 'não (render usa CPU)'}")
+    free = shutil.disk_usage(config().data_dir).free / 1024**3
+    print(f"  disco livre: {free:.1f} GB (mínimo para gravar: {config().min_free_disk_gb} GB)")
     for mod in ("mcp", "cv2", "onnxruntime", "rapidocr", "librosa", "sherpa_onnx"):
         try:
             __import__(mod)
@@ -43,6 +65,8 @@ def doctor() -> int:
     print(f"  RAM disponível: {ram_available_mb()} MB")
     for m in models.status():
         print(f"  [{'ok' if m['installed'] else '--'}] modelo {m['name']} ({m['license']}, {m['size_mb']} MB)")
+    if missing := [m["name"] for m in models.status() if not m["installed"] and m["group"] in ("core", "asr")]:
+        print(f"  indisponível sem estes modelos. Correção: omnivision models install {' '.join(missing)}")
     print(f"  cache: {cache_status()}")
     for client, cmd in (("Claude Code", ["claude", "mcp", "get", "omnivision"]),
                         ("Codex", ["codex", "mcp", "get", "omnivision"])):
@@ -57,17 +81,85 @@ def doctor() -> int:
     return 0 if ok else 1
 
 
+LABELS = {"video": "Análise de vídeo", "speech": "Transcrição", "ocr": "Leitura de texto na tela", "objects": "Objetos",
+          "music": "Análise musical", "semantic_search": "Busca semântica", "people": "Rostos e pose", "segmentation": "Recorte do assunto",
+          "stems": "Separação de fontes", "narration": "Narração", "design": "Peças gráficas", "blender": "Blender", "remotion": "Remotion",
+          "natron": "Natron"}
+
+
+def report_lines() -> list[str]:
+    """Um relatório só: função, estado, motivo e próxima ação."""
+    from . import capabilities
+    data = capabilities.get_capabilities(details=True)
+    caps, lines = data["capabilities"], [f"OmniVision Unified {__version__}"]
+    for area in ("analysis", "creation"):
+        for key, value in caps[area].items():
+            if key not in LABELS or (area, key) == ("creation", "music"):
+                continue
+            state, reason = (value, "") if isinstance(value, str) else (value["status"], value["reason"])
+            mark = "ok " if state in ("working", "available") else "-- "
+            lines.append(f"  [{mark}] {LABELS[key]}: {'testado' if state == 'working' else 'instalado, não testado' if state == 'available' else reason}")
+    operations = data["operations"]
+    lines.append("  [ok ] Gêneros e MIDI: incluídos no OmniVision")
+    studio = operations["create_music_project"]
+    if studio["status"] in ("unavailable", "failed"):
+        lines.append(f"  [-- ] Criação musical via SONORA/REAPER: {studio['fix']}")
+    else:
+        linked = operations["inspect_reaper"]["status"] == "working"
+        lines.append(f"  [ok ] Criação musical via SONORA/REAPER: {'integração testada (abrir um projeto); criar, mixar e renderizar não testados' if linked else 'instalada, não testada (omnivision capabilities --test)'}")
+    lines += [f"  aviso: {w}" for w in data.get("warnings", [])]
+    return lines
+
+
+def setup(assume_yes: bool) -> int:
+    """Primeira execução e atualização: mostra o que já funciona, o que falta baixar e quanto ocupa; baixa só com confirmação."""
+    from . import models
+    print("\n".join(report_lines()))
+    want = [m for m in models.status() if not m["installed"]]
+    if not want:
+        print("\nTodos os modelos do catálogo já estão instalados. Nada a baixar.")
+        return 0
+    size, free = sum(m["size_mb"] for m in want) / 1024, shutil.disk_usage(config().data_dir).free / 1024**3
+    print(f"\nModelos ausentes ({len(want)}, cerca de {size:.1f} GB; livres: {free:.1f} GB em {config().data_dir}):")
+    for m in want:
+        print(f"  {m['name']:18} {m['size_mb']:>4} MB  {m['license']:12} {m['use']}")
+    if free - size < config().min_free_disk_gb:
+        print(f"Espaço insuficiente: é preciso manter {config().min_free_disk_gb} GB livres. Nada foi baixado.")
+        return 1
+    if not assume_yes:
+        if not sys.stdin.isatty() or input("Baixar agora? [s/N] ").strip().lower() not in ("s", "y", "sim", "yes"):
+            print("Nada foi baixado. Rode 'omnivision setup --yes' quando quiser; o resto continua funcionando.")
+            return 0
+    failed = []
+    for m in want:  # um que falha não desfaz os que já chegaram; rodar de novo baixa só o que falta
+        try:
+            models.install(m["name"], print)
+        except (OmniError, OSError) as exc:
+            failed.append(m["name"])
+            print(f"  falhou {m['name']}: {exc}")
+    print("\n".join(report_lines()))
+    if failed:
+        print(f"\nNão baixados: {', '.join(failed)}. Rode 'omnivision setup' de novo para retomar.")
+    return 1 if failed else 0
+
+
+# versões que funcionaram juntas aqui; o sufixo +cpu só existe no índice do PyTorch
+DEMUCS = ("torch==2.16.0+cpu", "torchaudio==2.11.1+cpu", "torchcodec==1.0.0+cpu", "demucs==4.1.0", "soundfile==0.14.0", "numpy==2.5.5")
+
+
 def install_demucs() -> None:
     venv = config().data_dir / "demucs-venv"
     uv = shutil.which("uv") or sys.exit("uv não encontrado")
     subprocess.run([uv, "venv", "--python", "3.13", str(venv)], check=True)
     subprocess.run([uv, "pip", "install", "--python", str(venv / "bin/python"), "--index-strategy",
                     "unsafe-best-match", "--extra-index-url", "https://download.pytorch.org/whl/cpu",
-                    "torch", "torchaudio", "demucs", "soundfile", "torchcodec"], check=True)
+                    *DEMUCS], check=True)
+    # os pesos entram aqui, no comando explícito, e não na primeira separação
+    subprocess.run([str(venv / "bin/python"), "-c", "from demucs.pretrained import get_model; get_model('htdemucs')"], check=True)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="omnivision", description="Inteligência audiovisual local (MCP).")
+    ap = argparse.ArgumentParser(prog="omnivision", description="OmniVision Unified: análise, música e edição audiovisual locais (MCP).")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -111,6 +203,8 @@ def main(argv: list[str] | None = None) -> int:
     md.add_argument("action", choices=["list", "install"])
     md.add_argument("names", nargs="*", help="nome(s), 'all' ou 'demucs'")
     add("benchmark", "benchmark reproduzível com mídia sintética")
+    add("setup", "mostra o que funciona e, com confirmação, baixa os modelos que faltam").add_argument("--yes", action="store_true")
+    add("demo", "cria um vídeo curto, analisa e confere o resultado (sem rede nem GPU)")
     up = add("update", "atualiza a instalação (git pull + dependências + testes), com volta automática se falhar")
     up.add_argument("--yes", action="store_true", help="não pergunta antes de aplicar")
     add("version", "mostra a versão")
@@ -120,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     j.add_argument("id", nargs="?", default="")
     cp = add("capabilities", "o que funciona nesta máquina")
     cp.add_argument("--test", action="store_true", help="testa cada integração de verdade")
+    cp.add_argument("--details", action="store_true", help="mostra cada operação musical")
     add("plugins", "plugins de áudio e programas encontrados")
     add("backup", "copia memória, estilos, acervo e configuração")
     rs = add("restore", "restaura um backup (sem nome: lista os disponíveis)")
@@ -151,6 +246,13 @@ def main(argv: list[str] | None = None) -> int:
             return panel(args.port, not args.no_browser)
         elif cmd == "doctor":
             return doctor()
+        elif cmd == "setup":
+            return setup(args.yes)
+        elif cmd == "demo":
+            from .demo import demo
+            r = demo()
+            _print(r)
+            return 0 if r["ok"] else 1
         elif cmd in ("status", "cache"):
             from . import models
             if cmd == "cache" and args.action == "clean":
@@ -191,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
                 r = cap.run_diagnostics()
                 _print(r)
                 return 0 if r["ok"] else 1
-            _print(cap.get_capabilities())
+            _print(cap.get_capabilities(details=args.details))
         elif cmd == "plugins":
             from . import capabilities as cap
             _print({"programs": cap.list_integrations(), "audio_plugins": cap.list_plugins()})
@@ -201,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
         elif cmd == "restore":
             from .store import list_backups, restore
             _print(restore(args.name) if args.name else {"backups": list_backups()})
+        elif cmd in ("install", "repair", "uninstall", "benchmark", "update") and not (ROOT / "scripts").is_dir():
+            raise OmniError(f"'{cmd}' só existe na instalação a partir do repositório. Instalação por pacote: use o "
+                            "próprio gerenciador (uv tool upgrade / uninstall, ou pipx upgrade / uninstall).")
         elif cmd in ("install", "repair", "uninstall"):
             script = "uninstall.sh" if cmd == "uninstall" else "install.sh"
             flags = [f"--{k.replace('_', '-')}" for k in ("no_clients", "no_models", "purge", "yes") if getattr(args, k, False)]

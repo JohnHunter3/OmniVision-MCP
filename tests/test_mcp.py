@@ -106,7 +106,7 @@ def test_two_clients_in_parallel(media):
         async def one():
             async def run(s, _i):
                 return text(await s.call_tool("analyze_video", {
-                    "path": media["horizontal"], "include_contact_sheet": False}))
+                    "path": media["horizontal"], "include_contact_sheet": False, "max_frames": 5}))
 
             out.append(await _session(run))
 
@@ -154,3 +154,18 @@ def test_http_requires_token(isolated):
     finally:
         proc.terminate()
         proc.wait(10)
+
+
+def test_the_client_receives_the_reason_of_a_failure(isolated):
+    async def run(s, _init):
+        out = []
+        for name, args in (("get_metadata", {"path": "/etc/passwd"}), ("run_operation", {"operation": "nada"}),
+                           ("run_operation", {"operation": "nada", "background": True})):
+            r = await s.call_tool(name, args)
+            out.append((r.is_error, r.content[0].text))
+        return out
+
+    denied, now, queued = anyio.run(_session, run)
+    for failed, text_ in (denied, now, queued):
+        assert failed and len(text_.split(": ", 1)) == 2, text_
+    assert "Operação desconhecida: nada" in now[1] and now[1] == queued[1]

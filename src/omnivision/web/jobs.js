@@ -12,7 +12,7 @@ export function progress(job) {
 
 export function controls(job, refresh) {
   const id = job.job_id || job.workflow_id;
-  const post = async (verb, message) => { await api(`/api/jobs/${encodeURIComponent(id)}/${verb}`, {}); toast(message); await refresh(); };
+  const post = async (verb, message) => { await api(`api/jobs/${encodeURIComponent(id)}/${verb}`, {}); toast(message); await refresh(); };
   if (isOpen(job.status)) return action("Cancelar", () => post("cancel", "Cancelamento pedido."));
   if (job.status !== "done") return action("Retomar", () => post("resume", "Tarefa de volta à fila."));
   return null;
@@ -24,7 +24,7 @@ export function watch(id, onDone) {
   async function tick() {
     clearTimeout(timer);
     try {
-      const job = await api(`/api/jobs/${encodeURIComponent(id)}`);
+      const job = await api(`api/jobs/${encodeURIComponent(id)}`);
       const sig = JSON.stringify(job);
       if (sig !== last) {
         last = sig;

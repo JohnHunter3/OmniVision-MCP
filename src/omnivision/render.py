@@ -23,7 +23,7 @@ from .perf import mode as perf_mode, require_ram, use_nvenc
 from .timeline import TRANSITIONS, duration, layout, summary, validate
 
 RATE = 48000
-ENGINE = 3  # aumentar quando a imagem gerada mudar: invalida os trechos em cache
+ENGINE = 4  # aumentar quando a imagem gerada mudar: invalida os trechos em cache
 LOOKS = {"natural": "", "quente": "colortemperature=temperature=5200:mix=0.7,vibrance=intensity=0.12",
          "frio": "colortemperature=temperature=8200:mix=0.7,vibrance=intensity=0.08",
          "contrastado": "eq=contrast=1.14:saturation=1.12:gamma=0.98",
@@ -125,7 +125,7 @@ def _piece_cmd(tl: dict, p: dict, w: int, h: int, quality: str) -> list[str]:
         d = p["n"] / fps
         graph = ";".join([_chain(a, p["a_off"], lay[p["a"]]["frames"], w, h, fps, tl["look"], "0:v:0", "x"),
                           _chain(b, 0, lay[p["b"]]["frames"], w, h, fps, tl["look"], "1:v:0", "y"),
-                          f"[x]trim=end_frame={p['n']},settb=1/{fps},setpts=N[x1];[y]trim=end_frame={p['n']},settb=1/{fps},setpts=N[y1]",
+                          f"[x]trim=end_frame={p['n']},settb=1/{fps},setpts=N,fps={fps}[x1];[y]trim=end_frame={p['n']},settb=1/{fps},setpts=N,fps={fps}[y1]",
                           f"[x1][y1]xfade=transition={TRANSITIONS[p['kind']]}:duration={d:.6f}:offset=0,format=yuv420p[v]"])
     crf = "10" if quality == "final" else "20"
     return [tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *inputs, "-filter_complex", graph, "-map", "[v]", "-an",

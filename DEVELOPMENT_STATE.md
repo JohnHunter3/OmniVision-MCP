@@ -1,8 +1,16 @@
+## 2026-12-30 — 5.0.0
+
+Stable release from `release/5.0.0` through [PR #3](https://github.com/JohnHunter3/OmniVision-MCP/pull/3), tag `v5.0.0`. It contains PRs #1 and #2. Open: human listening, real footage, a second machine, editors opened in their windows, PyPI.
+
+## 2026-12-29 — 1.1.0 candidate
+
+Branch `feat/v1.1.0`, [PR #1](https://github.com/JohnHunter3/OmniVision-MCP/pull/1). The maintainer reported 174 local tests passed. CI and Security passed at `d38b268`. Report and pending items: `docs/RELEASE_1.1.0.md`.
+
 # Estado do desenvolvimento
 
 Arquivo de retomada: leia antes de continuar.
 
-- **Branches:** `main` tem a versão publicada (tag `v1.0.0`). O desenvolvimento segue em `dev/1.0`.
+- **Branches:** `main` tem a versão publicada (tag `v5.0.0`).
 - **Marcos do plano mestre:** todos implementados. O que falta depende de uso real nos aplicativos ([TASKS.md](TASKS.md)).
 - **Estado por área:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md). **Evidências:** [TEST_RESULTS.md](TEST_RESULTS.md).
 

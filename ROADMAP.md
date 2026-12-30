@@ -2,6 +2,10 @@
 
 Ideias para depois da 1.0, sem data. Pendências concretas estão em [TASKS.md](TASKS.md).
 
+- **PORT-MUSIC-01** (alta): OmniVision Unified, um só produto e uma só instalação, com diagnóstico por função
+  (especificação interna). Sem edições nem pacotes por área.
+- 2.0: mensagens e descrições em inglês.
+- Publicar no PyPI e no registro oficial do MCP ([docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)).
 - Mais modelos do Remotion, com áudio.
 - Grafo configurável no Natron.
 - Transcrição avaliada com voz humana autorizada.

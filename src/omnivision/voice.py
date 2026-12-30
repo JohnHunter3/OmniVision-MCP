@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import difflib
+import functools
+import itertools
+import json
 import re
 import threading
 from pathlib import Path
@@ -9,10 +13,11 @@ from pathlib import Path
 import numpy as np
 
 from . import projects, timeline as T
+from .brl import speak_large, speak_prices
 from .audio import analyze_audio, detect_speech, export_dir, loudness
-from .core import OmniError, config, digest, heavy_slot, report, run, safe_output, safe_path, tool
+from .core import OmniError, config, digest, ffmpeg_input, heavy_slot, report, run, safe_output, safe_path, tool, write_atomic
 from .media import get_metadata
-from .models import path_of, require
+from .models import find_whisper_model, path_of, require
 
 VOICES = {"F1": 0, "F2": 1, "F3": 2, "F4": 3, "F5": 4, "M1": 5, "M2": 6, "M3": 7, "M4": 8, "M5": 9}
 LANGS = ("en ko ja ar bg cs da de el es et fi fr hi hr hu id it lt lv nl pl pt ro ru sk sl sv tr uk vi").split()
@@ -46,17 +51,77 @@ def list_voices() -> dict:
             "own_voice": "Grave a narração e use clean_voice; clonagem de voz não está instalada."}
 
 
-def _spoken(text: str, language: str) -> str:
-    """Escreve por extenso o que o sintetizador costuma ler errado em português."""
+_UNITS = ("zero um dois três quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete "
+          "dezoito dezenove").split()
+_TENS = "vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".split()
+_HUNDREDS = "cento duzentos trezentos quatrocentos quinhentos seiscentos setecentos oitocentos novecentos".split()
+
+
+def _number(n: int) -> str:
+    """0 a 999.999.999 por extenso."""
+    if n < 20:
+        return _UNITS[n]
+    if n < 100:
+        return _TENS[n // 10 - 2] + (f" e {_UNITS[n % 10]}" if n % 10 else "")
+    if n < 1000:
+        return "cem" if n == 100 else _HUNDREDS[n // 100 - 1] + (f" e {_number(n % 100)}" if n % 100 else "")
+    size, one, many = (1_000_000, "um milhão", "milhões") if n >= 1_000_000 else (1000, "mil", "mil")
+    head, rest = divmod(n, size)
+    words = one if head == 1 else f"{_number(head)} {many}"
+    if not rest:
+        return words
+    return words + (" e " if rest < 100 or not rest % 100 else " ") + _number(rest)
+
+
+def _cardinal(digits: str) -> str:
+    if len(digits) > 9 or (len(digits) > 1 and digits[0] == "0"):  # telefone, código: dígito a dígito
+        return " ".join(_UNITS[int(d)] for d in digits)
+    return _number(int(digits))
+
+
+def _hours(n: int) -> str:
+    return " ".join({"um": "uma", "dois": "duas"}.get(w, w) for w in _number(n).split()) + (" hora" if n == 1 else " horas")
+
+
+# Como dizer nomes que o sintetizador lê errado em português. Escolhidas por transcrição de volta, não por escuta.
+SAY = {"ChatGPT": "chat gê pê tê", "Claude": "Clôde", "GitHub": "guít hãb", "FFmpeg": "éfe éfe eme pegue",
+       "Kdenlive": "quêi den laive", "Pix": "pics", "API": "á pê í", "IA": "i á", "USB": "u ésse bê"}
+LETTERS = dict(zip("BCDFGHJKLMNPQRSTVWXYZ", ("bê cê dê éfe gê agá jota cá éle ême êne pê quê érre ésse tê vê dáblio xis ípsilon zê").split()))
+NOT_SPELLED = {"KM", "KG", "CM", "MM", "ML", "MG", "KW", "XX", "XL", "DR", "SR", "SRS", "DRS"}
+_VERSION = re.compile(r"(?<![\w.,$])(?<!\$ )(\d{1,3}(?:\.\d{1,2}){2,3}|\d{1,2}\.\d)(?:[ -]?(rc|beta|alpha)[ .-]?(\d*))?(?![\w,]|\.\d| ?%)", re.I)
+
+
+def _version(m: re.Match) -> str:
+    said = " ponto ".join(_cardinal(n) for n in m[1].split("."))
+    stage = {"rc": " érre cê", "beta": " beta", "alpha": " alfa"}.get((m[2] or "").lower(), "")
+    return said + stage + (f" {_cardinal(m[3])}" if m[3] else "")
+
+
+def pronounce(text: str, say: dict[str, str] | None = None) -> str:
+    """Troca nomes, siglas e versões pela forma falada. `say` vem primeiro e vale mais que a tabela padrão."""
+    for term, spoken in [*(say or {}).items(), *((t, s) for t, s in SAY.items() if t not in (say or {}))]:
+        exact = term.isupper()  # "IA" é sigla, "ia" é verbo
+        text = re.sub(rf"(?<!\w){re.escape(term)}(?!\w)", lambda _, s=spoken: s, text, flags=0 if exact else re.I)
+    text = _VERSION.sub(_version, text)
+    return re.sub(r"(?<!\w)[B-DF-HJ-NP-TV-Z]{2,5}(?!\w)",
+                  lambda m: m[0] if m[0] in NOT_SPELLED else " ".join(LETTERS[c] for c in m[0]), text)
+
+
+def _spoken(text: str, language: str, say: dict[str, str] | None = None) -> str:
+    """Escreve por extenso o que o sintetizador costuma ler errado em português (ele troca e engole algarismos)."""
     if language != "pt":
+        for term, spoken in (say or {}).items():
+            text = re.sub(rf"(?<!\w){re.escape(term)}(?!\w)", lambda _, s=spoken: s, text)
         return text
-    text = re.sub(r"R\$\s?([\d.]+),00\b", r"\1 reais", text)
-    text = re.sub(r"R\$\s?([\d.]+),(\d\d)\b", r"\1 reais e \2 centavos", text)
-    text = re.sub(r"R\$\s?([\d.]+)", r"\1 reais", text)
-    text = re.sub(r"(\d)\.(\d{3})\b", r"\1\2", text)
+    text = re.sub(r"(\d)\.(\d{1,2})(?= ?%)", r"\1,\2", text)  # "99.9%"
+    text = pronounce(text, say)
+    text = speak_prices(speak_large(text))
+    text = re.sub(r"\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)\b", lambda m: _hours(int(m[1])) + (f" e {_number(int(m[2]))}" if int(m[2]) else ""), text)
+    text = re.sub(r"\b([01]?\d|2[0-3])h\b", lambda m: _hours(int(m[1])), text)
     text = re.sub(r"(\d)\s?%", r"\1 por cento", text)
-    text = re.sub(r"\b(\d{1,2})h(\d\d)\b", r"\1 horas e \2", text)
-    return re.sub(r"\b(\d{1,2})h\b", r"\1 horas", text)
+    text = re.sub(r"(?<!\w)\d{1,3}(?:\.\d{3})+(?!\w)", lambda m: m[0].replace(".", ""), text)
+    text = re.sub(r"(?<![\w.,])(\d+),(\d+)(?!\w)", lambda m: f"{_cardinal(m[1])} vírgula {_cardinal(m[2])}", text)
+    return re.sub(r"(?<!\w)\d+(?!\w)", lambda m: _cardinal(m[0]), text)
 
 
 def _sentences(text: str) -> list[str]:
@@ -68,6 +133,94 @@ def _sentences(text: str) -> list[str]:
             s = s[cut + 1:].strip()
         out.append(s)
     return out
+
+
+def _heard(text: str, language: str) -> list[str]:
+    """Palavras para comparar o pedido com a transcrição; o transcritor escreve "tá" como "está" e "pra" como "para"."""
+    words = re.findall(r"\w+", _spoken(text, language).lower())
+    return [{"tá": "está", "pra": "para"}.get(w, w) for w in words] if language == "pt" else words
+
+
+def _melody(y: np.ndarray, sr: int) -> tuple[float, float]:
+    """(variação de altura, subida no fim) da fala, em semitons."""
+    import librosa
+    f0 = librosa.pyin(librosa.resample(y, orig_sr=sr, target_sr=16000), fmin=80, fmax=450, sr=16000,
+                      frame_length=1024, hop_length=160)[0]
+    v = f0[~np.isnan(f0)]
+    if len(v) < 30:
+        return 0.0, 0.0
+    return float(np.std(12 * np.log2(v / np.median(v)))), float(12 * np.log2(np.median(v[-10:]) / np.median(v[-30:-20])))
+
+
+def _kept_take(key: str, record) -> tuple[np.ndarray, int, float]:
+    """A tomada escolhida de uma frase, guardada no cache: corrigir uma frase do roteiro não regrava as outras."""
+    box = config().cache_dir / "content" / f"voz-{key}"
+    audio, meta = box / "tomada.npy", box / "tomada.json"
+    if meta.is_file():
+        try:
+            info = json.loads(meta.read_text(encoding="utf-8"))
+            return np.load(audio, allow_pickle=False), info["take"], info["match"]
+        except (OSError, ValueError, KeyError):
+            pass  # cache estragado: grava de novo
+    y, take, match = record()
+    box.mkdir(parents=True, exist_ok=True)
+    np.save(audio, y)
+    write_atomic(meta, json.dumps({"take": take, "match": match}))  # por último: só vale com o áudio inteiro
+    return y, take, match
+
+
+def _soft_edges(y: np.ndarray, sr: int) -> np.ndarray:
+    """Entrada de 4 ms e saída de 12 ms: a fala que termina ainda soando não estala na emenda."""
+    y, a, b = y.copy(), min(len(y), sr // 250), min(len(y), sr * 12 // 1000)
+    y[:a] *= np.linspace(0, 1, a, dtype=np.float32)
+    y[len(y) - b:] *= np.linspace(1, 0, b, dtype=np.float32)
+    return y
+
+
+def _said(line: str, say: dict[str, str]) -> str:
+    """Frase para comparar com a transcrição, já com a pronúncia pedida pela pessoa."""
+    for term, spoken in say.items():
+        line = re.sub(rf"(?<!\w){re.escape(term)}(?!\w)", lambda _, s=spoken: s, line, flags=re.I)
+    return line
+
+
+def _best_take(synth, line: str, seed: int, language: str, scratch: Path) -> tuple[np.ndarray, int, float]:
+    """(amostras, tomada, concordância): quatro tomadas, ou até oito enquanto a transcrição não bater com o pedido.
+
+    Vence a que o transcritor local entende melhor; no empate, a pergunta que sobe mais no fim ou a frase
+    com mais variação de altura. A concordância é da transcrição, não um julgamento de como soa.
+    """
+    from .transcribe import transcribe
+    want = _heard(line, language)
+
+    def record(take: int) -> tuple[float, int, np.ndarray, int]:
+        y, sr = synth((seed + take) % 2 ** 28)
+        spread, rise = _melody(y, sr)
+        return (rise if line.endswith("?") else spread), take, y, sr
+
+    def understood(y: np.ndarray, sr: int) -> float:
+        _write(scratch, y, sr)
+        try:
+            segments = transcribe(str(scratch), language, force=True)["segments"]
+        finally:
+            scratch.unlink(missing_ok=True)
+        got = _heard(" ".join(x["text"] for x in segments), language)
+        if "".join(want) == "".join(got):  # "omni vision" é "OmniVision"
+            return 1.0
+        return round(difflib.SequenceMatcher(None, want, got, autojunk=False).ratio(), 3)
+
+    # Transcrever é o passo caro. Indo da melodia mais viva para a menos viva, a primeira tomada com
+    # concordância total já é a vencedora: nenhuma das outras quatro poderia superá-la.
+    four = sorted((record(t) for t in range(4)), key=lambda r: (-r[0], r[1]))
+    best: tuple[tuple[float, float], np.ndarray, int] | None = None
+    for melody, take, y, sr in itertools.chain(four, (record(t) for t in range(4, 8))):
+        score = (understood(y, sr), melody)
+        if best is None or score > best[0]:
+            best = score, y, take
+        if score[0] == 1:
+            break
+    assert best is not None
+    return best[1], best[2], best[0][0]
 
 
 def _word_times(text: str, start: float, y: np.ndarray, sr: int) -> list[dict]:
@@ -88,37 +241,67 @@ def _write(path: Path, y: np.ndarray, sr: int) -> Path:
 
 
 def narrate(text: str, voice: str = "F1", language: str = "pt", speed: float = 1.0, pause: float = 0.35,
-            project: str = "", steps: int = 8, enhance: bool = True) -> dict:
-    """Narração local em WAV com os tempos de cada frase e palavra (prontos para legenda). voice: F1–F5, M1–M5."""
+            project: str = "", steps: int = 8, enhance: bool = True, style: str = "",
+            pronunciation: dict[str, str] | None = None) -> dict:
+    """Narração local em WAV com os tempos de cada frase e palavra (prontos para legenda). voice: F1–F5, M1–M5.
+
+    style="natural": grava várias tomadas de cada frase, escolhe pela transcrição local e pela altura medida e usa
+    pausas mais curtas, conforme a pontuação. Leva várias vezes mais tempo e precisa do modelo de transcrição.
+    pronunciation: {"Nome": "como se diz"}; as legendas e os tempos continuam com o texto original.
+    """
     if voice not in VOICES:
         raise OmniError(f"Voz deve ser uma de: {', '.join(VOICES)}")
     if language not in LANGS:
         raise OmniError(f"Idioma deve ser um de: {', '.join(LANGS)}")
     if not 0.6 <= speed <= 1.8 or not 0 <= pause <= 3 or not 2 <= steps <= 32:
         raise OmniError("speed vai de 0.6 a 1.8, pause de 0 a 3 s e steps de 2 a 32.")
+    if style not in ("", "natural"):
+        raise OmniError('style deve ser "" ou "natural".')
+    say = {str(k): str(v) for k, v in (pronunciation or {}).items() if str(k).strip()}
     lines = _sentences(text)
     if not lines or len(text) > 20000:
         raise OmniError("O texto deve ter entre 1 e 20.000 caracteres.")
     import sherpa_onnx as so
+    name = f"narracao_{voice}_{digest(['brl-v1', text, voice, language, speed, pause, steps, enhance] + [style] * bool(style) + [say] * bool(say))[:8]}.wav"
+    out = projects.out_file(project, "editable", name) if project else config().exports_dir / "narracao" / name
     blocks, chunks, at = [], [], 0.0
     with heavy_slot(), _lock:
         tts = _tts()
         sr = tts.sample_rate
         for i, line in enumerate(lines):
             report(i / len(lines), f"frase {i + 1}/{len(lines)}")
-            cfg = so.GenerationConfig()
-            cfg.sid, cfg.speed, cfg.num_steps, cfg.extra = VOICES[voice], speed, steps, {"lang": language}
-            y = np.array(tts.generate(_spoken(line, language), cfg).samples, np.float32)
-            if not len(y):
-                raise OmniError(f"O sintetizador não gerou áudio para: {line[:60]}")
-            loud = np.flatnonzero(np.abs(y) > max(np.abs(y).max() * 0.01, 1e-4))
-            y = y[max(0, loud[0] - sr // 25):loud[-1] + sr // 12]
-            blocks.append({"text": line, "start": round(at, 3), "end": round(at + len(y) / sr, 3), "words": _word_times(line, at, y, sr)})
-            gap = pause * (1.0 if line[-1] in ".!?…" else 0.5) if i < len(lines) - 1 else 0
+            # semente tirada do texto: o motor sorteia o ruído, e o mesmo pedido tem de dar o mesmo áudio
+            seed = str(int(digest([line, voice, language])[:7], 16))
+
+            def synth(seed: int, line: str = line) -> tuple[np.ndarray, int]:
+                cfg = so.GenerationConfig()
+                cfg.sid, cfg.speed, cfg.num_steps = VOICES[voice], speed, steps
+                cfg.extra = {"lang": language, "seed": str(seed)}
+                y = np.array(tts.generate(_spoken(line, language, say), cfg).samples, np.float32)
+                if not len(y) or not np.isfinite(y).all():
+                    raise OmniError(f"O sintetizador não gerou áudio para: {line[:60]}")
+                loud = np.flatnonzero(np.abs(y) > max(np.abs(y).max() * 0.01, 1e-4))
+                if not loud.size:
+                    raise OmniError(f"O sintetizador gerou apenas silêncio em: {line[:60]}")
+                return y[max(0, loud[0] - sr // 25):loud[-1] + sr // 12], sr
+
+            chosen = {}
+            if style:
+                key = digest(["v1", _spoken(line, language, say), line, voice, language, speed, steps, (path_of("tts-supertonic") or out).name,
+                              (find_whisper_model() or out).name])
+                y, take, match = _kept_take(key, functools.partial(_best_take, synth, _said(line, say), int(seed), language,
+                                                                   out.with_name(f".{out.stem}_take.wav")))
+                y = _soft_edges(y, sr)
+                chosen = {"take": take, "asr_match": match}
+            else:
+                y = synth(int(seed))[0]
+            blocks.append({"text": line, "start": round(at, 3), "end": round(at + len(y) / sr, 3), "words": _word_times(line, at, y, sr)} | chosen)
+            share = 1.0 if line[-1] in ".!?…" else 0.5
+            if style:  # as margens do motor já somam ~0,12 s à pausa
+                share = 0.75 if line[-1] == "?" else 0.5 if line[-1] in ".!…" else 0.25
+            gap = pause * share if i < len(lines) - 1 else 0
             chunks += [y, np.zeros(int(gap * sr), np.float32)]
             at += (len(y) + int(gap * sr)) / sr
-    name = f"narracao_{voice}_{digest([text, voice, language, speed, pause, steps, enhance])[:8]}.wav"
-    out = projects.out_file(project, "editable", name) if project else config().exports_dir / "narracao" / name
     if enhance:
         raw = _write(out.with_name(f".{out.stem}_raw.wav"), np.concatenate(chunks), sr)
         try:
@@ -139,11 +322,16 @@ def _filter(src: Path, out: Path, chain: str, lufs: float, peak: float) -> None:
     for _ in range(3):
         full = ",".join(x for x in (chain, f"volume={gain:.2f}dB", "aresample=192000",
                                     f"alimiter=limit={limit:.5f}:attack=3:release=80:level=disabled", "aresample=48000") if x)
-        run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", "-i", str(src), "-vn", "-af", full, "-c:a", "pcm_s24le", str(out)])
+        run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *ffmpeg_input(src), "-vn", "-af", full, "-c:a", "pcm_s24le", str(out)])
         got = loudness(str(out)).get("integrated_lufs")
         if got is None or got < -69 or abs(lufs - got) < 0.4:
             break
         gain = float(np.clip(gain + lufs - got, -30, 40))
+
+
+def _afftdn(options: str) -> str:
+    """O afftdn entrega a saída 1200 amostras (25 ms) atrasada a 48 kHz: repõe o fim e corta o começo, sem mudar a duração."""
+    return f"aresample=48000,apad=pad_len=1200,afftdn={options},atrim=start_sample=1200,asetpts=N/SR/TB"
 
 
 def _bands(path: Path) -> dict:
@@ -216,7 +404,7 @@ def clean_voice(path: str, strength: str = "auto", target_lufs: float = -16.0, p
     neural = bool(level) and path_of("speech-denoiser") is not None
     if level:
         if not neural:
-            chain.append(f"afftdn=nr={level}:nf={float(np.clip(noise, -80, -20)):.0f}:tn=1")
+            chain.append(_afftdn(f"nr={level}:nf={float(np.clip(noise, -80, -20)):.0f}:tn=1"))
         why.append(f"redução de ruído {'neural' if neural else 'espectral'} de até {level} dB (fala {snr:.0f} dB acima do fundo)")
     if bands["low_mid"] > -4:
         chain.append("equalizer=f=300:t=q:w=1:g=-2.5")

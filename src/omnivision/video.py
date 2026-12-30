@@ -39,6 +39,42 @@ def _spans(mask: np.ndarray, times: np.ndarray, min_len: float, end_time: float)
     return spans
 
 
+def _diff(a: np.ndarray, b: np.ndarray) -> float:
+    return float(np.abs(a.astype(np.float32) - b).mean())
+
+
+def _is_flash(tiny: list[np.ndarray], i: int, ahead: int) -> bool:
+    """A imagem volta ao que era logo depois (ou este salto é a volta): clarão, não troca de plano."""
+    jump = _diff(tiny[i], tiny[i - 1])
+    back = min(12.0, jump * 0.35)
+    return (any(_diff(tiny[j], tiny[i - 1]) < back for j in range(i + 1, min(len(tiny), i + ahead + 1)))
+            or any(_diff(tiny[j], tiny[i]) < back for j in range(max(0, i - ahead - 1), i - 1)))
+
+
+def _dissolves(tiny: list[np.ndarray], times: np.ndarray, lum: np.ndarray, skip: list[tuple[float, float]],
+               frame_dt: float) -> list[dict]:
+    """Numa dissolução cada quadro é uma mistura das duas pontas; num pan ou zoom não é."""
+    found = []
+    for seconds in (2.0, 1.0, 0.5):
+        w = max(4, round(seconds / max(frame_dt, 1e-3)))
+        for i in range(0, len(tiny) - w, max(1, w // 8)):
+            a, b = tiny[i].astype(np.float32), tiny[i + w].astype(np.float32)
+            change = _diff(a, b)
+            if change < 12 or lum[i:i + w + 1].min() <= 24:
+                continue
+            if any(times[i] - 0.1 <= hi and lo <= times[i + w] + 0.1 for lo, hi in skip):
+                continue
+            off = max(_diff(tiny[i + round(w * f)], a * (1 - f) + b * f) for f in (0.25, 0.5, 0.75)) / change
+            if off < 0.2:
+                found.append((change * (1 - off), i, i + w))
+    kept: list[tuple[int, int]] = []
+    for _, i, j in sorted(found, reverse=True):
+        if all(j <= a or i >= b for a, b in kept):
+            kept.append((i, j))
+    return [{"type": "dissolucao_provavel", "start": round(float(times[i]), 3), "end": round(float(times[j]), 3), "confidence": 0.5}
+            for i, j in sorted(kept)]
+
+
 def _analyze(path: Path, threshold: float, start: float, end: float | None) -> dict:
     """Uma única decodificação gera todos os sinais temporais de vídeo."""
     meta = get_metadata(str(path))
@@ -47,6 +83,7 @@ def _analyze(path: Path, threshold: float, start: float, end: float | None) -> d
     fps = 10.0 if span > 900 else None  # vídeos longos: amostragem temporal
     times, diffs, hdiffs, luma, std, motion, sharp, hashes = [], [], [], [], [], [], [], []
     prev = prev_hist = None
+    tiny: list[np.ndarray] = []
     for t, frame in iter_frames(path, 192, start, end, fps):
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
@@ -54,6 +91,7 @@ def _analyze(path: Path, threshold: float, start: float, end: float | None) -> d
         cv2.normalize(hist, hist, 1.0, 0, cv2.NORM_L1)
         small = cv2.resize(frame, (64, 36), interpolation=cv2.INTER_AREA).astype(np.int16)
         times.append(t)
+        tiny.append(cv2.resize(gray, (64, 36), interpolation=cv2.INTER_AREA))
         luma.append(float(gray.mean()))
         std.append(float(gray.std()))
         sharp.append(float(cv2.Laplacian(gray, cv2.CV_64F).var()))
@@ -84,7 +122,7 @@ def _analyze(path: Path, threshold: float, start: float, end: float | None) -> d
         neigh = np.concatenate([score[lo:i], score[i + 1:hi]])
         local = float(np.median(neigh)) if neigh.size else 0.0
         if (d[i] >= 10 and score[i] >= threshold and score[i] >= local * 2.5 + 6 and score[i] == score[max(1, i - 2):i + 3].max()
-                and times_a[i] - last >= 0.12):
+                and times_a[i] - last >= 0.12 and not _is_flash(tiny, i, max(2, round(0.2 / max(frame_dt, 1e-3))))):
             cuts.append({"time": round(float(times_a[i]), 3), "type": "corte",
                          "score": round(float(score[i]), 1),
                          "confidence": round(float(min(1.0, score[i] / (threshold * 2.5))), 2)})
@@ -110,20 +148,8 @@ def _analyze(path: Path, threshold: float, start: float, end: float | None) -> d
                 a, z = sorted((float(times_a[i]), float(times_a[j])))
                 fades.append({"type": kind, "start": round(a, 3), "end": round(z, 3), "confidence": 0.8})
 
-    # Dissoluções: mistura gradual sem pico; o quadro central ≈ média das pontas.
-    dissolves = []
-    win = max(6, int(round(0.6 / max(frame_dt, 1e-3))))
-    i = 1
-    while i + win < n:
-        seg = d[i:i + win]
-        near_cut = any(times_a[i] - 0.2 <= c["time"] <= times_a[i + win] + 0.2 for c in cuts)
-        if (not near_cut and (seg > 0.6).mean() > 0.85 and seg.max() < seg.mean() * 2.0
-                and lum[i:i + win].min() > 24 and hamming(hashes[i], hashes[i + win]) >= 18):
-            dissolves.append({"type": "dissolucao_provavel", "start": round(float(times_a[i]), 3),
-                              "end": round(float(times_a[i + win]), 3), "confidence": 0.5})
-            i += win
-        else:
-            i += 1
+    skip = [(c["time"], c["time"]) for c in cuts] + [(f["start"], f["end"]) for f in fades] + [(x["start"], x["end"]) for x in black]
+    dissolves = _dissolves(tiny, times_a, lum, skip, frame_dt)
 
     bounds = [float(times_a[0])] + [c["time"] for c in cuts] + \
              [round((x["start"] + x["end"]) / 2, 3) for x in dissolves] + [end_time]
@@ -270,7 +296,7 @@ def camera_motion(path: str, start: float = 0.0, end: float | None = None) -> di
                                 dx, dy = (m @ c - c[:2]).tolist()
                                 info = {"dx": round(dx, 2), "dy": round(dy, 2),
                                         "zoom": round(zoom, 4), "rot": round(rot, 2)}
-                                if abs(zoom - 1) > 0.006:
+                                if abs(zoom - 1) > 0.022 / fps:  # 2,2% por segundo, qualquer que seja a amostragem
                                     label = "zoom_in" if zoom > 1 else "zoom_out"
                                 elif abs(rot) > 0.6:
                                     label = "rotação"
@@ -284,6 +310,13 @@ def camera_motion(path: str, start: float = 0.0, end: float | None = None) -> di
                                 label = "movimento_de_objetos_ou_tremor"
                 samples.append((prev_t, t, label, info))
             prev, prev_t = gray, t
+        def reverses(i: int, j: int) -> bool:
+            a, b = samples[i][3], samples[j][3] if 0 <= j < len(samples) else {}
+            return bool(a and b) and a["dx"] * b["dx"] + a["dy"] * b["dy"] < -1.0
+
+        shaky = {i for i in range(len(samples)) if samples[i][2].startswith(("pan_", "tilt_")) and (reverses(i, i - 1) or reverses(i, i + 1))}
+        samples = [(a, b, "movimento_de_objetos_ou_tremor" if i in shaky else label, info)
+                   for i, (a, b, label, info) in enumerate(samples)]
         segments: list[dict] = []
         for a, b, label, info in samples:
             if segments and segments[-1]["motion"] == label:

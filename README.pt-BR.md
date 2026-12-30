@@ -1,4 +1,6 @@
-# OmniVision MCP
+# OmniVision Unified
+
+**OmniVision Unified** é um produto só: uma instalação, um servidor MCP, um diagnóstico. Os nomes do pacote, do comando e das ferramentas continuam `omnivision`.
 
 [![Publicador verificado pela M8ven](https://m8ven.ai/badge/mcp/johnhunter3-omnivision-mcp-ms8hf6?v=af395b5dfec38e69a577157bf806c3ff&variant=verified)](https://m8ven.ai/mcp/johnhunter3-omnivision-mcp-ms8hf6?s=readme)
 
@@ -10,7 +12,7 @@
 
 **Em que momento aparece o portão de embarque?** A cena muda aos 2,000 s. O primeiro quadro da amostra em que o reconhecimento de texto (OCR) lê `GATE 07` está em 2,875 s. Use a busca para localizar a cena e confira os quadros próximos para decidir onde cortar.
 
-[Script da demonstração](examples/flight-board.sh) · [Resultado real em JSON](examples/flight-board.json) · [Versão 1.0.0](https://github.com/JohnHunter3/OmniVision-MCP/releases/tag/v1.0.0)
+[Script da demonstração](examples/flight-board.sh) · [Resultado real em JSON](examples/flight-board.json) · [Versão 5.0.0](https://github.com/JohnHunter3/OmniVision-MCP/releases/tag/v5.0.0)
 
 ## Teste no Linux
 
@@ -29,6 +31,30 @@ bash examples/flight-board.sh
 O instalador termina com `doctor`. Se faltar o `whisper-cli`, o diagnóstico marca `FALTA` e retorna código 1. Se for a única pendência, a demonstração silenciosa funciona mesmo assim.
 
 O script cria um vídeo de seis segundos em uma pasta nova dentro de `/tmp` e mostra o caminho. Procure **3 cenas**, **2 cortes** e **3 textos** no JSON. Os tempos do OCR podem variar.
+
+## Instalar como pacote
+
+O pacote **ainda não está no PyPI**. Instale direto do repositório:
+
+```bash
+uv tool install git+https://github.com/JohnHunter3/OmniVision-MCP
+```
+
+```bash
+omnivision doctor
+```
+
+```bash
+omnivision demo
+```
+
+`omnivision setup` mostra cada função com estado, motivo e próxima ação, o tamanho dos modelos que faltam e o disco livre, e só baixa
+com a sua confirmação (`--yes` em scripts). Gêneros e MIDI funcionam em qualquer máquina; a produção completa também precisa de
+SONORA e REAPER ([o que precisa de quê](docs/MUSIC.md)).
+
+`pipx install` funciona do mesmo jeito. Requer Python 3.13, `ffmpeg` e `ffprobe`. Os modelos são baixados só quando você pede
+(`omnivision models install all`). Depois disso, o uso é offline. Entradas nunca são alteradas; as saídas ficam em
+`~/.cache/omnivision`, `~/.local/share/omnivision` e `~/OmniVision-Studio`.
 
 ## Conecte um assistente
 
@@ -77,6 +103,30 @@ omnivision run repurpose '{"path": "podcast.mp4", "count": 3, "target_s": 30}'
 omnivision jobs list
 omnivision dashboard
 ```
+
+## Novidades na 5.0.0
+
+Estes recursos chegaram depois da 1.0.0. A lista completa está no [registro de mudanças](CHANGELOG.md).
+
+- **Busca por perguntas.** `search_video` aceita perguntas em linguagem natural, inclusive "depois de X" e "antes de X", com trecho de tempo e páginas.
+- **Sincronia de imagem e som.** `measure_av_sync` informa atraso e deriva. Precisa de marcadores de clarão com bipe ou de palma.
+- **Prévia de MIDI.** `preview_midi` gera um WAV técnico simples, com faixas separadas se pedido, sem estúdio. Não é uma mixagem de produção.
+- **Projeto portátil.** O formato de exportação `pacote` cria um projeto do Kdenlive com cópias da mídia e caminhos relativos, e a pasta pode ser movida.
+- **Cortes de fala mais seguros.** Frases que diferem em negação, preço ou condição são mantidas. O reenquadramento usa margens desfocadas quando o recorte esconderia rostos, produto ou texto na tela.
+- **Rastreamento e memória.** `track_objects` troca menos as identidades quando os alvos se cruzam e avisa quando `max_frames` o interrompe. Uma exceção de um projeto não vaza para as preferências gerais.
+- **Download de modelos.** Um download interrompido continua quando o servidor confirma que o arquivo é o mesmo, e é recusado de início se faltar espaço.
+- **Achar e cortar.** `search_content` busca nas fontes indexadas, com tempos. `find_highlights` propõe destaques de arquivos gravados. O painel ajusta cortes, corrige legendas e restaura versões.
+- **Preço conferido.** Nas campanhas, o OmniVision separa preço, parcela, entrada, desconto e preço anterior na fala gravada, mostra o trecho e pede confirmação quando há dúvida. Em 200 frases inéditas acertou 88%, então confira todo preço antes de publicar.
+- **Criar.** O briefing aceita conteúdo obrigatório, proibido e preservado. Também há versões comparáveis de música, `motion_sequence`, geradores locais opcionais, campanhas, versões em inglês e espanhol a partir de traduções que você fornece e restauração de áudio.
+- **Compartilhar e estender.** Pacote de revisão portátil, importação local de métricas e extensões declarativas. Extensões **não têm sandbox**: habilite só código que você leu. Veja [Privacidade](docs/PRIVACY.md) e [Segurança](docs/SECURITY.md).
+
+```bash
+omnivision run measure_av_sync '{"path": "claquete.mp4"}'
+omnivision run preview_midi '{"midi": "ideia.mid", "stems": true}'
+omnivision run export_project '{"project": "meu-projeto", "formats": ["pacote"]}'
+```
+
+As novas medições usam só mídia sintética. Fala humana, vídeo real e pessoas não foram medidos. Alguns andamentos rápidos ainda saem pela metade (136 e 156 BPM no conjunto inédito) e alguns lentos sincopados saem em dobro (67 e 88 BPM); confira `alternative` e `ambiguous`. Uma dissolução curta que sai de um plano em pan pode passar despercebida. Veja [Limitações](docs/LIMITATIONS.md).
 
 ## Desempenho e limites
 

@@ -447,9 +447,13 @@ def test_review_finds_audio_defects(tmp_path_factory):
     assert {"clipping", "phase", "loudness"} <= codes
 
 
+HAS_VMAF = b" libvmaf " in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True).stdout
+
+
 def test_fidelity_only_for_comparable(edited, media, textures):
     same = quality.fidelity(edited, edited)
-    assert same["ssim"] > .999 and same["vmaf"] > 95
+    assert same["ssim"] > .999
+    assert same["vmaf"] is None and "libvmaf" in same["vmaf_note"] if not HAS_VMAF else same["vmaf"] > 95
     r = quality.compare_versions(edited, media["horizontal"])
     assert r["fidelity_of_b_to_a"]["available"] is False
 

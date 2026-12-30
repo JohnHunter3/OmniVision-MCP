@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import copy
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 from pathlib import Path
 
 import numpy as np
 
 from . import projects
-from .core import IMAGE_EXT, OmniError, digest, report, safe_path
+from .core import IMAGE_EXT, OmniError, digest, heavy_slot, report, safe_path
 from .media import get_metadata, load_frame
 from .memory import fold, get_profile, pref
 from .timeline import FORMATS, duration, layout, summary, to_timeline_time, validate
@@ -27,15 +28,70 @@ TONES = {"energético": r"energ|animad|dinamic|rapid|agressiv", "elegante": r"el
          "divertido": r"divert|engrac|humor|leve"}
 SHOT_LENGTH = {"fast": 1.4, "medium": 2.4, "slow": 4.0}
 FILLERS = {"hum", "ahn", "ahm", "hã", "ãh", "ããh", "éé", "ééé", "uhm", "hmm", "ãã", "eh"}
+# Palavras (já sem acento) que mudam o sentido da frase: negação, condição, número e unidade.
+NEGATIONS = set("nao nem nunca jamais sem nenhum nenhuma".split())
+CONDITIONS = set("se so somente apenas exceto salvo menos mas porem caso desde ate".split())
+NUMBERS = set("dois duas tres quatro cinco seis sete oito nove dez onze doze treze quatorze catorze quinze dezesseis "
+              "dezessete dezoito dezenove vinte trinta quarenta cinquenta sessenta setenta oitenta noventa cem cento "
+              "duzentos trezentos quinhentos mil milhao milhoes meio meia".split())
+UNITS = set("real reais centavo centavos dolar dolares euro euros por porcento mil milhao milhoes grama gramas kg quilo "
+            "quilos litro litros ml metro metros cm km dia dias semana semanas mes meses ano anos hora horas minuto "
+            "minutos segundo segundos vez vezes parcela parcelas".split())
+# Frase que começa assim ressalva a anterior: o corte para encurtar não as separa.
+CAVEATS = set("mas porem contudo entretanto exceto salvo so somente apenas desde se caso menos nao nem consulte "
+              "valido sujeito ate".split())
+# "Até logo." é despedida, não prazo.
+FAREWELL = re.compile(r"ate (logo|mais( tarde)?|breve|ja|la|amanha|entao|a proxima|o proximo( video)?)( pessoal| gente)?")
+# "Não vale...", "Não é cumulativo": restrição da frase anterior, mesmo quando pedida como obrigatória.
+RESTRICTS = re.compile(r"nao (se aplica|vale|valid|inclu|cumulativ|acumula|abrange|cobre|contempla|aceit|substitu|serve|"
+                       r"e |sao |esta |estao )")
+
+
+def _token(word: str) -> str:
+    return re.sub(r"[^\w$%]+", "", fold(word))
+
+
+def _meaning(tokens: list[str]) -> Counter:
+    return Counter(t for t in tokens if t in NEGATIONS | CONDITIONS | NUMBERS | UNITS or any(c.isdigit() for c in t))
+
+
+# Condição comercial, direito de mídia e afirmação factual não se presumem.
+PENDING = {"condição comercial": r"r\$|\breais\b|%|parcel|descont|gratis|de graca|garanti|promoc|frete|a partir de",
+           "direitos de mídia": r"\bmusica|\btrilha|depoimento|\blogo(tipo)?\b|imagens? de terceir",
+           "afirmação factual": r"\bo melhor\b|\ba melhor\b|\bmaior\b|\bunic[oa]\b|comprovad|cientific|lider|numero 1|\d+\s*(anos|clientes|vezes)"}
+APPROACHES = {"demonstração": r"\b(veja|vejam|olha|olhem|mostr\w*|aqui|na pratica|passo|clique|abra|aperte|teste|exemplo)\b",
+              "explicação": r"\b(porque|por que|porques?|motivo|significa|ou seja|entenda|diferenca|importa|vantagem|como funciona)\b"}
+
+
+def _norm(word: str) -> str:
+    """Palavra para comparar termos: mantém a pontuação interna (49,90 não é 4.990)."""
+    return fold(word).strip(".,!?…:;\"'()[]«»“”-")
+
+
+def _tokens(text: str) -> list[str]:
+    return [t for t in map(_norm, str(text).split()) if t]
+
+
+def _hits(stream: list[str], phrase: list[str]) -> list[range]:
+    n = len(phrase)
+    return [range(i, i + n) for i in range(len(stream) - n + 1) if n and stream[i:i + n] == phrase]
+
+
+def _pending(text: str) -> list[dict]:
+    t = fold(text)
+    return [{"kind": k, "found": m.group(0), "action": "confirme antes de publicar"}
+            for k, rx in PENDING.items() if (m := re.search(rx, t))]
 
 
 # ------------------------------------------------------------------------------- briefing
 def create_brief(request: str, project: str = "", domain: str = "", **fields) -> dict:
     """Interpreta um pedido em linguagem natural e completa com as preferências. Campos podem ser informados
-    diretamente (format, duration_s, goal, audience, tone, cta, points, music, palette)."""
+    diretamente (format, duration_s, goal, audience, tone, cta, points, music, palette, required, forbidden,
+    preserve, materials). Padrões voltam em `assumptions` (trocáveis) e o que não se presume em `pending`."""
     if len(request.strip()) < 3:
         raise OmniError("Descreva o pedido.")
-    allowed = {"format", "duration_s", "goal", "audience", "tone", "cta", "points", "music", "palette", "title"}
+    allowed = {"format", "duration_s", "goal", "audience", "tone", "cta", "points", "music", "palette", "title",
+               "required", "forbidden", "preserve", "materials"}
     if extra := set(fields) - allowed:
         raise OmniError(f"Campos desconhecidos no briefing: {', '.join(sorted(extra))}. Use: {', '.join(sorted(allowed))}")
     text, profile = fold(request), get_profile(project, domain)
@@ -49,16 +105,30 @@ def create_brief(request: str, project: str = "", domain: str = "", **fields) ->
                     request, re.I)
     brief = {"request": request.strip(), "title": "", "format": fmt, "duration_s": seconds or pref(profile, "duration.target_s", 30.0),
              "goal": find(GOALS), "tone": find(TONES), "audience": aud.group(1).strip() if aud else "", "cta": "", "points": [],
-             "music": pref(profile, "music.genre", ""), "palette": pref(profile, "color.palette", [])}
+             "music": pref(profile, "music.genre", ""), "palette": pref(profile, "color.palette", []),
+             "required": [], "forbidden": [], "preserve": [], "materials": []}
     brief |= {k: v for k, v in fields.items() if v not in (None, "")}
     if brief["format"] not in FORMATS:
         raise OmniError(f"format deve ser um de: {', '.join(FORMATS)}")
     brief["duration_s"] = float(np.clip(float(brief["duration_s"]), 3, 3600))
     brief["title"] = brief["title"] or " ".join(request.split()[:7])
     brief["resolution"] = list(FORMATS[brief["format"]])
+    for k in ("required", "forbidden", "preserve", "materials"):
+        brief[k] = [brief[k]] if isinstance(brief[k], (str, dict)) else list(brief[k])
+    if both := [r for r in brief["required"] if any(_hits(_tokens(r), _tokens(f)) for f in brief["forbidden"])]:
+        raise OmniError(f"Termo obrigatório contém termo proibido: {', '.join(both)}")
     missing = [k for k in ("goal", "audience", "cta", "points") if not brief[k]]
     used = {k: v["value"] for k, v in profile["preferences"].items()}
+    assumed = []
+    if not fields.get("format") and not re.search(r"reels|story|stories|shorts|tiktok|youtube|feed|quadrad|horizontal|vertical|16.?9|paisagem", text):
+        assumed.append({"field": "format", "value": brief["format"]})
+    if not fields.get("duration_s") and not m:
+        assumed.append({"field": "duration_s", "value": brief["duration_s"],
+                        "basis": "preferência" if "duration.target_s" in used else "padrão"})
+    assumptions = [{"basis": "padrão"} | a | {"undo": f"informe `{a['field']}` para trocar"} for a in assumed]
+    said = " ".join([request, brief["cta"], brief["music"], *map(str, brief["points"]), *map(str, brief["required"])])
     return {"brief": brief, "missing": missing, "preferences_applied": used,
+            "assumptions": assumptions, "pending": _pending(said),
             "next": "Complete `points` (ideias em ordem) e `cta`, depois chame generate_script."}
 
 
@@ -74,7 +144,9 @@ SECTIONS = {
 
 def generate_script(brief: dict, points: list[str] | None = None) -> dict:
     """Roteiro por blocos com tempo, objetivo e limite de palavras. Usa os `points`; o que falta fica marcado."""
-    points = [str(p).strip() for p in points or brief.get("points") or [] if str(p).strip()]
+    banned = [_tokens(f) for f in brief.get("forbidden") or []]
+    points = [str(p).strip() for p in points or brief.get("points") or []
+              if str(p).strip() and not any(_hits(_tokens(str(p)), f) for f in banned)]
     total = float(brief.get("duration_s", 30))
     blocks, t = [], 0.0
     for name, share, guide in SECTIONS["curto" if total <= 90 else "longo"]:
@@ -152,8 +224,9 @@ def _words(path: str, language: str | None) -> list[dict]:
         return []
 
 
-def _audible(path: str, spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    """Encolhe cada trecho até onde há som: os tempos do transcritor incluem silêncio nas pontas."""
+def _audible(path: str, spans: list[tuple[float, float]], keep_silent: bool = False) -> list[tuple[float, float]]:
+    """Encolhe cada trecho até onde há som: os tempos do transcritor incluem silêncio nas pontas.
+    Trecho sem som sai da lista; com keep_silent volta como veio (um resultado por trecho)."""
     from .media import audio_samples
     if not spans:
         return []
@@ -163,9 +236,15 @@ def _audible(path: str, spans: list[tuple[float, float]]) -> list[tuple[float, f
     loud, out = rms > max(np.percentile(rms, 95) * 0.06, 1e-4), []
     for a, b in spans:
         i = np.where(loud[int(a * sr / hop):int(b * sr / hop) + 1])[0]
+        if keep_silent and len(i) >= 3:  # fala: resto curtíssimo da linha vizinha, separado por pausa longa
+            islands = np.split(i, np.where(np.diff(i) > 0.5 * sr / hop)[0] + 1)
+            kept = [k for n, k in enumerate(islands) if len(k) * hop / sr >= 0.3 or n not in (0, len(islands) - 1)]
+            i = np.concatenate(kept) if kept else i
         if len(i) >= 3:
             base = int(a * sr / hop)
             out.append(((base + i[0]) * hop / sr, (base + i[-1] + 1) * hop / sr))
+        elif keep_silent:
+            out.append((a, b))
     return out
 
 
@@ -178,7 +257,7 @@ def talk_ranges(path: str, max_pause: float = 0.45, pad: float = 0.09, language:
     segs = [(s["start"], s["end"]) for s in detect_speech(p)["segments"]]
     words, removed = _words(p, language), []
     # o detector de voz perde palavras curtas isoladas ("Olá!"): o que foi transcrito também conta como fala
-    lost = [(w["start"], w["end"]) for w in words if not any(a <= (w["start"] + w["end"]) / 2 <= b for a, b in segs)]
+    lost = [(w["start"], w["end"]) for w in words if not any(a - pad <= w["start"] and w["end"] <= b + pad for a, b in segs)]
     segs = sorted(segs + _audible(p, lost))
     if drop_repeats and words:
         sentences, cur = [], []
@@ -192,7 +271,9 @@ def talk_ranges(path: str, max_pause: float = 0.45, pad: float = 0.09, language:
         text = lambda s: re.sub(r"\W+", " ", fold(" ".join(w["w"] for w in s))).strip()
         for a, b in zip(sentences, sentences[1:]):
             x, y = text(a), text(b)
-            if len(x.split()) >= 3 and (SequenceMatcher(None, x, y).ratio() > 0.82 or (len(x.split()) >= 4 and y.startswith(x))):
+            # parecida não basta: "não", preço ou condição diferente é outra informação, não outra tomada
+            similar = SequenceMatcher(None, x, y).ratio() > 0.82 and _meaning(x.split()) == _meaning(y.split())
+            if len(x.split()) >= 3 and (similar or (len(x.split()) >= 4 and (y + " ").startswith(x + " "))):
                 removed.append({"start": a[0]["start"], "end": b[0]["start"], "reason": "tomada repetida", "text": " ".join(w["w"] for w in a)})
     for w in words:
         if fold(w["w"]).strip(".,!?… ") in {fold(f) for f in FILLERS}:
@@ -204,15 +285,19 @@ def talk_ranges(path: str, max_pause: float = 0.45, pad: float = 0.09, language:
             keep[-1][1] = max(b, keep[-1][1])
         else:
             keep.append([a, b])
+    def speaks(a: float, b: float) -> bool:  # sobra curta ainda pode ser uma palavra inteira ("não")
+        return any(a <= (w["start"] + w["end"]) / 2 < b and fold(w["w"]).strip(".,!?… ") not in {fold(f) for f in FILLERS}
+                   for w in words)
+
     for r in removed:
         out = []
         for a, b in keep:
             if r["end"] <= a or r["start"] >= b:
                 out.append([a, b])
                 continue
-            if r["start"] - a > 0.25:
+            if r["start"] - a > 0.25 or speaks(a, r["start"]):
                 out.append([a, r["start"]])
-            if b - r["end"] > 0.25:
+            if b - r["end"] > 0.25 or speaks(r["end"], b):
                 out.append([max(a, r["end"] - 0.02), b])
         keep = out
     kept = sum(b - a for a, b in keep)
@@ -220,23 +305,31 @@ def talk_ranges(path: str, max_pause: float = 0.45, pad: float = 0.09, language:
             "removed_s": round(total - kept, 2), "removed": removed, "words": words}
 
 
-def subject_focus(path: str, start: float, end: float, w: int, h: int) -> dict:
-    """Posição do corte que mantém o rosto (ou o assunto principal) dentro do quadro de destino."""
+def subject_focus(path: str, start: float, end: float, w: int, h: int, zoom: float = 1.0) -> dict:
+    """Posição do corte que mantém rostos (ou o assunto principal) e textos dentro do quadro de destino.
+    Quando não cabem, devolve fit="blur" (margens). range: focos que continuam mostrando tudo."""
+    from .ocr import read_image
     from .semantics import faces_in, subject_mask
     meta = get_metadata(path)
     v = meta["video"]
     k = max(w / v["width"], h / v["height"])
-    rw, rh = w / (v["width"] * k), h / (v["height"] * k)  # parte visível em cada eixo
-    if rw > 0.97 and rh > 0.97:
-        return {"focus": [0.5, 0.5], "found": "sem corte"}
+    rel = (w / (v["width"] * k), h / (v["height"] * k))  # parte visível em cada eixo
+    free = [[0.0, 1.0], [0.0, 1.0]]
+    if min(rel) > 0.97:
+        return {"focus": [0.5, 0.5], "found": "sem corte", "fit": "cover", "zoom": True, "range": free}
     times = [0.0] if meta["type"] == "image" else [start + (end - start) * q for q in (0.2, 0.5, 0.8)]
-    pts, found = [], "centro"
+    pts, found, faces_box, subject_box, text_box = [], "centro", [], [], []
     for t in times:
         img, _ = load_frame(path, t, 640)
+        with heavy_slot():
+            # texto miúdo (placa ao fundo, estampa) não obriga a pôr margens
+            text_box += [(x, y, x + bw, y + bh, 0.0) for x, y, bw, bh in (i["bbox"] for i in read_image(img, fast=True))
+                         if bh >= 0.025]
         try:
             if faces := faces_in(img):
                 x, y, bw, bh = faces[0]["bbox"]
-                pts.append((x + bw / 2, y + bh / 2 + 0.12 * rh, 3))
+                pts.append((x + bw / 2, y + bh / 2 + 0.12 * rel[1], 3))
+                faces_box += [(a, b, a + c, b + d, 0.0) for a, b, c, d in (f["bbox"] for f in faces) if c >= 0.4 * bw]
                 found = "rosto"
                 continue
         except OmniError:
@@ -247,33 +340,72 @@ def subject_focus(path: str, start: float, end: float, w: int, h: int) -> dict:
                 if (m > 0.5).mean() > 0.01:
                     ys, xs = np.where(m > 0.5)
                     pts.append((xs.mean() / m.shape[1], ys.mean() / m.shape[0], 1))
+                    x0, x1 = np.percentile(xs, (1, 99)) / m.shape[1]
+                    y0, y1 = np.percentile(ys, (1, 99)) / m.shape[0]
+                    subject_box.append((x0, y0, x1, y1, 0.05))  # a borda da máscara é imprecisa
                     found = "assunto"
             except OmniError:
                 pass
-    if not pts:
-        return {"focus": [0.5, 0.5], "found": found}
-    best = max(p[2] for p in pts)
-    cx, cy = np.median([p[:2] for p in pts if p[2] == best], axis=0)
-    place = lambda c, r: 0.5 if r > 0.97 else float(np.clip((c - r / 2) / (1 - r), 0, 1))
-    return {"focus": [round(place(cx, rw), 3), round(place(cy, rh), 3)], "found": found}
+    boxes = (faces_box if found == "rosto" else subject_box) + text_box
+    if text_box and found == "centro":
+        found = "texto"
+    wanted = [0.5, 0.5]
+    if pts:
+        best = max(p[2] for p in pts)
+        center = np.median([p[:2] for p in pts if p[2] == best], axis=0)
+        wanted = [0.5 if r > 0.97 else float(np.clip((c - r / 2) / (1 - r), 0, 1)) for c, r in zip(center, rel)]
+
+    def limits(z: float) -> list | None:
+        out = []
+        for axis, r in enumerate(rel):
+            if r > 0.97 or not boxes:
+                out.append([0.0, 1.0])
+                continue
+            seen = r / z  # início do corte entre: fim de cada caixa - visível, e começo de cada caixa
+            trim = [(b[axis + 2] - b[axis]) * b[4] for b in boxes]
+            lo = max(0.0, max(b[axis + 2] - t for b, t in zip(boxes, trim)) - seen)
+            hi = min(1 - seen, min(b[axis] + t for b, t in zip(boxes, trim)))
+            if hi < lo - 0.005:
+                return None
+            out.append([float(lo / (1 - seen)), float(max(lo, hi) / (1 - seen))])
+        return out
+
+    keep_zoom = (ok := limits(zoom)) is not None
+    ok = ok or limits(1.0)
+    fit = "cover" if ok else "blur"
+    ok = ok or free
+    focus = [round(float(np.clip(c, lo, hi)), 3) for c, (lo, hi) in zip(wanted, ok)]
+    return {"focus": focus, "found": found, "fit": fit, "zoom": keep_zoom, "range": ok}
 
 
 def auto_reframe(timeline: dict, format: str = "reels") -> dict:
-    """Muda o formato da timeline e ajusta o corte de cada clipe ao rosto ou assunto."""
+    """Muda o formato da timeline e ajusta o corte de cada clipe a rostos, assunto e texto; usa margens quando
+    o corte esconderia algum deles."""
     if format not in FORMATS:
         raise OmniError(f"format deve ser um de: {', '.join(FORMATS)}")
     tl = copy.deepcopy(timeline)
     tl["width"], tl["height"] = FORMATS[format]
-    tl, seen = validate(tl), {}
+    tl, seen, found, prev = validate(tl), {}, {}, None
     for i, c in enumerate(tl["video"]):
         if c["src"].startswith("color:"):
+            prev = None
             continue
-        key = (c["src"], round(c["in"]))
+        key = (c["src"], c["in"], c["out"], max(c.get("zoom", [1.0])))
         if key not in seen:
-            seen[key] = subject_focus(c["src"], c["in"], c["out"], tl["width"], tl["height"])
-        c["focus"] = seen[key]["focus"]
+            seen[key] = subject_focus(c["src"], c["in"], c["out"], tl["width"], tl["height"], key[3])
+        r = seen[key]
+        c["focus"], found[c["id"]] = r["focus"], r["found"]
+        if c["fit"] == "cover":
+            c["fit"] = r["fit"]
+        if not r["zoom"]:
+            c.pop("zoom", None)
+        # tomada contínua: repete o enquadramento anterior se ele ainda mostra tudo, sem salto no corte
+        if prev and prev["src"] == c["src"] and abs(c["in"] - prev["out"]) < 0.05 and prev["fit"] == c["fit"] == "cover":
+            if all(lo - 0.005 <= f <= hi + 0.005 for f, (lo, hi) in zip(prev["focus"], r["range"])):
+                c["focus"] = prev["focus"]
+        prev = c
         report((i + 1) / len(tl["video"]), "reenquadrando")
-    return {"timeline": tl, "clips": [{"id": c["id"], "focus": c["focus"], "found": seen.get((c["src"], round(c["in"])), {}).get("found")}
+    return {"timeline": tl, "clips": [{"id": c["id"], "focus": c["focus"], "fit": c["fit"], "found": found.get(c["id"])}
                                       for c in tl["video"]]}
 
 
@@ -361,6 +493,189 @@ def _shift_words(old: dict, new: dict) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------------- seleção de fala
+def _units(talk: list, required: list = (), forbidden: list = ()) -> list[dict]:
+    """Frases completas do que sobrou da fala; a ressalva fica na mesma unidade da afirmação.
+
+    Exceção: frase com "Não" pedida como obrigatória, que não é restrição, se solta de uma anterior proibida. A
+    afirmação proibida sai inteira, então nada fica no corte sem a sua ressalva."""
+    def has(words: list, phrases: list) -> bool:
+        return any(_hits([_norm(w["w"]) for _, w in words], _tokens(str(p))) for p in phrases)
+
+    units: list[dict] = []
+    for p, r in talk:
+        raw = sorted(r["words"], key=lambda w: w["start"])
+        kept = [(i, w) for i, w in enumerate(raw) if any(a <= (w["start"] + w["end"]) / 2 <= b for a, b in r["ranges"])]
+        sentences: list[list] = [[]]
+        for i, w in kept:
+            if sentences[-1] and (re.search(r"[.!?…]$", sentences[-1][-1][1]["w"]) or w["start"] - sentences[-1][-1][1]["end"] > 1.0):
+                sentences.append([])
+            sentences[-1].append((i, w))
+        groups: list[list] = []
+        for s in filter(None, sentences):
+            opening = [_token(w["w"]) for _, w in s[:2]]
+            said = " ".join(_token(w["w"]) for _, w in s)
+            own = (opening[0] == "nao" and groups and has(s, required) and has(groups[-1], forbidden)
+                   and not RESTRICTS.match(said))
+            caveat = opening[0] in CAVEATS and not FAREWELL.fullmatch(said) or opening == ["a", "partir"]
+            if groups and caveat and not own:
+                groups[-1] += s
+            else:
+                groups.append(list(s))
+        for g in groups:
+            first, last = g[0][0], g[-1][0]
+            start, end = g[0][1]["start"], g[-1][1]["end"]
+            # a folga nas pontas nunca entra na palavra vizinha, que pode ser proibida
+            lo = min(start, max(start - 0.09, raw[first - 1]["end"] if first else 0.0))
+            hi = max(end, min(end + 0.12, raw[last + 1]["start"] if last + 1 < len(raw) else end + 0.12))
+            spans = [(round(max(a, lo), 3), round(min(b, hi), 3)) for a, b in r["ranges"] if min(b, hi) - max(a, lo) > 0.05]
+            units.append({"n": len(units), "src": p, "start": start, "end": end, "spans": spans,
+                          "words": [w for _, w in g], "text": " ".join(w["w"] for _, w in g),
+                          "seconds": sum(b - a for a, b in spans)})
+    return units
+
+
+def _select(talk: list, brief: dict, target: float, approach: str = "") -> dict:
+    """Escolhe unidades de fala: proibido fora, obrigatório e preservado sempre dentro, resto por prioridade até o
+    alvo. A ordem original é mantida."""
+    if approach and approach not in APPROACHES:
+        raise OmniError(f"approach deve ser um de: {', '.join(APPROACHES)}")
+    units = _units(talk, brief.get("required") or [], brief.get("forbidden") or [])
+    flat = [(u["n"], _norm(w["w"]), u["src"]) for u in units for w in u["words"]]
+    stream = [t for _, t, _ in flat]
+
+    def holders(phrase: str) -> list[set]:
+        return [{flat[i][0] for i in hit} for hit in _hits(stream, _tokens(phrase)) if len({flat[i][2] for i in hit}) == 1]
+
+    banned = {n for f in brief.get("forbidden") or [] for held in holders(f) for n in held}
+    must: dict[int, str] = {}
+    for phrase in brief.get("required") or []:
+        found = holders(phrase)
+        usable = [h for h in found if not h & banned]
+        if not usable:
+            why = "só aparece junto de um termo proibido (mesma frase ou ressalva)" if found else "não está na fala transcrita"
+            raise OmniError(f"Termo obrigatório '{phrase}' {why}.")
+        for n in next((h for h in usable if h <= must.keys()), usable[0]):
+            must.setdefault(n, f"obrigatório: {phrase}")
+    for span in brief.get("preserve") or []:
+        try:
+            a, b, src = float(span["start"]), float(span["end"]), str(span.get("source") or "")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise OmniError("preserve: use [{\"source\": arquivo, \"start\": s, \"end\": s}].") from exc
+        hit = [u for u in units if (not src or src in (u["src"], Path(u["src"]).name)) and u["start"] < b and u["end"] > a]
+        if not hit or any(u["n"] in banned for u in hit):
+            raise OmniError(f"Trecho a preservar {a:g}–{b:g} s " + ("contém termo proibido." if hit else "não tem fala."))
+        for u in hit:
+            must.setdefault(u["n"], "trecho preservado")
+
+    wanted = {t for text in [brief.get("cta") or "", *(brief.get("points") or [])] for t in _tokens(str(text)) if len(t) > 3}
+
+    def rank(u: dict) -> tuple[float, str]:
+        cues = [m.group(0) for m in re.finditer(APPROACHES[approach], fold(u["text"]))] if approach else []
+        shared = len(wanted & set(_tokens(u["text"])))
+        score = 3 * min(len(cues), 3) + min(shared, 3) + (1 if not u["n"] else 0)
+        return score, (f"marca de {approach}: {', '.join(cues)}" if cues else "cita um ponto ou a chamada do briefing" if shared
+                       else "abertura da fala" if not u["n"] else "completa a duração")
+
+    chosen = dict(must)
+    used = sum(units[n]["seconds"] for n in chosen)
+    for u in sorted((u for u in units if u["n"] not in banned and u["n"] not in chosen), key=lambda u: (-rank(u)[0], u["n"])):
+        if not target or used + u["seconds"] <= target * 1.08:
+            chosen[u["n"]] = rank(u)[1]
+            used += u["seconds"]
+    if not chosen:
+        raise OmniError("Nenhuma frase cabe na duração pedida sem violar o briefing; aumente duration_s.")
+    decisions = [f"{len(chosen)} de {len(units)} unidades de fala, em frases inteiras e na ordem original"]
+    if banned:
+        decisions.append(f"{len(banned)} unidade(s) excluída(s) por termo proibido")
+    if target and used > target * 1.08:
+        decisions.append(f"obrigatório e preservado somam {used:.1f} s, o que passa do alvo de {target:.0f} s")
+    return {"units": [units[n] | {"reason": chosen[n]} for n in sorted(chosen)], "total": len(units), "seconds": used,
+            "banned": len(banned), "mandatory": len(must), "decisions": decisions}
+
+
+def _unit_clips(units: list[dict]) -> list[dict]:
+    clips: list[dict] = []
+    prev = None
+    for u in units:
+        for k, (a, b) in enumerate(u["spans"]):
+            if k == 0 and prev == u["n"] - 1 and clips and clips[-1]["src"] == u["src"] and 0 <= a - clips[-1]["out"] < 0.02:
+                clips[-1]["out"] = b
+            else:
+                clips.append({"src": u["src"], "in": a, "out": b})
+        prev = u["n"]
+    return clips
+
+
+def _verify(tl: dict, talk: list, brief: dict) -> None:
+    """Confere o resultado montado, não a intenção: obrigatório dentro, proibido fora."""
+    words = {p: r["words"] for p, r in talk}
+    said = [_norm(w["w"]) for c in tl["video"] for w in words.get(c["src"], [])
+            if c["in"] <= (w["start"] + w["end"]) / 2 <= c["out"]]
+    if lost := [r for r in brief.get("required") or [] if not _hits(said, _tokens(r))]:
+        raise OmniError(f"A montagem perderia termo obrigatório: {', '.join(lost)}")
+    for p, ws in words.items():
+        for f in brief.get("forbidden") or []:
+            for hit in _hits([_norm(w["w"]) for w in ws], _tokens(f)):
+                if any(c["src"] == p and min(c["out"], ws[i]["end"]) - max(c["in"], ws[i]["start"]) > 0.05
+                       for c in tl["video"] for i in hit):
+                    raise OmniError(f"A montagem incluiria o termo proibido '{f}'.")
+
+
+def _allowed(sources: list[str], brief: dict) -> tuple[list[str], list[str]]:
+    """Fontes permitidas pelo briefing (materials vazio = todas as informadas)."""
+    paths = [str(safe_path(s)) for s in sources]
+    if not (materials := brief.get("materials")):
+        return paths, []
+    ok = {str(safe_path(m)) for m in materials}
+    if not (kept := [p for p in paths if p in ok]):
+        raise OmniError("Nenhuma das mídias está entre os materiais permitidos.")
+    return kept, [Path(p).name for p in paths if p not in ok]
+
+
+def propose_cuts(sources: list[str], brief: dict, language: str = "") -> dict:
+    """Duas propostas com a mesma mídia (guiada por demonstração e por explicação), com intervalos e motivos.
+    Nada é renderizado nem salvo; aplique uma passando proposta.apply em options de start_edit."""
+    paths, _ = _allowed(sources, brief)
+    talk = []
+    for p in paths:
+        meta = get_metadata(p)
+        if meta["type"] == "video" and meta["audio_tracks"] and (r := talk_ranges(p, language=language or None))["words"]:
+            talk.append((p, r))
+    if not talk:
+        raise OmniError("Propostas de corte precisam de fala transcrita.")
+    target, out, sets = float(brief.get("duration_s") or 0), [], []
+    for approach, rx in APPROACHES.items():
+        s = _select(talk, brief, target, approach)
+        units, at, intervals = s["units"], 0.0, []
+        for u in units:
+            intervals.append({"source": Path(u["src"]).name, "start": u["spans"][0][0], "end": u["spans"][-1][1],
+                              "timeline_at": round(at, 2), "text": u["text"], "reason": u["reason"]})
+            at += u["seconds"]
+        cued = sum(bool(re.search(rx, fold(u["text"]))) for u in units)
+        risks = ["a transcrição pode errar: confira a fala e a legenda antes de aprovar"]
+        if len(units) < s["total"]:
+            risks.append("frases omitidas podem tirar contexto das que ficaram")
+        if not cued:
+            risks.append(f"a fala não tem marcas claras de {approach}: o tom precisa do julgamento do cliente")
+        if target and at > target * 1.08:
+            risks.append(f"passa do alvo ({at:.1f} s de {target:.0f} s) para manter o obrigatório")
+        out.append({"approach": approach, "duration_s": round(at, 2), "intervals": intervals, "risks": risks,
+                    "reasons": [f"{cued} de {len(units)} trechos têm marcas de {approach}",
+                                f"{s['mandatory']} unidade(s) obrigatória(s) ou preservada(s) dentro; {s['banned']} proibida(s) fora",
+                                f"{at:.1f} s " + (f"para alvo de {target:.0f} s" if target else "sem alvo")
+                                + ", frases inteiras, ressalvas juntas e ordem original"],
+                    "pending": _pending(" ".join(u["text"] for u in units)), "apply": {"approach": approach}})
+        sets.append({u["n"]: u["seconds"] for u in units})
+    a, b = sets
+    union = sum((a | b).values())
+    overlap = round(sum(a[n] for n in a.keys() & b.keys()) / union, 2) if union else 1.0
+    note = ("Propostas diferentes na escolha dos trechos." if overlap < 0.7 else
+            "Propostas iguais ou quase iguais: a fala ou a duração não dão variedade; grave mais material ou reduza duration_s.")
+    return {"proposals": out, "overlap": overlap, "materially_different": overlap < 0.7,
+            "note": note + " Não há previsão de retenção ou venda; o tom é julgamento do cliente."}
+
+
 # ------------------------------------------------------------------------------ montagem
 def _choose_transition(options: list[str], avoid: list[str], i: int) -> str:
     usable = [o for o in options if o not in avoid] or ["cut"]
@@ -426,10 +741,18 @@ def _montage(media: list[tuple[str, dict]], shot: float, need: int, zoom: float,
     return clips
 
 
+def caption_preferences(profile: dict) -> dict:
+    """Preferências de legenda no formato das opções de `captions`."""
+    names = ("style", "density", "size", "font", "color", "accent", "position")
+    return {n: v for n in names if (v := pref(profile, f"caption.{n}")) is not None}
+
+
 def generate_timeline(sources: list[str], brief: dict | None = None, style: dict | None = None, music: str = "",
                       project: str = "", domain: str = "", options: dict | None = None) -> dict:
     """Primeira montagem completa: melhores trechos, cortes, enquadramento, zoom, transições, legendas, música e
-    cor, conforme briefing, estilo e preferências. options: pacing, captions, zoom, transitions, max_pause, seed."""
+    cor, conforme briefing, estilo e preferências. options (pedido atual, vence a preferência): pacing, zoom,
+    transitions, captions (false desliga; objeto troca style, density, size...), max_pause, seed, approach
+    (demonstração|explicação). Com required/forbidden/preserve no briefing, o corte é por frase inteira."""
     if not sources:
         raise OmniError("Informe ao menos uma mídia.")
     profile, st, opt = get_profile(project, domain), style or {}, options or {}
@@ -441,7 +764,7 @@ def generate_timeline(sources: list[str], brief: dict | None = None, style: dict
     pacing = opt.get("pacing") or pref(profile, "pacing")
     shot = SHOT_LENGTH[pacing] if pacing else st.get("pacing", {}).get("shot_median_s") or SHOT_LENGTH["medium"]
     decisions.append(f"plano típico de {shot:.1f} s ({'preferência' if pacing else 'estilo' if st.get('pacing') else 'padrão'})")
-    avoid = list(pref(profile, "transition.avoid", []))
+    avoid = [t for t in pref(profile, "transition.avoid", []) if t not in (opt.get("transitions") or [])]
     trans = opt.get("transitions") or pref(profile, "transition.prefer") or st.get("transitions", {}).get("types") or ["cut", "cut", "dissolve"]
     share = st.get("transitions", {}).get("ratio", 0.25 if len(set(trans)) > 1 else 0.0)
     if opt.get("transitions") or pref(profile, "transition.prefer"):
@@ -451,8 +774,13 @@ def generate_timeline(sources: list[str], brief: dict | None = None, style: dict
     zoom = float(opt.get("zoom", pref(profile, "zoom.amount", st.get("zoom", {}).get("amount", 0.08))))
 
     info = []
-    for s in sources:
-        p = str(safe_path(s))
+    allowed, left_out = _allowed(sources, brief)
+    if left_out:
+        decisions.append(f"fora dos materiais permitidos: {', '.join(left_out)}")
+    if music and brief.get("materials") and str(safe_path(music)) not in {str(safe_path(x)) for x in brief["materials"]}:
+        raise OmniError("A música não está entre os materiais permitidos.")
+    guided = bool(opt.get("approach") or any(brief.get(k) for k in ("required", "forbidden", "preserve")))
+    for p in allowed:
         meta = get_metadata(p)
         if meta["type"] not in ("video", "image"):
             raise OmniError(f"{Path(p).name}: use vídeo ou imagem em sources; música vai em `music`.")
@@ -466,17 +794,24 @@ def generate_timeline(sources: list[str], brief: dict | None = None, style: dict
                 r = talk_ranges(p, float(opt.get("max_pause", 0.45)))
             except OmniError:
                 r = None
-        if r and r["kept_s"] > max(2.0, meta["duration_s"] * 0.25):
+        # com restrições, toda fala conta: é nela que se confere o obrigatório e o proibido
+        if r and (r["words"] if guided else r["kept_s"] > max(2.0, meta["duration_s"] * 0.25)):
             talk.append((p, r))
         else:
             broll.append((p, meta))
 
     clips: list[dict] = []
+    if guided and not talk and (brief.get("required") or brief.get("preserve")):
+        raise OmniError("Sem transcrição não há como garantir o conteúdo obrigatório.")
     if talk:
         for p, r in talk:
             for a, b in r["ranges"]:
                 clips.append({"src": p, "in": a, "out": b})
-        if target and sum(c["out"] - c["in"] for c in clips) > target * 1.08:
+        if guided:
+            picked = _select(talk, brief, target, opt.get("approach", ""))
+            clips = _unit_clips(picked["units"])
+            decisions += picked["decisions"]
+        elif target and sum(c["out"] - c["in"] for c in clips) > target * 1.08:
             clips = _fit_speech(clips, talk, target)
             decisions.append(f"fala reduzida ao alvo de {target:.0f} s, em fim de frase")
         cut = []  # quebra trechos longos em pontos de palavra para manter o ritmo
@@ -493,7 +828,7 @@ def generate_timeline(sources: list[str], brief: dict | None = None, style: dict
     else:
         goal = target or min(30.0, sum(m.get("duration_s", 3) for _, m in broll))
         need = max(1, round(goal / shot))
-        clips = _montage(broll, shot, need, zoom, bool(music))
+        clips = _montage(broll, shot, need, zoom, bool(music or brief.get("forbidden")))
         if len({c["src"] for c in clips}) < len(broll):
             decisions.append(f"{len(broll) - len({c['src'] for c in clips})} mídia(s) sem espaço na duração pedida")
         decisions.append(f"montagem de {len(clips)} planos escolhidos por nitidez, luz e movimento")
@@ -518,11 +853,9 @@ def generate_timeline(sources: list[str], brief: dict | None = None, style: dict
     tl = auto_reframe(tl, brief.get("format", "reels"))["timeline"]
     if talk and opt.get("captions", True):
         words = [x for p, r in talk for x in _map_words(tl, p, r["words"])]
-        cap = dict(st.get("captions") or {})
-        for key, name in (("caption.style", "style"), ("caption.density", "density"), ("caption.size", "size"),
-                          ("caption.font", "font"), ("caption.color", "color"), ("caption.accent", "accent")):
-            if (v := pref(profile, key)) is not None:
-                cap[name] = v
+        cap = dict(st.get("captions") or {}) | caption_preferences(profile)
+        if isinstance(opt.get("captions"), dict):
+            cap |= opt["captions"]
         tl["captions"] = {"style": cap, "words": words}
         if not words:
             decisions.append("sem legendas: a transcrição não encontrou palavras")
@@ -538,6 +871,8 @@ def generate_timeline(sources: list[str], brief: dict | None = None, style: dict
     if music:
         gain = -6 + float(pref(profile, "music.gain_db", 0))
         try:
+            if brief.get("forbidden") and talk:  # acertar na batida estende cortes, até sobre o que foi excluído
+                raise OmniError("sem ajuste")
             r = synchronize_music(tl, music, every=1 if shot < 2 else 2, gain_db=gain)
             tl = r["timeline"]
             decisions.append(f"cortes na batida: {r['on_beat_after']}/{r['cuts']} ({r['bpm']} BPM)")
@@ -545,10 +880,12 @@ def generate_timeline(sources: list[str], brief: dict | None = None, style: dict
             p = str(safe_path(music))
             tl["audio"].append({"src": p, "role": "music", "gain_db": gain, "fade_out": 1.0,
                                 "loop": get_metadata(p)["duration_s"] < duration(tl)})
-            decisions.append("música sem pulso claro: cortes não foram sincronizados")
+            decisions.append("cortes não sincronizados com a música (sem pulso claro ou há termo proibido)")
     if lut_p:
         decisions.append(f"cor: {lut_p}")
     tl = validate(tl)
+    if guided:
+        _verify(tl, talk, brief)
     report(1.0, "montagem pronta")
     return {"timeline": tl, "summary": summary(tl), "decisions": decisions,
             "preferences_used": {k: v["value"] for k, v in profile["preferences"].items()}}
@@ -558,7 +895,8 @@ def _split_on_words(c: dict, words: list[dict], limit: float) -> list[dict]:
     out, a = [], c["in"]
     inside = [w for w in words if w["start"] >= c["in"] and w["end"] <= c["out"]]
     while c["out"] - a > limit * 1.4:
-        cands = [(x["end"] + y["start"]) / 2 for x, y in zip(inside, inside[1:]) if a + limit * 0.6 < x["end"] < a + limit * 1.4]
+        cands = [(x["end"] + y["start"]) / 2 for x, y in zip(inside, inside[1:])
+                 if a + limit * 0.6 < x["end"] < a + limit * 1.4 and not _bound(x["w"], y["w"])]
         if not cands:
             break
         t = min(cands, key=lambda v: abs(v - a - limit))
@@ -569,21 +907,35 @@ def _split_on_words(c: dict, words: list[dict], limit: float) -> list[dict]:
     return out + [c | {"in": round(a, 3)}]
 
 
+def _bound(left: str, right: str) -> bool:
+    """Par que não se separa: negação ou condição e o que ela rege, número e unidade."""
+    a, b = _token(left), _token(right)
+    if re.search(r"[.!?…]$", left):
+        return False
+    return a in NEGATIONS | CONDITIONS | NUMBERS | {"r$"} or any(c.isdigit() for c in a) or b in UNITS
+
+
 def _fit_speech(clips: list[dict], talk: list, target: float) -> list[dict]:
-    """Mantém a ordem e para no último fim de frase que cabe no alvo."""
-    ends = {p: [w["end"] for w in r["words"] if re.search(r"[.!?…]$", w["w"])] for p, r in talk}
-    out, used, best = [], 0.0, None
-    for c in clips:
-        room = target - used
-        if c["out"] - c["in"] <= room:
-            out.append(c)
-            used += c["out"] - c["in"]
-            continue
-        fits = [e for e in ends[c["src"]] if c["in"] + 0.5 < e <= c["in"] + room]
-        if fits:
-            best = c | {"out": min(c["out"], fits[-1] + 0.12)}
-        break
-    return out + ([best] if best else []) or [clips[0] | {"out": clips[0]["in"] + target}]
+    """Mantém a ordem e para no último fim de frase que cabe no alvo, sem separar a frase da ressalva seguinte."""
+    words = {p: r["words"] for p, r in talk}
+    used, sentence, word = 0.0, None, None
+    for i, c in enumerate(clips):
+        ws = words[c["src"]]
+        for j, w in enumerate(ws):
+            if not c["in"] <= (w["start"] + w["end"]) / 2 <= c["out"]:
+                continue
+            after = ws[j + 1] if j + 1 < len(ws) else None
+            out = min(c["out"], w["end"] + 0.12, max(w["end"], after["start"]) if after else c["out"])
+            if used + w["end"] - c["in"] > target:
+                continue
+            word = (i, out)
+            if re.search(r"[.!?…]$", w["w"]) and used + w["end"] - c["in"] > 0.5 \
+                    and not (after and _token(after["w"]) in CAVEATS):
+                sentence = (i, out)
+        used += c["out"] - c["in"]
+    if stop := sentence or word:  # sem frase que caiba, para no fim de uma palavra inteira
+        return clips[: stop[0]] + [clips[stop[0]] | {"out": stop[1]}]
+    return [clips[0] | {"out": clips[0]["in"] + target}]
 
 
 # ------------------------------------------------------------------------------ variações
@@ -607,6 +959,9 @@ def create_variations(project: str, names: list[str] | None = None, custom: dict
     for n in names:
         o = dict(table[n])
         look = o.pop("look", "")
+        if n != "personalizada":  # os presets não são pedido do usuário: o que ele evita continua fora
+            avoid = pref(get_profile(project, m.get("domain", "")), "transition.avoid", [])
+            o["transitions"] = [t for t in o["transitions"] if t not in avoid] or ["cut"]
         r = generate_timeline(sources, brief, None, music, project, m.get("domain", ""), o)
         tl = r["timeline"]
         if look:
@@ -635,11 +990,12 @@ def repurpose(path: str, count: int = 3, target_s: float = 30, format: str = "re
         tl = {"name": f"{base} corte {i + 1}", "width": FORMATS[format][0], "height": FORMATS[format][1], "fps": 30,
               "video": [{"src": p, "in": a, "out": b, **({"zoom": [1.08, 1.08]} if k % 2 else {})} for k, (a, b) in enumerate(ranges)]}
         tl = auto_reframe(tl, format)["timeline"]
-        tl["captions"] = {"style": (style or {}).get("captions") or {}, "words": _map_words(tl, p, talk["words"])}
+        cap = ((style or {}).get("captions") or {}) | caption_preferences(get_profile("", domain))
+        tl["captions"] = {"style": cap, "words": _map_words(tl, p, talk["words"])}
         tl = validate(tl)
         if style:
             from .styles import apply_style
-            tl = apply_style(tl, style)["timeline"]
+            tl = apply_style(tl, style, domain=domain)["timeline"]
         pid = projects.create_numbered(f"{base} corte {i + 1} {digest([p, c, format])[:4]}", domain, [p])["project"]
         v = projects.save_timeline(pid, tl, f"corte {c['start']}–{c['end']} s")
         first = " ".join(w["w"] for w in tl["captions"]["words"])[:300]

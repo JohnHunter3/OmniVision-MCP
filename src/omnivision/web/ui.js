@@ -16,7 +16,7 @@ let csrf = "";
 export async function api(path, body) {
   const opts = { credentials: "same-origin" };
   if (body !== undefined) {
-    if (!csrf) csrf = (await api("/api/session")).csrf;
+    if (!csrf) csrf = (await api("api/session")).csrf;
     Object.assign(opts, { method: "POST", body: JSON.stringify(body),
       headers: { "Content-Type": "application/json", "X-OmniVision-CSRF": csrf } });
   }
@@ -27,11 +27,11 @@ export async function api(path, body) {
   if (!r.ok) throw new Error(data.error || `Falha ${r.status}`);
   return data;
 }
-export const run = async (operation, params = {}, extra = {}) => (await api("/api/run", { operation, params, ...extra })).result;
-export const enqueue = (operation, params = {}) => api("/api/jobs", { operation, params });
+export const run = async (operation, params = {}, extra = {}) => (await api("api/run", { operation, params, ...extra })).result;
+export const enqueue = (operation, params = {}) => api("api/jobs", { operation, params });
 
-export const mediaUrl = (path, download) => `/api/media?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
-export const thumbUrl = (path, t = 0) => `/api/thumb?path=${encodeURIComponent(path)}&t=${t}`;
+export const mediaUrl = (path, download) => `api/media?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+export const thumbUrl = (path, t = 0) => `api/thumb?path=${encodeURIComponent(path)}&t=${t}`;
 export const baseName = p => String(p).split("/").pop();
 
 let toastTimer;

@@ -2,6 +2,7 @@
 import { h, api, run, enqueue, fill, lazy, head, panel, field, badge, action, table, meter, empty, toast, thumbUrl, mediaUrl, baseName, STATUS } from "./ui.js";
 import { result, preview } from "./results.js";
 import { watch, progress, controls, isOpen } from "./jobs.js";
+import { momentSearch, editor } from "./editor.js";
 
 const gb = mb => `${(mb / 1024).toFixed(1)} GB`;
 const degrees = t => t ? `${Math.round(t)} °C` : "sem sensor";
@@ -30,7 +31,7 @@ export function jobTable(jobsList, refresh) {
 export function dashboard(root) {
   const box = h("div");
   root.append(head("Painel", "Estado da máquina, da fila e do estúdio.", action("Atualizar", () => load())), box);
-  const load = () => fill(box, () => api("/api/status"), s => {
+  const load = () => fill(box, () => api("api/status"), s => {
     const sys = s.system, gpu = sys.gpu;
     return [
       h("div", { class: "cols" },
@@ -60,7 +61,7 @@ export function projectsView(root, [id]) {
   if (id) return projectDetail(root, decodeURIComponent(id));
   let archived = false;
   const box = h("div");
-  const load = () => fill(box, () => api(`/api/projects${archived ? "?archived=1" : ""}`), ({ projects }) => projects.length
+  const load = () => fill(box, () => api(`api/projects${archived ? "?archived=1" : ""}`), ({ projects }) => projects.length
     ? panel(null, table(["Projeto", "Domínio", "Versão", "Atualizado"], projects.map(p => [
       archived ? p.name : projectLink(p), p.domain || "—", `v${p.timeline_version || 0}`, (p.updated || "").replace("T", " ")]), "Projetos"))
     : panel(null, empty(archived ? "Nada arquivado." : "Nenhum projeto ainda. Crie um no Estúdio.")));
@@ -72,7 +73,7 @@ export function projectsView(root, [id]) {
 
 function projectDetail(root, id) {
   const box = h("div"), live = h("div");
-  const url = `/api/projects/${encodeURIComponent(id)}`;
+  const url = `api/projects/${encodeURIComponent(id)}`;
   const queue = async (op, params, reload) => {
     const { job_id } = await enqueue(op, params);
     live.replaceChildren(panel("Tarefa em andamento", watch(job_id, () => reload && load())));
@@ -100,17 +101,20 @@ function projectDetail(root, id) {
             return queue("export_project", { project: p.id, formats: chosen }, true);
           }))]
         : empty("Sem timeline ainda. ", h("a", { href: "#/estudio/project/start_edit" }, "Fazer a primeira montagem (start_edit)"))),
+      hasTimeline && panel("Ajustar trechos e legendas", editor(p.id, p.timeline_version, () => load())),
       live,
-      panel("Prévias e entregas", videos.length ? h("div", { class: "media-grid" }, videos.map(f => preview(abs(f))))
+      panel("Prévias e entregas", videos.length ? h("div", { class: "media-grid" }, videos.map(f => preview(abs(f), f)))
         : empty("Nada renderizado ainda.")),
       h("div", { class: "cols" },
         panel("Versões", p.versions.length ? table(["Versão", "Nota", "Quando", ""], [...p.versions].reverse().map(v => [
           `v${v.version}`, v.note || "—", (v.at || "").replace("T", " "),
-          v.version === p.timeline_version ? h("span", { class: "muted" }, "atual") : action("Restaurar", async () => {
-            await run("restore_version", { project: p.id, version: v.version });
-            toast(`v${v.version} restaurada como nova versão.`);
-            await load();
-          })]), "Versões") : empty("Nenhuma versão salva.")),
+          h("div", { class: "actions start" },
+            action("Prévia", () => queue("render_preview", { project: p.id, version: v.version }, true)),
+            v.version === p.timeline_version ? h("span", { class: "muted" }, "atual") : action("Restaurar", async () => {
+              await run("restore_version", { project: p.id, version: v.version });
+              toast(`v${v.version} restaurada como nova versão.`);
+              await load();
+            }))]), "Versões") : empty("Nenhuma versão salva.")),
         panel("Fontes", p.sources.length ? h("ul", { class: "list" }, p.sources.map(s => h("li", null,
           h("span", { class: "path", title: s.path }, baseName(s.path)), badge(s.state)))) : empty("Sem fontes registradas."))),
       h("div", { class: "cols" },
@@ -169,7 +173,7 @@ export function library(root) {
           const d = await run("find_duplicates");
           live.replaceChildren(d.groups.length ? result(d) : empty("Nenhum arquivo duplicado."));
         }))),
-    panel("Resultados", results));
+    panel("Resultados", results), momentSearch());
   status();
   search();
 }
@@ -236,7 +240,7 @@ export function tasks(root, [id]) {
   const load = async () => {
     clearTimeout(timer);
     try {
-      const data = await api(`/api/jobs?limit=60&status=${filter.value}`);
+      const data = await api(`api/jobs?limit=60&status=${filter.value}`);
       const sig = JSON.stringify(data);
       // não redesenha enquanto o foco está na tabela, para não perder o teclado
       if (sig !== last && !(box.contains(document.activeElement) && document.activeElement.tagName === "BUTTON" && !document.activeElement.disabled)) {
@@ -255,7 +259,7 @@ export function tasks(root, [id]) {
 
 export function settings(root) {
   const box = h("div"), live = h("div");
-  const load = () => fill(box, () => api("/api/config"), c => [
+  const load = () => fill(box, () => api("api/config"), c => [
     panel("Cache",
       h("p", null, `${c.cache.size_mb} MB de análises (${c.cache.files} arquivos) e ${c.cache.render_segments_mb} MB de trechos de render. Limite: ${c.cache.limit_gb} GB.`),
       h("p", { class: "muted path" }, c.cache.dir),

@@ -64,5 +64,6 @@ Status do catálogo (`plugin_catalog`):
 Cada escolha guarda o motivo (`why`) e até três alternativas (`alternatives`) no resultado do
 bridge.
 
-Sem o SONORA instalado (`sonora_dir`), a criação musical não funciona. A análise musical de
+Sem o SONORA instalado (`sonora_dir`), há gêneros e MIDI do próprio OmniVision (notas, sem áudio nem instrumentos); projeto,
+timbres, mixagem, master e render não. A análise musical de
 `analyze_music` não precisa dele.

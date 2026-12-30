@@ -42,11 +42,27 @@ def test_narration_rejects_bad_parameters():
             voice.narrate("oi", **bad)
     with pytest.raises(OmniError):
         voice.narrate("  ")
+    with pytest.raises(OmniError):
+        voice.narrate("oi", style="outro")
+
+
+@needs_voice
+def test_natural_style_picks_understood_takes_and_shortens_pauses(isolated):
+    text = "Quer saber o preço? O curso custa R$ 129,90."
+    plain = voice.narrate(text)
+    natural = voice.narrate(text, style="natural")
+    again = voice.narrate(text, style="natural")
+    assert natural["path"] != plain["path"] and "take" not in plain["blocks"][0]
+    assert [b["take"] for b in natural["blocks"]] == [b["take"] for b in again["blocks"]]
+    assert all(0 <= b["take"] < 8 and b["asr_match"] > 0.8 for b in natural["blocks"])
+    gap = lambda r: r["blocks"][1]["start"] - r["blocks"][0]["end"]
+    assert gap(natural) < gap(plain)
 
 
 def test_money_and_hours_are_spelled_out():
     s = voice._spoken("Só R$ 1.499,90 ou 50% às 18h30, até 9h. R$ 200,00", "pt")
-    assert s == "Só 1499 reais e 90 centavos ou 50 por cento às 18 horas e 30, até 9 horas. 200 reais"
+    assert s == ("Só mil quatrocentos e noventa e nove reais e noventa centavos ou cinquenta por cento "
+                 "às dezoito horas e trinta, até nove horas. duzentos reais")
 
 
 @needs_voice
@@ -101,3 +117,13 @@ def test_master_reduces_excess_and_respects_peak(tmp_path_factory):
     assert excess[1] < excess[0] - 1
     assert abs(r["after"]["integrated_lufs"] + 14) < 1 and r["after"]["true_peak_dbtp"] <= -0.9
     assert audio.loudness(str(f))["integrated_lufs"] < -20  # o original continua como estava
+
+
+@pytest.mark.parametrize("text,spoken", [
+    ("337", "trezentos e trinta e sete"), ("100 e 101", "cem e cento e um"), ("R$ 1,00", "um real"), ("R$ 0,50", "cinquenta centavos"),
+    ("R$ 1.299,90", "mil duzentos e noventa e nove reais e noventa centavos"), ("1050 e 1200", "mil e cinquenta e mil e duzentos"),
+    ("2.000.000", "dois milhões"), ("às 2h e 1:05", "às duas horas e uma hora e cinco"), ("3,5 km", "três vírgula cinco km"),
+    ("ligue 0800", "ligue zero oito zero zero"), ("MP3 em 1280x720 no 1º dia", "MP3 em 1280x720 no 1º dia"), ("dia 25.", "dia vinte e cinco."),
+])
+def test_numbers_are_written_out_before_synthesis(text, spoken):
+    assert voice._spoken(text, "pt") == spoken
