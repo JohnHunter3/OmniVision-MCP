@@ -208,7 +208,7 @@ def to_ass(words: list[dict], width: int, height: int, style: dict | None = None
 def _wrap(text: str, width: int) -> list[str]:
     import textwrap
     text = protect_prices(re.sub(r"(\$|€|£) +(?=\d)", "\\1\xa0", text))  # moeda e valor não se separam
-    return [x.replace("\xa0", " ") for part in text.split("\n")
+    return [x for part in text.split("\n")  # o NBSP fica: o libass também não quebra ali
             for x in (textwrap.wrap(part, width, break_long_words=False, break_on_hyphens=False) or [""])]
 
 

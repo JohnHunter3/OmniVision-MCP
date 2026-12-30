@@ -7,7 +7,7 @@ from omnivision import captions, design
 
 @pytest.mark.parametrize("width", [9, 11, 12, 14])
 def test_title_keeps_currency_with_value(width):
-    lines = captions._wrap("Completo R$ 337,80", width)
+    lines = [line.replace("\xa0", " ") for line in captions._wrap("Completo R$ 337,80", width)]
     assert any("R$ 337,80" in line for line in lines), lines
 
 
