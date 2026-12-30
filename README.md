@@ -129,6 +129,7 @@ These are in the source code and not in the v1.0.0 release.
 - **Tracking and memory.** `track_objects` swaps identities less often when subjects cross and says when `max_frames` stopped it. A project exception no longer leaks into your general preferences.
 - **Model downloads.** An interrupted download resumes when the server confirms the same file, and is refused up front if disk space is short.
 - **Finding and cutting.** `search_content` searches indexed sources with timestamps. `find_highlights` proposes highlights from recorded files. The dashboard trims cuts, fixes captions and restores versions.
+- **Checked prices.** In campaigns, OmniVision tells price, instalment, down payment, discount and previous price apart in recorded Portuguese speech, shows the phrase and asks when in doubt. It helps; it does not replace your own check.
 - **Creating.** Briefs take required, forbidden and preserved content. Also new: comparable music versions, `motion_sequence`, optional local generators, campaigns, English and Spanish versions from translations you supply, and audio restoration.
 - **Sharing and extending.** A portable review package, local metrics import and declarative extensions. Extensions are **not sandboxed**: enable only code you have read. See [Privacy](docs/PRIVACY.md) and [Security](docs/SECURITY.md) (in Portuguese).
 

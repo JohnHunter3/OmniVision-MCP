@@ -61,7 +61,7 @@ sem mudanças leva de 1,6 a 3,4 s.
 | Instruções do servidor | 951 caracteres |
 | Resumo de uma análise | cerca de 2.600 caracteres (perto de 650 tokens, estimativa) |
 
-As 243 operações não entram no esquema. O modelo consulta só o grupo de que precisa.
+As 244 operações não entram no esquema. O modelo consulta só o grupo de que precisa.
 
 ## Acurácia, falhas e recuperação
 
