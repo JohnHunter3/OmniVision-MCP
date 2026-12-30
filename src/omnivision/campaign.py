@@ -240,13 +240,23 @@ def _numbers(text: str) -> set[str]:
     s = re.sub(rf"(?:({NUMBER}) (?:reais|real)|r \$ ({NUMBER})) e (\d{{1,2}}(?![.,]?\d)|meio)\b(?! (?:reais|real)\b)",
                bare, s)
     s = re.sub(r"(?<![\d,.])(\d{1,2}) centavos?\b", lambda m: f"0,{int(m[1]):02d}", s)
-    return {_canon(n) for n in re.findall(NUMBER, s)}
+    s = re.sub(rf"({NUMBER}) (?:%|por cento\b)", r"pct\1", s)  # "10%" não é "R$ 10"
+    return {_canon(n) if not p else f"{_canon(n)}%" for p, n in re.findall(rf"(pct)?({NUMBER})", s)}
+
+
+def _retracted(numbers: set[str], heard: str) -> bool:
+    """A fala nega o valor ("não é R$ 49,90") ou o troca por outro ("quer dizer, R$ 59,90")."""
+    text = fold(heard)
+    if any(numbers & _numbers(m[1]) for m in re.finditer(r"\bnao (?:e|sao|custa|sai por) ((?:r\$ ?)?[\d.,]+)", text)):
+        return True
+    after = re.split(r"\b(?:quer dizer|ou melhor|na verdade|corrigindo)\b", text)
+    return len(after) > 1 and bool(re.search(r"r\$|reais|centavos", after[-1])) and not numbers <= _numbers(after[-1])
 
 
 def _value_in(value: str, heard: str) -> bool:
     """O valor aparece na fala? Números precisam ter o mesmo valor; o resto, como sequência de palavras."""
     if numbers := _numbers(value):
-        return numbers <= _numbers(heard)
+        return numbers <= _numbers(heard) and not _retracted(numbers, heard)
     return bool(director._hits(director._tokens(heard), director._tokens(value)))
 
 

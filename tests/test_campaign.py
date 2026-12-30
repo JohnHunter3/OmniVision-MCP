@@ -157,3 +157,25 @@ def test_same_price_in_another_form(value, heard):
 ])
 def test_different_or_ambiguous_price_is_still_blocked(value, heard):
     assert not campaign._value_in(value, heard)
+
+
+@pytest.mark.parametrize("value,heard", [
+    ("R$ 10", "com 10% de desconto"),
+    ("R$ 10", "com dez por cento de desconto"),
+    ("R$ 49,90", "não é R$ 49,90, é R$ 59,90."),
+    ("R$ 49,90", "custa R$ 49,90, quer dizer, R$ 59,90."),
+    ("R$ 49,90", "são 49 reais e 90 centavos, ou melhor, 59 reais."),
+])
+def test_percentage_and_retracted_price_do_not_count(value, heard):
+    assert not campaign._value_in(value, heard)
+
+
+@pytest.mark.parametrize("value,heard", [
+    ("R$ 59,90", "não é R$ 49,90, é R$ 59,90."),
+    ("R$ 59,90", "custa R$ 49,90, quer dizer, R$ 59,90."),
+    ("R$ 49,90", "custa R$ 49,90, na verdade um ótimo preço."),
+    ("R$ 49,90", "não é à vista: R$ 49,90."),
+    ("10%", "com 10% de desconto"),
+])
+def test_correct_price_survives_negation_and_percentages(value, heard):
+    assert campaign._value_in(value, heard)

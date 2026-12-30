@@ -35,6 +35,8 @@
   and spoken prices are compared by value.
 - Music analysis picks the tempo octave from low-band attack patterns (140/160 BPM no longer read as 70/80 in common grooves)
   and reports `alternative` and `octave_confidence` when both readings are plausible.
+- Fixed: "10%" is no longer read as "R$ 10", a retracted price no longer counts as said, and the currency symbol stays on
+  the same line as its value.
 - `preview_midi`: a technical WAV preview (with aligned stems) of MIDI without any studio; generated MIDI no longer has
   overlapping repeated notes cutting each other off, and tracks end with the last bar.
 - `measure_av_sync`: offset and drift between picture and sound, from flash/beep or clap markers.
