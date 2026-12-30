@@ -14,8 +14,6 @@ música, marcador, clipe mudo e velocidade 2x.
 | edl | leitura própria dos eventos (não há adaptador CMX 3600 instalado) | não testada |
 | mlt | render pelo `melt` com `LC_ALL=pt_BR.UTF-8` | não testada (Shotcut) |
 | kdenlive, pacote (projeto nativo) | o próprio Kdenlive 26.12 carrega e renderiza (`--render`, sem tela); `melt` também | abertura na interface: conferir |
-
-As margens desfocadas do enquadramento não vão para o projeto: no editor aparecem barras pretas.
 | blender | `.blend` reaberto em headless e um quadro renderizado | não testada |
 | davinci | OTIO pela biblioteca; script contra um Resolve simulado (`tests/test_studio.py`) | não testada |
 
@@ -35,9 +33,13 @@ As margens desfocadas do enquadramento não vão para o projeto: no editor apare
 | Marcadores | editáveis | fora | fora | marcadores de timeline | pelo script (e no otio) |
 | Legendas | fora | fora | fora | fora | `legendas.srt` ao lado |
 | Títulos | fora | fora | fora | faixa de texto, sem estilo | fora |
-| Look, LUT, enquadramento, zoom | fora (`fit`, `focus`, `zoom` só como metadado) | fora | fora | só `fit` | fora |
+| Enquadramento (`fit`, `focus`) | só como metadado | fora | kdenlive e pacote: transformação editável, e o fundo desfocado em trilha própria; mlt: fora | só `fit` | fora |
+| Look, LUT, zoom | fora (`zoom` só como metadado) | fora | fora | fora | fora |
 | Volume final (LUFS, pico) | fora | fora | fora | fora | fora |
 | Mídia | caminho absoluto | só o nome do arquivo | caminho absoluto; o `pacote` leva a mídia com caminho relativo | caminho absoluto | copiada para `media/` (vídeo em DNxHR, áudio em PCM, imagens como estão) |
+
+Numa máquina sem tela, rode o `melt` com `QT_QPA_PLATFORM=offscreen`: sem isso o MLT desliga as transformações e grava uma
+imagem errada sem acusar erro.
 
 Forma circular e fade de sobreposição ficam só no render. Para legendas ao lado de qualquer formato, peça também
 `srt`, `vtt` ou `ass`.

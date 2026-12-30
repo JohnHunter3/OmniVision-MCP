@@ -1,39 +1,87 @@
 # Changelog
 
+## 5.0.0rc2 — release candidate, OmniVision Unified
+
+Answers the independent engineering review of rc1. Still not a stable release: human listening, real footage and a second
+physical machine have not been checked, and a new independent review comes first.
+
+- Campaigns: recorded speech is checked only inside the selected cut, so a price said elsewhere in the same file no longer
+  approves the piece. Spelled-out denials ("não é quarenta e nove reais") and previous prices ("passou de", "era") are
+  rejected. An instalment, a "de X por Y" previous price or a number split by the cut asks for a review; `says` confirms it.
+- Campaigns: `brand.voice_style="natural"` narrates in the natural style. It has its own cache and fingerprint, so pieces
+  already built and approved with the default voice stay valid. The default voice did not change.
+- Natural voice style: same chosen takes and identical audio with fewer transcriptions (10 instead of 24 in a six-sentence
+  sample; 87.5 s to 71.2 s on the test computer). It is still several times slower than the default.
+- Kdenlive projects keep the framing of the render: `cover` and `blur` clips no longer open with black bars.
+- Fixed: transitions failed to render with FFmpeg 7.1 (frame rate not constant at `xfade`).
+- `search_video`: partial words are marked in natural-language questions too, and an analysis made in quick mode says that
+  speech and on-screen text were not read.
+- `compare_versions` says when the installed FFmpeg has no libvmaf instead of leaving the field out.
+- Narration reads "R$ 1,5 milhão" as "um vírgula cinco milhão de reais".
+- The integrated journey runs from any clone: the 3.0 source it starts from is now in `benchmarks/data`.
+- Dashboard: only numbers enter the clip player address (CodeQL `js/xss-through-dom`).
+
 ## 5.0.0rc1 — release candidate, OmniVision Unified
 
 2.0, 3.0 and 4.0 were internal development milestones and were never released, so the public version goes from 1.x to 5.0.
 Not a stable release: human listening, real footage and a second physical machine have not been checked.
 
 - Fixed: the pt-BR narration voice garbled figures (`R$ 337,30` was spoken as something else); all numbers, money and times
-  are now written out before synthesis. Captions keep the original text.\n- `search_video`: numbers match whole (`337,30` no longer matches `1.337,30`), `R$ 1.299,90` and spoken "reais e centavos"
+  are now written out before synthesis. Captions keep the original text.
+- `search_video`: numbers match whole (`337,30` no longer matches `1.337,30`), `R$ 1.299,90` and spoken "reais e centavos"
   forms are found, and a miss on a number lists the values that do appear instead of nothing.
 - Render review: fewer false positives (text near the edge, small lettering on black, artwork aligned to the 8 px grid),
-  non-square pixels are flagged, and the automatic cycle stops after 2 corrections unless more are asked for.\n- Creative memory: preferences stay in their domain, a project exception no longer leaks to the profile, the current request
-  wins over an older preference, a newer contrary opinion takes over, and caption preferences apply to styles and cuts.\n- `search_video` answers natural-language questions (including "after/before X"), ranks whole-word and exact matches
-  first, and accepts `start_time`, `end_time`, `limit` and `page`.\n- `track_objects`: fewer identity swaps when subjects cross (motion prediction; measured on injected detections only) and it
-  now says when `max_frames` stopped it before the end.\n- `export_project` format `pacote`: a Kdenlive/MLT project with its media beside it and relative paths, so the folder can
-  be moved (the plain `kdenlive` export still points at the originals).\n- Speech cuts no longer delete phrases that differ in a negation, price or condition, nor split words (pt-BR word lists);
-  reframing uses blurred margins when a crop would hide faces, product or on-screen text.\n- Music analysis: hi-hat subdivisions no longer hijack the tempo as often, and key confidence is capped when the relative
-  key is as likely (measured on a synthetic ground truth; 140 and 160 BPM still read as half).\n- Exports: overlays and muted clips are correct in MLT/Kdenlive (also under a pt_BR locale); the .blend keeps colours,
-  overlay size and markers; valid EDL dissolves; the DaVinci folder includes images. See `docs/EXPORTS.md`.\n- Fixed: the `kdenlive` export was plain MLT, which Kdenlive hangs on. It is now a native Kdenlive project (tracks, bin,
-  dissolves, levels, overlays), loaded and rendered by Kdenlive itself in the tests; `pacote` uses it too.\n- `compare_versions` lists where two renders differ, with frames; `extract_dialogue` flags overlapping voices and trims edge
-  silence. `benchmarks/product_cases.py` runs seven product cases end to end.\n- Library: `search_content` finds speech, on-screen text, objects and tags across sources with timestamps and evidence;
-  declared usage rights; missing or changed sources are flagged.\n- `find_highlights`: highlights from recordings using markers, visual change, sound jumps and terms, without duplicates and
-  with an editable montage. Recorded files only; no live events or OBS connection.\n- Music: comparable versions that edit one part or section and keep the rest note for note, fixed technical checks and a blind
-  A/B listening sheet (`music_version`, `music_listening_sheet`). Synthetic sound only; nobody has judged it yet.\n- Direction: briefs with required, forbidden and preserved content, two explained cut proposals, preference suggestions from
-  the approved version (always confirmed, with undo). Term rules work on transcribed speech only.\n- `motion_sequence`: multi-scene Blender animations filled from the project brief, re-rendering only changed scenes, with
-  checked alpha; decimal-comma counters keep the comma.\n- Dashboard: find a moment, turn it into a project, trim cuts and fix captions, then preview, export and restore earlier
-  versions.\n- `save_timeline` accepts `base_version` and refuses to write over a newer version.\n- Optional generators (`generate` group): discovery, explained selection and local Supertonic narration in an isolated
-  process with timeout, cancellation and promotion of validated output only.\n- Local, optional and disabled simulation of segmented rendering with a coordinator and isolated workers; it is slower than
-  the plain render on this computer.\n- Campaigns: one data and brand registry drives short videos and carousels, rebuilds only dependent pieces, blocks conflicts
-  with recorded speech, and exports a delivery package without originals or personal paths.\n- `benchmarks/lab.py` runs the benchmarks into comparable reports and flags regressions; 2.0 projects are proven to open,
+  non-square pixels are flagged, and the automatic cycle stops after 2 corrections unless more are asked for.
+- Creative memory: preferences stay in their domain, a project exception no longer leaks to the profile, the current request
+  wins over an older preference, a newer contrary opinion takes over, and caption preferences apply to styles and cuts.
+- `search_video` answers natural-language questions (including "after/before X"), ranks whole-word and exact matches
+  first, and accepts `start_time`, `end_time`, `limit` and `page`.
+- `track_objects`: fewer identity swaps when subjects cross (motion prediction; measured on injected detections only) and it
+  now says when `max_frames` stopped it before the end.
+- `export_project` format `pacote`: a Kdenlive/MLT project with its media beside it and relative paths, so the folder can
+  be moved (the plain `kdenlive` export still points at the originals).
+- Speech cuts no longer delete phrases that differ in a negation, price or condition, nor split words (pt-BR word lists);
+  reframing uses blurred margins when a crop would hide faces, product or on-screen text.
+- Music analysis: hi-hat subdivisions no longer hijack the tempo as often, and key confidence is capped when the relative
+  key is as likely (measured on a synthetic ground truth; 140 and 160 BPM still read as half).
+- Exports: overlays and muted clips are correct in MLT/Kdenlive (also under a pt_BR locale); the .blend keeps colours,
+  overlay size and markers; valid EDL dissolves; the DaVinci folder includes images. See `docs/EXPORTS.md`.
+- Fixed: the `kdenlive` export was plain MLT, which Kdenlive hangs on. It is now a native Kdenlive project (tracks, bin,
+  dissolves, levels, overlays), loaded and rendered by Kdenlive itself in the tests; `pacote` uses it too.
+- `compare_versions` lists where two renders differ, with frames; `extract_dialogue` flags overlapping voices and trims edge
+  silence. `benchmarks/product_cases.py` runs seven product cases end to end.
+- Library: `search_content` finds speech, on-screen text, objects and tags across sources with timestamps and evidence;
+  declared usage rights; missing or changed sources are flagged.
+- `find_highlights`: highlights from recordings using markers, visual change, sound jumps and terms, without duplicates and
+  with an editable montage. Recorded files only; no live events or OBS connection.
+- Music: comparable versions that edit one part or section and keep the rest note for note, fixed technical checks and a blind
+  A/B listening sheet (`music_version`, `music_listening_sheet`). Synthetic sound only; nobody has judged it yet.
+- Direction: briefs with required, forbidden and preserved content, two explained cut proposals, preference suggestions from
+  the approved version (always confirmed, with undo). Term rules work on transcribed speech only.
+- `motion_sequence`: multi-scene Blender animations filled from the project brief, re-rendering only changed scenes, with
+  checked alpha; decimal-comma counters keep the comma.
+- Dashboard: find a moment, turn it into a project, trim cuts and fix captions, then preview, export and restore earlier
+  versions.
+- `save_timeline` accepts `base_version` and refuses to write over a newer version.
+- Optional generators (`generate` group): discovery, explained selection and local Supertonic narration in an isolated
+  process with timeout, cancellation and promotion of validated output only.
+- Local, optional and disabled simulation of segmented rendering with a coordinator and isolated workers; it is slower than
+  the plain render on this computer.
+- Campaigns: one data and brand registry drives short videos and carousels, rebuilds only dependent pieces, blocks conflicts
+  with recorded speech, and exports a delivery package without originals or personal paths.
+- `benchmarks/lab.py` runs the benchmarks into comparable reports and flags regressions; 2.0 projects are proven to open,
   render, undo and export on the current code.
 - English and Spanish versions from supplied translations with fact checks, captions and measured synthetic voice-over;
-  conservative restoration of an audio excerpt with before/after figures.\n- Fixed: voice cleaning without the neural denoiser shifted the audio 25 ms late.\n- `vignette_over` (3D title with alpha and a controlled camera over a video) and a local `metrics` group (CSV/JSON import per
-  piece version, pre-registered comparison with sample size and 95% intervals, preference only on confirmation).\n- Editing copilot: measurable profile of an authorised reference, two original openings and Portuguese commands with
-  preview, apply, cancel and undo.\n- Declarative local extensions (disabled until enabled; not a sandbox) and a portable review package that relinks media and
-  refuses decisions or edits made on an old version.\n- Fixed: a job submitted while the worker was trimming the cache could stay queued.\n- `benchmarks/studio_journey.py`: an end-to-end journey from a 3.0 campaign to a reopened package, with synthetic media.
+  conservative restoration of an audio excerpt with before/after figures.
+- Fixed: voice cleaning without the neural denoiser shifted the audio 25 ms late.
+- `vignette_over` (3D title with alpha and a controlled camera over a video) and a local `metrics` group (CSV/JSON import per
+  piece version, pre-registered comparison with sample size and 95% intervals, preference only on confirmation).
+- Editing copilot: measurable profile of an authorised reference, two original openings and Portuguese commands with
+  preview, apply, cancel and undo.
+- Declarative local extensions (disabled until enabled; not a sandbox) and a portable review package that relinks media and
+  refuses decisions or edits made on an old version.
+- Fixed: a job submitted while the worker was trimming the cache could stay queued.
+- `benchmarks/studio_journey.py`: an end-to-end journey from a 3.0 campaign to a reopened package, with synthetic media.
 - Fixed: a required "Não ..." sentence no longer conflicts with an unrelated forbidden offer, "Até ..." stays with its claim,
   and spoken prices are compared by value.
 - Music analysis picks the tempo octave from low-band attack patterns (140/160 BPM no longer read as 70/80 in common grooves)
@@ -44,7 +92,8 @@ Not a stable release: human listening, real footage and a second physical machin
 - Narration is now repeatable: the same text, voice and settings give the same audio (the seed comes from the text).
 - `narrate(style="natural")`: several takes per sentence, chosen by local transcription and measured pitch, with shorter
   punctuation-based pauses. Several times slower; the default narration is unchanged.
-- Search marks a part-of-word hit as `partial` and lists `not_indexed` when speech or on-screen text could not be read.\n- Reais amounts are expanded before synthesis while captions keep the written form, ASS titles are fitted with font metrics,
+- Search marks a part-of-word hit as `partial` and lists `not_indexed` when speech or on-screen text could not be read.
+- Reais amounts are expanded before synthesis while captions keep the written form, ASS titles are fitted with font metrics,
   and the render review reports long pauses (`pause_budget`) and black bars in vertical video (`portrait_bars`).
 - `preview_midi`: a technical WAV preview (with aligned stems) of MIDI without any studio; generated MIDI no longer has
   overlapping repeated notes cutting each other off, and tracks end with the last bar.
