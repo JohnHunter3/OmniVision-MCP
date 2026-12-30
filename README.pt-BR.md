@@ -125,7 +125,7 @@ omnivision run preview_midi '{"midi": "ideia.mid", "stems": true}'
 omnivision run export_project '{"project": "meu-projeto", "formats": ["pacote"]}'
 ```
 
-As novas medições usam só mídia sintética. Fala humana, vídeo real e pessoas não foram medidos. Andamentos de 140 e 160 BPM saem pela metade, e uma dissolução curta que sai de um plano em pan pode passar despercebida. Veja [Limitações](docs/LIMITATIONS.md).
+As novas medições usam só mídia sintética. Fala humana, vídeo real e pessoas não foram medidos. Alguns andamentos rápidos ainda saem pela metade (136 e 156 BPM no conjunto inédito) e alguns lentos sincopados saem em dobro (67 e 88 BPM); confira `alternative` e `octave_confidence`, e uma dissolução curta que sai de um plano em pan pode passar despercebida. Veja [Limitações](docs/LIMITATIONS.md).
 
 ## Desempenho e limites
 

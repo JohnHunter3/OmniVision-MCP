@@ -1,4 +1,4 @@
-"""Prova de migração: projeto criado pelo código da 2.0 continua utilizável no código atual."""
+"""Prova de migração: projeto criado pelo código da 1.1.0 continua utilizável no código atual."""
 
 import io
 import json
@@ -14,19 +14,19 @@ from omnivision import projects, workflow
 from omnivision.media import get_metadata
 
 ROOT = Path(__file__).parents[1]
-OLD = "9e9f550"  # encerramento da 2.0
-# roda só com o código antigo no PYTHONPATH: cria o projeto como a 2.0 criava
+OLD = "435ab8a"  # 1.1.0, a última linha pública antes desta
+# roda só com o código antigo no PYTHONPATH: cria o projeto como a 1.1.0 criava
 CREATE = """
 import json, sys
 import omnivision
 from omnivision import projects, workflow
 video, old_src = sys.argv[1:]
 assert omnivision.__file__.startswith(old_src), omnivision.__file__
-projects.create_project("Legado 2.0", sources=[video], brief={"objective": "demo"})
+projects.create_project("Legado 1.1", sources=[video], brief={"objective": "demo"})
 tl = {"width": 320, "height": 568, "fps": 30, "video": [{"src": video, "in": 0, "out": 2}]}
-projects.save_timeline("Legado 2.0", tl, "montagem 2.0")
-workflow.edit_project("Legado 2.0", "set", {"video": [{"src": video, "in": 0, "out": 1.5}]})
-print(json.dumps(projects.load_timeline("Legado 2.0")))
+projects.save_timeline("Legado 1.1", tl, "montagem 1.1")
+workflow.edit_project("Legado 1.1", "set", {"video": [{"src": video, "in": 0, "out": 1.5}]})
+print(json.dumps(projects.load_timeline("Legado 1.1")))
 """
 
 
@@ -44,14 +44,14 @@ def test_project_from_2_0_survives_the_current_code(tmp_path, isolated):
                           env=os.environ | {"PYTHONPATH": old_src}, cwd=tmp_path)
     assert made.returncode == 0, made.stderr
     old_timeline = json.loads(made.stdout.strip().splitlines()[-1])
-    name = "Legado 2.0"
+    name = "Legado 1.1"
     folder = projects.folder(name)
     before = {f.name: f.read_bytes() for f in (folder / "versions").iterdir()}
     source = video.read_bytes()
 
     opened = projects.get_project(name)
     assert opened["timeline_version"] == 2 and [s["state"] for s in opened["sources"]] == ["ok"]
-    assert opened["brief"] == {"objective": "demo"} and [v["note"] for v in opened["versions"]] == ["montagem 2.0", "set"]
+    assert opened["brief"] == {"objective": "demo"} and [v["note"] for v in opened["versions"]] == ["montagem 1.1", "set"]
     assert projects.load_timeline(name) == old_timeline
 
     preview = workflow.render_preview(name)

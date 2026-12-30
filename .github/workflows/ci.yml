@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # a prova de migração abre projetos criados pela versão anterior, lida do histórico
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -29,7 +31,7 @@ jobs:
         run: mypy
       - name: MCP startup, schemas, annotations and security tests
         run: >
-          pytest -q tests/test_annotations.py tests/test_security.py tests/test_worker_slot.py tests/test_extensions_review.py tests/test_copilot.py tests/test_vignette_metrics.py tests/test_denoise_delay.py tests/test_localize_restore.py tests/test_migration.py tests/test_lab.py tests/test_campaign.py tests/test_distributed.py tests/test_providers.py tests/test_revisions.py tests/test_dashboard_journey.py tests/test_motion.py tests/test_direction.py tests/test_music_versions.py tests/test_highlights.py tests/test_library.py tests/test_product_cases.py tests/test_kdenlive_project.py tests/test_export_formats.py tests/test_music_truth.py tests/test_director_speech_frame.py tests/test_export_package.py tests/test_tracking.py tests/test_search_questions.py tests/test_memory_profiles.py tests/test_review_defects.py tests/test_midi_preview.py tests/test_search.py tests/test_av_sync.py tests/test_transcribe_silence.py tests/test_downloads.py tests/test_subtitle_export.py tests/test_unified.py tests/test_mcp.py::test_http_requires_token
+          pytest -q tests/test_annotations.py tests/test_security.py tests/test_dialogue_edges.py tests/test_worker_slot.py tests/test_extensions_review.py tests/test_copilot.py tests/test_vignette_metrics.py tests/test_denoise_delay.py tests/test_localize_restore.py tests/test_migration.py tests/test_lab.py tests/test_campaign.py tests/test_distributed.py tests/test_providers.py tests/test_revisions.py tests/test_dashboard_journey.py tests/test_motion.py tests/test_direction.py tests/test_music_versions.py tests/test_highlights.py tests/test_library.py tests/test_product_cases.py tests/test_kdenlive_project.py tests/test_export_formats.py tests/test_music_truth.py tests/test_director_speech_frame.py tests/test_export_package.py tests/test_tracking.py tests/test_search_questions.py tests/test_memory_profiles.py tests/test_review_defects.py tests/test_midi_preview.py tests/test_search.py tests/test_av_sync.py tests/test_transcribe_silence.py tests/test_downloads.py tests/test_subtitle_export.py tests/test_unified.py tests/test_mcp.py::test_http_requires_token
           tests/test_mcp.py::test_the_client_receives_the_reason_of_a_failure
           --cov=omnivision --cov-report=term --cov-report=xml
       - uses: actions/upload-artifact@v7

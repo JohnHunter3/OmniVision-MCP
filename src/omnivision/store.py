@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import shutil
 import sqlite3
 import time
@@ -104,6 +105,8 @@ def dumps(obj: Any) -> str:
 
 def backup(label: str = "") -> dict:
     """Copia banco e configuração. Projetos ficam na pasta do estúdio, com versões próprias."""
+    if not re.fullmatch(r"[\w-]{0,40}", label):  # o rótulo vira nome de pasta: sem isto, "../" grava fora de data_dir
+        raise OmniError("label aceita só letras, números, '_' e '-', até 40 caracteres")
     cfg = config()
     target = cfg.data_dir / "backups" / (time.strftime("%Y%m%d-%H%M%S") + (f"-{label}" if label else ""))
     base, n = target, 2

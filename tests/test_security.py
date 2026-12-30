@@ -66,3 +66,12 @@ def test_release_models_have_pinned_checksums():
     assert set(models.SHA256) <= set(models.CATALOG)
     assert all(len(h) == 64 and int(h, 16) >= 0 for h in models.SHA256.values())
     assert set(models.CATALOG) - set(models.SHA256) <= {"whisper-small"}
+
+
+@pytest.mark.parametrize("label", ["/../../ESCAPED", "../x", "a/b", "x" * 41])
+def test_backup_label_cannot_leave_the_data_folder(isolated, label):
+    from omnivision import store
+    from omnivision.core import OmniError
+    with pytest.raises(OmniError):
+        store.backup(label)
+    assert store.backup("antes-do-teste_1")["files"]

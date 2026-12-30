@@ -8,6 +8,9 @@ import pytest
 
 from omnivision import assets, campaign, ops
 from omnivision.core import Job, OmniError, content_id, current_job, run, tool
+from omnivision.models import path_of
+
+needs_voice = pytest.mark.skipif(path_of("tts-supertonic") is None, reason="voz não instalada")
 
 PIECES = [
     {"id": "oferta", "kind": "video", "scenes": [{"text": "O plano custa {preco}.", "source": "color:#102030"}]},
@@ -25,6 +28,7 @@ def clip(tmp_path):
     return str(path)
 
 
+@needs_voice
 def test_dependencies_conflict_approval_and_package(tmp_path, clip):
     recorded = {"id": "depoimento", "kind": "video",
                 "scenes": [{"text": "Sai por {preco}.", "source": clip, "speech": True, "says": {"preco": "R$ 49,90"}}]}
@@ -80,6 +84,7 @@ def test_recording_needs_rights_and_originals_stay_out(clip):
     assert campaign.plan_campaign(name)["pieces"][0]["blocks"] == [f"fonte ausente: {Path(clip).name}"]
 
 
+@needs_voice
 def test_cancel_and_resume_without_duplicates():
     name = campaign.define_campaign("Teste retomada", {"preco": "R$ 49,90"}, PIECES)["campaign"]
     job = Job()

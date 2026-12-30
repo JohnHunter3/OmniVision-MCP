@@ -10,10 +10,10 @@ EXPECTED = {
     **dict.fromkeys(["analyze_video", "get_metadata", "extract_frames", "get_timeline", "search_video", "inspect_moment",
                      "analyze_audio", "compare_videos", "list_operations", "get_capabilities"], QUERY),
     "transcribe": (False, False, True, False),
-    "run_operation": (False, True, False, False),
+    "run_operation": (False, True, False, True),
     "produce_video": (False, False, False, False),
     "creative_memory": (False, True, False, False),
-    "jobs": (False, True, False, False),
+    "jobs": (False, True, False, True),
 }
 HINTS = ("read_only_hint", "destructive_hint", "idempotent_hint", "open_world_hint")
 

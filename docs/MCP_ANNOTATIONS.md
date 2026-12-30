@@ -12,7 +12,7 @@ limits are enforced by the server whatever the hints say (see [SECURITY.md](SECU
   cache (`~/.cache/omnivision`, safe to delete, rebuilt on demand) and writing the local log do not count.
 - **Destructive**: the tool can delete or replace something that existed before the call.
 - **Idempotent**: repeating the call with the same arguments has no further effect.
-- **Open world**: the tool talks to external systems. No tool does. The optional Ollama integration only accepts a
+- **Open world**: the tool talks to external systems. Only `run_operation` and `jobs` can: they reach local extensions the user enabled, which are not sandboxed and may use the network. No other tool does. The optional Ollama integration only accepts a
   loopback address. Model downloads happen only in the `omnivision models install` CLI command, never from a tool.
 
 ## Matrix

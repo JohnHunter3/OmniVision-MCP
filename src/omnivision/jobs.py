@@ -258,8 +258,10 @@ def _wait_resources(job: Job) -> None:
     """Antes de começar: espera a máquina ter folga de memória e temperatura (até 5 minutos)."""
     from .core import ram_available_mb
     from .perf import gpu_temperature
-    limit = time.monotonic() + 300
+    began, limit = time.monotonic(), time.monotonic() + 300
     while (ram_available_mb() < 700 or (gpu_temperature() or 0) > config().max_gpu_temp_c) and time.monotonic() < limit:
+        if time.monotonic() - began < 3:  # espera calada parecia travamento
+            log().warning("job aguardando recursos: %s MB de RAM livres, GPU %s °C", ram_available_mb(), gpu_temperature())
         job.check()
         time.sleep(3)
 

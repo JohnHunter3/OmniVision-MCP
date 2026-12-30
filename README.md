@@ -138,7 +138,7 @@ omnivision run preview_midi '{"midi": "idea.mid", "stems": true}'
 omnivision run export_project '{"project": "my-project", "formats": ["pacote"]}'
 ```
 
-The new measurements use synthetic media only. Human speech, real footage and people have not been measured. Tempos of 140 and 160 BPM are reported at half speed, and a short dissolve out of a panning shot can be missed. See [Limitations](docs/LIMITATIONS.md) (in Portuguese).
+The new measurements use synthetic media only. Human speech, real footage and people have not been measured. Some fast tempos are still reported at half speed (136 and 156 BPM in the unseen set) and some syncopated slow ones doubled (67 and 88 BPM); check `alternative` and `octave_confidence`, and a short dissolve out of a panning shot can be missed. See [Limitations](docs/LIMITATIONS.md) (in Portuguese).
 
 ## Performance and limits
 
