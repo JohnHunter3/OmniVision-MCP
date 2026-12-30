@@ -14,6 +14,7 @@ from .media import IMAGE_EXT, get_metadata
 from .timeline import fitted, layout
 
 SEQUENCE_ID, FIRST_CLIP_ID = 3, 4
+BLUR = 30  # box_blur, em % (100 = 10% da largura). O avfilter.gblur não lê decimais quando o sistema está em pt_BR
 
 
 def _element(parent: ET.Element, tag: str, properties: dict, **attributes: object) -> ET.Element:
@@ -83,14 +84,34 @@ def to_kdenlive(tl: dict, target: Path) -> None:
     main_video: list[list[tuple]] = [[], []]
     main_audio: list[list[tuple]] = [[], []]
     fades: list[tuple[int, int, int]] = []  # (início, fim, trilha que entra)
+    backdrop: list[tuple] = []  # fundo desfocado dos clipes com fit="blur", numa trilha própria embaixo
     mixing = any(p["overlap"] for p in lay)
+
+    def filled(c: dict, focus: list[float]) -> dict | None:
+        """Transformação que preenche o quadro como o render (fit="cover"). None quando a proporção já é a mesma."""
+        v = {} if c["src"].startswith("color:") else get_metadata(c["src"]).get("video") or {}
+        if not v.get("width") or not v.get("height"):
+            return None
+        scale = max(width / v["width"], height / v["height"])
+        w, h = round(v["width"] * scale), round(v["height"] * scale)
+        if abs(w - width) <= 1 and abs(h - height) <= 1:
+            return None
+        return {"mlt_service": "qtblend", "kdenlive_id": "qtblend", "compositing": 0, "distort": 0,
+                "rect": f"{round((width - w) * focus[0])} {round((height - h) * focus[1])} {w} {h} 1"}
+
     for i, (c, pos) in enumerate(zip(tl["video"], lay)):
         k = i % 2 if mixing else 0  # sem transição, uma trilha só
         src = c["src"]
         first = round(c["in"] / c["speed"] * fps)
         last = first + pos["frames"] - 1
         if info[src][0]:
-            main_video[k].append((pos["start"], chain(src, c["speed"], "video"), first, last, ids[src], []))
+            fill = filled(c, c["focus"]) if c["fit"] == "cover" else None
+            main_video[k].append((pos["start"], chain(src, c["speed"], "video"), first, last, ids[src], [fill] if fill else []))
+            if c["fit"] == "blur" and (behind := filled(c, [0.5, 0.5])):
+                tail = lay[i + 1]["overlap"] if i + 1 < len(lay) else 0  # uma trilha só: não pode haver sobreposição
+                backdrop.append((pos["start"], chain(src, c["speed"], "video"), first, last - tail, ids[src],
+                                 [{"mlt_service": "box_blur", "kdenlive_id": "box_blur", "hradius": BLUR, "vradius": BLUR}, behind,
+                                  {"mlt_service": "brightness", "kdenlive_id": "brightness", "level": 0.8}]))
         if info[src][1] and not c["mute"]:
             filters = [level(c["gain_db"])] if c["gain_db"] else []
             if pos["overlap"]:
@@ -128,7 +149,8 @@ def to_kdenlive(tl: dict, target: Path) -> None:
     sounds = lanes([c for c in tl["audio"] if info[c["src"]][1]], "audio")
     layers = lanes([c for c in tl["overlays"] if info[c["src"]][0]], "video")
     audio_tracks = sounds + [t for t in main_audio[::-1] if t] or [[]]
-    video_tracks = [main_video[0], *([main_video[1]] if main_video[1] else []), *layers]
+    below = [backdrop] if backdrop else []
+    video_tracks = [*below, main_video[0], *([main_video[1]] if main_video[1] else []), *layers]
     tracks = [("audio", t) for t in audio_tracks] + [("video", t) for t in video_tracks]
 
     for n, (kind, entries) in enumerate(tracks):
@@ -168,7 +190,8 @@ def to_kdenlive(tl: dict, target: Path) -> None:
             extra = {"mlt_service": "qtblend", "compositing": 0, "distort": 0, "rotate_center": 0}
         _element(sequence, "transition", common | extra)
     for first, last, incoming in fades:  # dissolução entre as duas trilhas principais, visível e editável
-        _element(sequence, "transition", {"a_track": n_audio + 1, "b_track": n_audio + 2, "mlt_service": "luma",
+        base = n_audio + 1 + len(below)
+        _element(sequence, "transition", {"a_track": base, "b_track": base + 1, "mlt_service": "luma",
                                           "kdenlive_id": "luma", "reverse": int(incoming == 0)}, **{"in": first, "out": last})
 
     bin_list = _element(root, "playlist", {

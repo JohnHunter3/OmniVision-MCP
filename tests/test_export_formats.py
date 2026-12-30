@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlparse
 import numpy as np
 import pytest
 
-from omnivision import capabilities, media, projects, workflow
+from omnivision import capabilities, core, media, projects, workflow
 
 FRAMES = 54  # 1 s + 2 s a 2x - 0,2 s de transição, a 30 fps
 
@@ -118,6 +118,7 @@ def test_melt_renders_overlay_mute_and_duration(exported, fmt, tmp_path_factory,
         project = moved / project.name
         assert "formatos0/" not in project.read_text(encoding="utf-8")
     out = tmp_path_factory.mktemp("melt") / f"{fmt}.mp4"
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")  # sem tela, o melt desliga o qtblend e grava preto sem avisar
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")  # decimais com vírgula já esconderam a sobreposição
     subprocess.run(["melt", str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
                    check=True, capture_output=True, timeout=300)
@@ -127,6 +128,26 @@ def test_melt_renders_overlay_mute_and_duration(exported, fmt, tmp_path_factory,
     assert abs(frame[54, 240] - [0, 255, 0]).max() < 40  # sobreposição
     assert abs(frame[150, 20] - [255, 0, 0]).max() < 40  # clipe principal
     assert tone(str(out), 440, .6) < tone(str(out), 220, .6) / 5  # o clipe mudo continua mudo
+
+
+@pytest.mark.skipif(not shutil.which("melt"), reason="melt ausente")
+@pytest.mark.parametrize("fit,focus", [("cover", [0, .5]), ("cover", [1, .5]), ("blur", [.5, .5]), ("contain", [.5, .5])])
+def test_kdenlive_keeps_the_framing_of_the_render(isolated, tmp_path, monkeypatch, fit, focus):
+    """Antes, cover e blur saíam do Kdenlive com barras pretas no lugar da imagem."""
+    from omnivision import kdenlive, quality, render, timeline
+    src, project, out = tmp_path / "s.mp4", tmp_path / "p.kdenlive", tmp_path / "k.mp4"
+    ff("-f", "lavfi", "-i", "color=red:s=640x360:r=30:d=2", "-vf", "drawbox=x=320:w=320:h=360:color=blue:t=fill",
+       "-pix_fmt", "yuv420p", src)
+    tl = timeline.validate({"width": 270, "height": 480, "fps": 30,
+                            "video": [{"src": str(src), "in": 0, "out": 1, "fit": fit, "focus": focus}]})
+    kdenlive.to_kdenlive(tl, project)
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
+    subprocess.run(["melt", str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "an=1"],
+                   check=True, capture_output=True, timeout=120)
+    ours = render.render(tl, core.config().exports_dir / f"quadro_{fit}_{focus[0]}.mp4", force_cpu=True)["path"]
+    assert quality.fidelity(ours, str(out))["ssim"] > .95
+    assert bool(media.load_frame(str(out), .5, 270)[0][10].max() < 30) is (fit == "contain")  # só o contain tem barra
 
 
 @pytest.mark.skipif(not capabilities.blender_path(), reason="Blender ausente")
