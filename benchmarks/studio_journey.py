@@ -33,8 +33,9 @@ import time
 import zipfile
 from pathlib import Path
 
-PREVIOUS = "5ed73f5"  # fechamento da 3.0
 REPO = Path(__file__).resolve().parents[1]
+# src/ do fechamento da 3.0. Vai no repositório porque aquele commit só existe no histórico local do mantenedor.
+PREVIOUS = REPO / "benchmarks" / "data" / "omnivision-3.0-src.tar.gz"
 OLD, NEW, OTHER = "R$ 337,30", "R$ 347,30", "R$ 337,80"
 SAY = {OLD: "trezentos e trinta e sete reais e trinta centavos",
        NEW: "trezentos e quarenta e sete reais e trinta centavos",
@@ -191,9 +192,7 @@ def main(root: Path, short: bool) -> dict:
     def _():
         old = root / "codigo-3.0"
         old.mkdir()
-        tar = root / "codigo-3.0.tar"
-        subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), PREVIOUS, "src"], check=True)
-        subprocess.run(["tar", "-xf", str(tar), "-C", str(old)], check=True)
+        subprocess.run(["tar", "-xzf", str(PREVIOUS), "-C", str(old)], check=True)
         spec = root / "spec.json"
         spec.write_text(json.dumps({"media": str(media), "data": {"preco": OLD, "preco_outro": OTHER},
                                     "pieces": pieces, "brand": brand, "sources": [*clips.values(), recorded]}),
@@ -207,7 +206,7 @@ def main(root: Path, short: bool) -> dict:
         same = {p["id"]: p["fingerprint"] for p in status} == made["fp"]
         return (made["code"].startswith(str(old)) and len(made["built"]) == len(pieces) and same
                 and plan["build"] == 0 and plan["reuse"] == len(pieces)), {
-            "codigo": PREVIOUS, "construidas_3.0": made["built"], "bloqueadas": made["blocked"],
+            "codigo": PREVIOUS.name, "construidas_3.0": made["built"], "bloqueadas": made["blocked"],
             "no_atual": {"reaproveitar": plan["reuse"], "construir": plan["build"], "impressoes_iguais": same}}
 
     @step("02_preco_tela_e_fala")
