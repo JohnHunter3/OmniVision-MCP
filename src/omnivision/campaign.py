@@ -17,12 +17,13 @@ from pathlib import Path
 
 import numpy as np
 
-from . import assets, captions, design, director, projects, quality, render, voice, workflow
+from . import assets, captions, design, director, ocr, offers, projects, quality, render, voice, workflow
 from .core import (OmniError, config, content_id, current_job, digest, file_lock, report, run, safe_path, tool,
                    write_atomic)
 from .media import get_metadata
 from .memory import fold
 from .models import find_whisper_model
+from .timeline import layout
 
 FILE = "campaign.json"
 PROFILES = {"vertical": {"width": 360, "height": 640, "fps": 24, "max_s": 30.0},
@@ -165,121 +166,10 @@ def _voice_style(c: dict, piece: dict) -> str:
     return (c["brand"].get("voice_style") or "") if narrated else ""
 
 
-ONES = {w: i for i, w in enumerate("zero um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze "
-                                   "quinze dezesseis dezessete dezoito dezenove".split())} | {
-    "uma": 1, "duas": 2, "catorze": 14}
-TENS = {w: 10 * i for i, w in enumerate("vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".split(), 2)}
-HUNDREDS = {w: 100 * i for i, w in enumerate("cento duzentos trezentos quatrocentos quinhentos seiscentos setecentos "
-                                             "oitocentos novecentos".split(), 1)} | {"cem": 100}
-NUMBER = r"\d+(?:[.,]\d+)*"
-CURRENCY = {"real", "reais", "centavo", "centavos"}
-
-
-def _group(t: list[str], i: int) -> tuple[int, int]:
-    """Número por extenso até 999 a partir de t[i]: (valor, fim). fim == i quando não há número."""
-    value, end, below = 0, i, 1000
-    while True:
-        j = end + 1 if end > i and t[end:end + 1] == ["e"] else end
-        if end > i and j == end:
-            break
-        w = t[j] if j < len(t) else ""
-        n, step = (HUNDREDS[w], 100) if w in HUNDREDS else (TENS[w], 10) if w in TENS else (ONES.get(w), 1)
-        if n is None or n >= below or (w == "cem" and end > i):
-            break
-        value, end = value + n, j + 1
-        below = 1 if 0 < n < 20 else step
-    return value, end
-
-
-def _digits(t: list[str]) -> list[str]:
-    """Troca por algarismos o número por extenso que vem antes de reais, centavos ou mil."""
-    out, i = [], 0
-    while i < len(t):
-        value, j = _group(t, i)
-        if t[j:j + 1] == ["mil"]:
-            value = (value if j > i else 1) * 1000
-            j += 1
-            k = j + 1 if t[j:j + 1] == ["e"] else j
-            rest, end = _group(t, k)
-            if end > k:
-                value, j = value + rest, end
-        # "vinte e trinta reais" não é um número: o que vem depois de "<número> e" fica como foi ouvido
-        loose = out[-1:] == ["e"] and len(out) > 1 and (out[-2][0].isdigit() or _group([out[-2]], 0)[1])
-        loose = loose or bool(out) and _group(out[-1:], 0)[1] == 1
-        # "2 mil e quinhentos": o milhar em algarismo fica para _numbers
-        loose = loose or any(w[0].isdigit() and tail[:1] == ["mil"] for w, *tail in (x for x in (out[-2:], out[-3:]) if x))
-        loose = loose or t[i] == "mil" and bool(out) and out[-1][0].isdigit()
-        cents = out[-2:] in (["reais", "e"], ["real", "e"])
-        if j > i and not loose and (cents or t[j:j + 1] and t[j] in CURRENCY):
-            out.append(str(value))
-            i = j
-        else:
-            out.append(t[i])
-            i += 1
-    return out
-
-
-def _canon(number: str) -> str:
-    """Uma só grafia por valor: sem separador de milhar, vírgula decimal, sem ",00"."""
-    if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?", number):
-        number = number.replace(".", "")
-    elif re.fullmatch(r"\d{1,3}(,\d{3})+\.\d{2}", number):
-        number = number.replace(",", "").replace(".", ",")
-    elif re.fullmatch(r"\d+\.\d{1,2}", number):
-        number = number.replace(".", ",")
-    return number.removesuffix(",00")  # "30,37,30" e afins ficam como estão: não casam com preço nenhum
-
-
-def _numbers(text: str) -> set[str]:
-    """Números de um texto, com reais e centavos juntos num valor só. Leitura duvidosa não vira número."""
-    s = " ".join(_digits(re.findall(rf"{NUMBER}|\w+|[^\w\s]", fold(text))))
-    s = re.sub(rf"({NUMBER}) mil\b( e\b| {NUMBER})?",
-               lambda m: str(int(m[1]) * 1000) if m[1].isdigit() and not m[2] else "ambiguo", s)
-    s = re.sub(rf"{NUMBER} (?=milhao|milhoes)", "ambiguo ", s)
-
-    def join(whole: str, cents: str) -> str:
-        whole = _canon(whole)
-        return f"{whole},{int(cents):02d}" if whole.isdigit() else "ambiguo"
-
-    def bare(m: re.Match) -> str:
-        """"49 reais e 90" no fim da frase são centavos; seguido de outra coisa, não dá para saber."""
-        after = m.string[m.end():].strip()
-        if after and after[0] not in ".!?;":
-            return "ambiguo"
-        return join(m[1] or m[2], "50" if m[3] == "meio" else m[3])
-
-    cents = r"(\d{1,2})(?![.,]?\d)"
-    s = re.sub(rf"(?:({NUMBER}) (?:reais|real)(?: ,)?(?: e| com)?|r \$ ({NUMBER}) (?:e|com)) {cents} centavos?\b",
-               lambda m: join(m[1] or m[2], m[3]), s)
-    s = re.sub(rf"(?:({NUMBER}) (?:reais|real)|r \$ ({NUMBER})) e (\d{{1,2}}(?![.,]?\d)|meio)\b(?! (?:reais|real)\b)",
-               bare, s)
-    s = re.sub(r"(?<![\d,.])(\d{1,2}) centavos?\b", lambda m: f"0,{int(m[1]):02d}", s)
-    s = re.sub(rf"({NUMBER}) (?:%|por cento\b)", r"pct\1", s)  # "10%" não é "R$ 10"
-    return {_canon(n) if not p else f"{_canon(n)}%" for p, n in re.findall(rf"(pct)?({NUMBER})", s)}
-
-
-def _retracted(numbers: set[str], heard: str) -> bool:
-    """A fala nega o valor ("não é R$ 49,90") ou o troca por outro ("quer dizer, R$ 59,90")."""
-    text = fold(heard)
-    if any(numbers & _numbers(m[1]) for m in re.finditer(r"\bnao (?:e|sao|custa|sai por) ((?:r\$ ?)?[\d.,]+)", text)):
-        return True
-    # Só a primeira parcela da retificação é descartada. Preserve o valor novo.
-    for match in re.finditer(r"\b(?:nao (?:e|sao|custa|sai por)|era|passou de)\s+(.+?)(?=,(?!\d)|[.!?](?!\d)|\s+para\s+|\s+agora\b|$)", text):
-        earlier = match[1]
-        first = earlier.split()[0]
-        if not (re.match(r"^(?:r\s*\$|\d)", earlier) or first in ONES or first in TENS or first in HUNDREDS or first == "mil"):
-            continue
-        if (re.search(r"r\s*\$|\breais\b|\breal\b|\bcentavos?\b", earlier)
-                and numbers & _numbers(earlier) and (match[0].startswith("nao ") or _numbers(text[match.end():]) - numbers)):
-            return True
-    after = re.split(r"\b(?:quer dizer|ou melhor|na verdade|corrigindo)\b", text)
-    return len(after) > 1 and bool(re.search(r"r\$|reais|centavos", after[-1])) and not numbers <= _numbers(after[-1])
-
-
 def _value_in(value: str, heard: str) -> bool:
-    """O valor aparece na fala? Números precisam ter o mesmo valor; o resto, como sequência de palavras."""
-    if numbers := _numbers(value):
-        return numbers <= _numbers(heard) and not _retracted(numbers, heard)
+    """A fala apresenta o valor como o da oferta? Sem número, vale a sequência de palavras."""
+    if offers.numbers(value):
+        return offers.assess(value, heard)["situation"] == "confirmada"
     return bool(director._hits(director._tokens(heard), director._tokens(value)))
 
 
@@ -288,24 +178,76 @@ def _in_scene(words: list[dict], a: float, b: float) -> list[dict]:
     return [w for w in words if a <= w["start"] < b and w["end"] <= b + 0.05]
 
 
-def _doubt(value: str, heard: str) -> str:
-    """Por que o valor ouvido pode não ser o da oferta: parcela ou preço anterior. Vazio quando não há dúvida."""
-    text, numbers = fold(heard), _numbers(value)
-    stop = r"(?=,(?!\d)|[.!?;](?!\d)|\s+(?:ou|no total|por|a vista)\b|$)"
-    for reason, pattern in (("valor de parcela", rf"\b(?:\w+ vezes|\d{{1,2}} ?x)(?: sem juros)? de .+?{stop}"),
-                            ("valor anterior", r"\bde (?:r ?\$ ?)?[\d.,]+(?: reais)?(?= por (?:r ?\$|\d|apenas|so\b))")):
-        for m in re.finditer(pattern, text):
-            if numbers and numbers <= _numbers(m[0]) and not numbers <= _numbers(text[:m.start()] + " . " + text[m.end():]):
-                return reason
-    return ""
-
-
 def _cut_numbers(words: list[dict], a: float, b: float) -> list[str]:
     """Números que o corte parte no começo ou no fim: soam na peça, mas não chegam inteiros à conferência."""
     inside = _in_scene(words, a, b)
     edge = [w["w"] for w in words if w not in inside and w["end"] > a + 0.05 and w["start"] < b - 0.05]
-    spelled = (set(ONES) | set(TENS) | set(HUNDREDS)) - {"um", "uma"}  # quase sempre artigo
+    spelled = (set(offers.ONES) | set(offers.TENS) | set(offers.HUNDREDS)) - {"um", "uma"}  # quase sempre artigo
     return [w for w in edge if re.search(r"\d", w) or fold(w).strip(".,!?") in spelled]
+
+
+def _mark(c: dict, piece: dict, n: int, key: str) -> str:
+    """O que uma confirmação manual confirmou. Mudou o dado, a mídia, o trecho ou o texto, ela deixa de valer."""
+    s = piece["scenes"][n]
+    src = s["source"]
+    media = src if src.startswith("color:") else content_id(Path(src)) if Path(src).is_file() else "ausente"
+    return digest([key, c["data"].get(key), media, s.get("in"), s.get("out"), _fill(s["text"], c["data"])])
+
+
+def _confirmed(c: dict, piece: dict, n: int, key: str, mark: str) -> dict:
+    """{} sem confirmação; senão quem, quando e se ainda vale."""
+    got = (c.get("confirmations") or {}).get(f"{piece['id']}/{n}/{key}")
+    return {} if not got else {k: got[k] for k in ("by", "note", "at")} | {"valid": got["mark"] == mark}
+
+
+def _scene_heard(c: dict, scene: dict) -> list[dict] | None:
+    """Palavras transcritas da fonte inteira. None quando ainda não houve transcrição."""
+    src = scene["source"]
+    return None if src.startswith("color:") else c["heard"].get(content_id(Path(src)))
+
+
+def _window(scene: dict) -> tuple[float, float]:
+    return float(scene.get("in", 0)), float(scene.get("out", "inf"))
+
+
+def _facts(c: dict, piece: dict) -> list[dict]:
+    """Situação de cada dado nas falas gravadas, com o trecho que a sustenta. Só conta o que está dentro do corte."""
+    data, rows = c["data"], []
+    for n, scene in enumerate(piece.get("scenes", [])):
+        src = scene["source"]
+        if not scene.get("speech") or not src.startswith("color:") and not Path(src).is_file():
+            continue
+        words, (a, b) = _scene_heard(c, scene), _window(scene)
+        heard = None if words is None else " ".join(w["w"] for w in _in_scene(words, a, b))
+        where = {"scene": n + 1, "source": Path(src).name, "interval": [a, None if b == float("inf") else b]}
+        for key in sorted(_scene_keys(scene)):
+            row = {"key": key, "value": data[key]} | where
+            declared = (scene.get("says") or {}).get(key)
+            told = _confirmed(c, piece, n, key, _mark(c, piece, n, key))
+            if told and told["valid"]:
+                row |= {"situation": "confirmada_manualmente", "confirmation": told}
+            elif declared is not None:
+                same = director._tokens(declared) == director._tokens(data[key])
+                row |= {"situation": "confirmada_manualmente" if same else "conflitante", "evidence": [f"says: {declared}"]}
+            elif heard is None:
+                row["situation"] = "nao_verificada"
+            elif offers.numbers(data[key]):
+                row |= {k: v for k, v in offers.assess(data[key], heard, _fill(scene["text"], data)).items() if v}
+            else:
+                row["situation"] = "confirmada" if _value_in(data[key], heard) else "ausente"
+            if told and not told["valid"]:
+                row["confirmation"] = told  # fica à vista: foi confirmado antes, mas algo mudou
+            if heard and "evidence" not in row:
+                row["evidence"] = [heard[:120]]
+            rows.append(row)
+        if heard and (notes := offers.conditions(heard)):
+            rows.append({"key": None, "situation": "nao_verificada", "note": "ressalvas ditas na fala", "evidence": notes} | where)
+        known = {m.value for v in data.values() for m in offers.mentions(v)}
+        for m in offers.mentions(heard or ""):
+            if m.money and m.role == "price" and m.value not in known:
+                rows.append({"key": None, "value": f"R$ {m.value}", "situation": "nao_verificada", "evidence": [m.context],
+                             "note": "a fala cita um preço que não está nos dados"} | where)
+    return rows
 
 
 def _problems(c: dict, piece: dict) -> tuple[list[str], list[str]]:
@@ -313,35 +255,33 @@ def _problems(c: dict, piece: dict) -> tuple[list[str], list[str]]:
     data, blocks, pending = c["data"], [], []
     said = [_fill(t, data) for t in _texts(piece)]
     written = list(said)
-    for scene in piece.get("scenes", []):
+    facts = _facts(c, piece)
+    for n, scene in enumerate(piece.get("scenes", [])):
         src = scene["source"]
         if not src.startswith("color:") and not Path(src).is_file():
             blocks.append(f"fonte ausente: {Path(src).name}")
             continue
         if not scene.get("speech"):
             continue
-        heard = None if src.startswith("color:") else c["heard"].get(content_id(Path(src)))
-        if heard is not None:
-            a, b = float(scene.get("in", 0)), float(scene.get("out", "inf"))
-            if _scene_keys(scene) and "says" not in scene and (cut := _cut_numbers(heard, a, b)):
-                blocks.append(f"revisar: o corte em {Path(src).name} parte a fala de “{' '.join(cut)}”; ajuste in/out ou "
-                              "confirme em says")
-            heard = _in_scene(heard, a, b)
-        for key in sorted(_scene_keys(scene)):
-            declared = (scene.get("says") or {}).get(key)
-            if declared is not None:
-                if director._tokens(declared) != director._tokens(data[key]):
-                    blocks.append(f"conflito com fala gravada: a gravação diz {key} = “{declared}”, o dado é “{data[key]}”")
-            elif heard is None:
-                pending.append(f"confirmar {key} na fala de {Path(src).name} (transcrição na construção)")
-            elif not _value_in(data[key], " ".join(w["w"] for w in heard)):
-                blocks.append(f"conflito com fala gravada: {key} = “{data[key]}” não foi ouvido em {Path(src).name} "
-                              f"(transcrição: “{' '.join(w['w'] for w in heard)[:120]}”)")
-            elif ((why := _doubt(data[key], " ".join(w["w"] for w in heard)))
-                    and why != _doubt(data[key], _fill(scene["text"], data))):  # o texto da peça já diz isso
-                blocks.append(f"revisar: em {Path(src).name}, {key} = “{data[key]}” parece {why}; confirme em says")
-        if heard:
-            said.append(" ".join(w["w"] for w in heard))
+        mine = [f for f in facts if f["scene"] == n + 1 and f["key"]]
+        words = _scene_heard(c, scene)
+        if words and any(f["situation"] != "confirmada_manualmente" for f in mine) and (cut := _cut_numbers(words, *_window(scene))):
+            blocks.append(f"revisar: o corte em {Path(src).name} parte a fala de “{' '.join(cut)}”; ajuste in/out ou "
+                          "confirme com confirm_fact")
+        for f in mine:
+            heard = f"(trecho: “{' / '.join(f.get('evidence', []))}”)"
+            if f["situation"] == "nao_verificada":
+                pending.append(f"confirmar {f['key']} na fala de {f['source']} (transcrição na construção)")
+            elif f["situation"] == "conflitante" and (scene.get("says") or {}).get(f["key"]) is not None:
+                blocks.append(f"conflito com fala gravada: a gravação diz {f['key']} = “{scene['says'][f['key']]}”, o dado é “{f['value']}”")
+            elif f["situation"] == "conflitante" and f.get("role"):
+                blocks.append(f"conflito com fala gravada: {f['source']} nega {f['key']} = “{f['value']}” {heard}")
+            elif f["situation"] in ("conflitante", "ausente"):
+                blocks.append(f"conflito com fala gravada: {f['key']} = “{f['value']}” não foi ouvido em {f['source']} {heard}")
+            elif f["situation"] == "ambigua":
+                blocks.append(f"revisar: em {f['source']}, {f['key']} = “{f['value']}” parece {f['role']} {heard}; confirme com confirm_fact")
+        if words and (inside := _in_scene(words, *_window(scene))):
+            said.append(" ".join(w["w"] for w in inside))
     if _voice_style(c, piece) and not find_whisper_model():
         blocks.append("a voz natural precisa do modelo de transcrição: omnivision models install whisper-small")
     stream = director._tokens(" ".join(said))
@@ -370,15 +310,78 @@ def _state(d: Path, c: dict, piece: dict) -> dict:
     fp = _fingerprint(c, piece, level)
     blocks, pending = _problems(c, piece)
     done = _result(d, pid, fp)
+    facts = _facts(c, piece) + ([] if blocks else _screen_facts(c, piece, done))
+    blocks += [f"revisar: a tela mostra “{f['value']}”, que não está nos dados (cena {f['scene']}); corrija ou confirme com confirm_fact"
+               for f in facts if f["situation"] == "conflitante" and f.get("origin") == "tela"]
     status = "bloqueada" if blocks else "pronta" if done else "desatualizada" if built else "pendente"
     approval = c["approvals"].get(pid)
     valid = status == "pronta" and approval and approval["fingerprint"] == fp
     return {"id": pid, "kind": piece["kind"], "status": status, "fingerprint": fp, "quality": level,
             "data": sorted(_keys([piece, _required(c, piece)]) | {k for s in piece.get("scenes", []) for k in _scene_keys(s)}),
-            "sources": [Path(s).name for s in _sources(piece)], "blocks": blocks, "pending": pending,
+            "sources": [Path(s).name for s in _sources(piece)], "blocks": blocks, "pending": pending, "facts": facts,
             "technical": done["validation"] if done and not blocks else None,
             "approval": ({k: approval[k] for k in ("by", "simulated", "at")} if valid else None),
             "approval_status": "aprovada" if valid else "invalidada" if approval else "aguardando"}
+
+
+def _read_screen(video: Path, tl: dict) -> list[dict]:
+    """Valores em dinheiro lidos num quadro do meio de cada cena do vídeo pronto."""
+    rows = []
+    for n, (c, pos) in enumerate(zip(tl["video"], layout(tl)), 1):
+        t = (pos["start"] + pos["frames"] / 2) / tl["fps"]
+        items = [i for i in ocr.extract_text(str(video), t)["items"] if i["confidence"] >= 0.9]
+        rows.append({"scene": n, "t": round(t, 2), "values": sorted({m.value for i in items for m in offers.mentions(i["text"]) if m.money}),
+                     "text": " | ".join(i["text"] for i in items)[:160]})
+    return rows
+
+
+def _screen_facts(c: dict, piece: dict, done: dict | None) -> list[dict]:
+    """Compara o que a tela mostra com o texto da peça e os dados. OCR erra: o que não foi lido fica como não verificado."""
+    rows = []
+    for row in (done or {}).get("screen") or []:
+        n = row["scene"] - 1
+        scene = piece["scenes"][n]
+        words = _scene_heard(c, scene) if scene.get("speech") else None
+        texts = [_fill(scene[k], c["data"]) for k in ("text", "caption", "title") if scene.get(k)] + list(c["data"].values())
+        texts.append(" ".join(w["w"] for w in _in_scene(words, *_window(scene))) if words else "")
+        known = {m.value for t in texts for m in offers.mentions(t)}
+        whole = {v.split(",")[0] for v in known}
+        base = {"origin": "tela", "scene": row["scene"], "evidence": [row["text"]], "t": row["t"]}
+        for value in row["values"]:
+            if value in known:
+                continue
+            key = f"tela:{value}"
+            told = _confirmed(c, piece, n, key, _mark(c, piece, n, key))
+            sure = value.split(",")[0] not in whole  # centavos pequenos somem na leitura: "R$ 49" de "R$ 49,90"
+            rows.append(base | {"key": key, "value": f"R$ {value}", "situation": "confirmada_manualmente" if told and told["valid"] else
+                                "conflitante" if sure else "nao_verificada"} | ({"confirmation": told} if told else {}))
+        for m in offers.mentions(_fill(scene.get("title", ""), c["data"])):
+            if m.money:
+                seen = m.value in row["values"]
+                rows.append(base | {"key": None, "value": f"R$ {m.value}", "situation": "confirmada" if seen else "nao_verificada"})
+    return rows
+
+
+def confirm_fact(campaign: str, piece: str, key: str, by: str, note: str = "", scene: int = 1) -> dict:
+    """Uma pessoa confirma um dado que a conferência automática não resolveu (key de facts em campaign_status).
+
+    Guarda quem, quando e o que foi confirmado. Se o dado, a mídia, o corte ou o texto mudar, a confirmação deixa de valer.
+    """
+    if not by.strip():
+        raise OmniError("Informe quem confirma.")
+    with _edit(campaign) as (d, c):
+        found = next((p for p in c["pieces"] if p["id"] == piece), None)
+        if not found:
+            raise OmniError(f"Peça inexistente: {piece}")
+        fact = next((f for f in _state(d, c, found)["facts"] if f["key"] == key and f["scene"] == scene), None)
+        if not fact:
+            raise OmniError(f"Nada a confirmar em {piece}, cena {scene}: {key}")
+        c.setdefault("confirmations", {})[f"{piece}/{scene - 1}/{key}"] = {
+            "mark": _mark(c, found, scene - 1, key), "by": by.strip(), "note": note, "was": fact["situation"],
+            "value": fact["value"], "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        state = _state(d, c, found)
+    projects.log_event(campaign, "dado confirmado", piece=piece, key=key, by=by.strip())
+    return {"campaign": campaign, "piece": piece, "key": key, "was": fact["situation"], "status": state["status"], "blocks": state["blocks"]}
 
 
 def campaign_status(campaign: str) -> dict:
@@ -545,7 +548,7 @@ def _build_video(campaign: str, d: Path, c: dict, piece: dict, out: Path, level:
     write_atomic(out / "legendas.srt", captions.render(tl["captions"]["words"], "srt", tl["width"], tl["height"]))
     run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", "-ss", f"{made['duration_s'] / 2:.3f}",
          "-i", str(out / "video.mp4"), "-frames:v", "1", str(out / "miniatura.jpg")])
-    return {"project": project, "version": version,
+    return {"project": project, "version": version, "screen": _read_screen(out / "video.mp4", tl),
             "validation": {"ok": True, "resolution": made["render_resolution"], "duration_s": made["duration_s"],
                            "decoded": True}}
 
@@ -620,7 +623,10 @@ def build_campaign(campaign: str, pieces: list[str] | None = None, quality: str 
             with _edit(campaign) as (_, state):
                 state["built"][pid] = {"fingerprint": fp, "quality": quality}
     projects.log_event(campaign, "campanha construída", built=built, reused=reused, blocked=sorted(blocked))
-    return {"campaign": campaign, "built": built, "reused": reused, "blocked": blocked, "failed": failed}
+    c = _load(campaign)[1]
+    review = {p["id"]: s["blocks"] for p in wanted if p["id"] in built + reused and (s := _state(d, c, p))["blocks"]}
+    return {"campaign": campaign, "built": built, "reused": reused, "blocked": blocked, "failed": failed} | (
+        {"review": review} if review else {})
 
 
 def approve_piece(campaign: str, piece: str, by: str, note: str = "", simulated: bool = False) -> dict:

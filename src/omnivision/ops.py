@@ -18,7 +18,7 @@ REGISTRY: dict[str, dict] = {
     "generate": {"list_generators": providers.list_generators, "select_generator": providers.select_generator,
                  "generate_asset": providers.generate_asset},
     "campaign": {n: getattr(campaign, n) for n in (
-        "define_campaign", "update_campaign", "plan_campaign", "build_campaign", "campaign_status", "approve_piece",
+        "define_campaign", "update_campaign", "plan_campaign", "build_campaign", "campaign_status", "approve_piece", "confirm_fact",
         "export_campaign", "verify_campaign_package")},
     "localize": {n: getattr(localize, n) for n in (
         "define_localization", "set_translations", "update_source", "approve_translations", "localization_status",
