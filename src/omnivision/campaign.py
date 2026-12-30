@@ -80,6 +80,8 @@ def _check(c: dict) -> dict:
             for s in p["scenes"]:
                 if set(s) - SCENE or not s.get("source") or not s.get("text"):
                     raise OmniError(f"Peça {p['id']}: cada cena precisa de text e source; aceita {sorted(SCENE)}")
+                if not isinstance(s.get("says") or {}, dict):
+                    raise OmniError(f"Peça {p['id']}: says é um objeto com a chave do dado e como ela é dita, por exemplo {{\"preco\": \"quarenta e nove e noventa\"}}.")
                 if not s["source"].startswith("color:") and str(Path(s["source"]).resolve()) not in c["sources"]:
                     raise OmniError(f"Peça {p['id']}: {Path(s['source']).name} não está entre as fontes permitidas.")
         used = _keys([p, c["brand"].get("required", [])])

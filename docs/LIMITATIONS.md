@@ -35,7 +35,7 @@
 **Medições em material sintético** (nada aqui mede fala humana, vídeo real ou pessoas)
 - Cortes: 6 de 6 sem falsos, a 24, 30 e 60 fps. Dissoluções: 2 de 3 no conjunto retido, com 1 falsa a 24 fps. Uma dissolução curta que sai de um plano em pan passa despercebida.
 - Transcrição em pt-BR, duas vozes sintéticas: erro por palavra de 3,5% sem ruído e 6,1% com ruído a 0 dB.
-- BPM no conjunto retido: 4 de 6 a até 2% do valor. No conjunto inédito de oitava: 7 de 13 certos (136 e 156 pela metade, 67 e 88 em dobro, 63 e 83 erram por razão 4:3). Só material sintético.
+- BPM no conjunto retido: 4 de 6 a até 2% do valor. No conjunto inédito de oitava: 7 de 13 certos (nos 8 erros de metade ou dobro de todos os conjuntos, `alternative` traz o andamento certo; `ambiguous` avisa) (136 e 156 pela metade, 67 e 88 em dobro, 63 e 83 erram por razão 4:3). Só material sintético.
 - A linha melódica não é recuperada em mixagem densa.
 - `measure_av_sync` recuperou atrasos e deriva introduzidos com erro de até um quadro. Sem marcadores (clarão com bipe ou palma), não mede.
 - A melhora do `track_objects` em cruzamentos foi medida só com detecções injetadas.
@@ -61,6 +61,8 @@
 - A conferência de preço na fala é heurística e em português. Em 100 frases reservadas, escritas sem ver a regra, acertou 90, aceitou 7 de 56
   valores que não eram o preço e pediu revisão sem necessidade em 3 de 44. "R$ 49,90 em 12 vezes" é lido como preço total.
   Não calcula custo total, juros nem taxas, e não substitui a conferência de uma pessoa antes de publicar.
+- Texto na tela por menos de 0,5 s é lido quando a cena está parada. Em cena agitada vale a amostragem comum e ele pode passar.
+  Acima de 15 minutos por análise, só a amostragem comum.
 - A leitura da tela da peça pronta usa um quadro por cena. O que o OCR não leu fica como não verificado.
 - As pronúncias padrão foram escolhidas por transcrição automática. Corrija com `pronunciation` o que soar errado.
 - O formato `kdenlive` aponta para os arquivos originais. O `pacote` copia a mídia para a pasta do projeto e ocupa o espaço correspondente.

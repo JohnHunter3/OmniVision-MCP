@@ -179,3 +179,9 @@ def test_percentage_and_retracted_price_do_not_count(value, heard):
 ])
 def test_correct_price_survives_negation_and_percentages(value, heard):
     assert campaign._value_in(value, heard)
+
+
+def test_says_must_be_an_object(isolated):
+    scene = {"source": "color:#102030", "text": "Por {preco}", "says": ["preco"]}
+    with pytest.raises(OmniError, match="says"):
+        campaign.define_campaign("Says em lista", {"preco": "R$ 79"}, [{"id": "p", "kind": "video", "format": "vertical", "scenes": [scene]}])
