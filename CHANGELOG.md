@@ -44,7 +44,7 @@ Not a stable release: human listening, real footage and a second physical machin
 - Narration is now repeatable: the same text, voice and settings give the same audio (the seed comes from the text).
 - `narrate(style="natural")`: several takes per sentence, chosen by local transcription and measured pitch, with shorter
   punctuation-based pauses. Several times slower; the default narration is unchanged.
-- `preview_midi`: a technical WAV preview (with aligned stems) of MIDI without any studio; generated MIDI no longer has
+- Search marks a part-of-word hit as `partial` and lists `not_indexed` when speech or on-screen text could not be read.\n- `preview_midi`: a technical WAV preview (with aligned stems) of MIDI without any studio; generated MIDI no longer has
   overlapping repeated notes cutting each other off, and tracks end with the last bar.
 - `measure_av_sync`: offset and drift between picture and sound, from flash/beep or clap markers.
 - Fixed, measured by `benchmarks/perception_video.py`: a flash is no longer a cut; a fast pan is no longer reported as

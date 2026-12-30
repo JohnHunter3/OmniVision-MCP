@@ -46,3 +46,12 @@ def test_absent_value_lists_what_exists_without_claiming_a_match(data):
 def test_other_values_only_when_a_number_was_asked_and_missed(data):
     assert "other_values" not in analyze.search("a1", "337,30")
     assert "other_values" not in analyze.search("a1", "geladeira")
+
+
+def test_part_of_a_word_is_marked_and_missing_speech_is_reported(monkeypatch):
+    events = [{"type": "texto", "t": 1.0, "end": 2.0, "text": "FAROL"}, {"type": "texto", "t": 3.0, "end": 4.0, "text": "FARO"}]
+    results = {"warnings": ["transcript: Modelo Whisper ausente.", "objects: pulado"]}
+    monkeypatch.setattr(analyze, "load", lambda _: {"analysis_id": "a1", "events": events, "results": results})
+    found = analyze.search("a1", "FARO")
+    assert [(h["text"], h.get("partial", False)) for h in found["hits"]] == [("FARO", False), ("FAROL", True)]
+    assert found["not_indexed"] == ["transcript: Modelo Whisper ausente."]

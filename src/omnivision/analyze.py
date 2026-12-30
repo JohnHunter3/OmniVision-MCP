@@ -369,12 +369,14 @@ def _about(terms: list[str], hay: str) -> bool:
                                for t in terms)
 
 
+def _whole(terms: list[str], hay: str) -> bool:
+    return all(_VALUE.fullmatch(t) or re.search(rf"\b{re.escape(t)}\b", hay) for t in terms)
+
+
 def _rank(hits: list[dict], terms: list[str], query: str) -> list[dict]:
     """Palavra inteira antes de pedaço de palavra, escrita igual antes de equivalente, depois o tempo."""
     def key(e):
-        hay = _hay(e)
-        whole = all(_VALUE.fullmatch(t) or re.search(rf"\b{re.escape(t)}\b", hay) for t in terms)
-        return (not whole, query.lower().strip() not in e["text"].lower(), e["t"])
+        return (not _whole(terms, _hay(e)), query.lower().strip() not in e["text"].lower(), e["t"])
     return sorted(hits, key=key)
 
 
@@ -421,7 +423,12 @@ def search(ref: str, query: str, types: list[str] | None = None, limit: int = 30
         chunk = [h | ({"nearby": near} if i < 3 and (near := [
             _brief(e) for e in events if e is not h and e["type"] in ("texto", *_SPOKEN)
             and e["t"] <= h["end"] and e["end"] >= h["t"]][:3]) else {}) for i, h in enumerate(chunk)]
+    if not relaxed:  # "FARO" também acha "FAROL": quem lê precisa saber que não é a palavra inteira
+        chunk = [h if _whole(terms, _hay(h)) else h | {"partial": True} for h in chunk]
     result = {"analysis_id": data["analysis_id"], "query": query, "total": len(hits), "hits": chunk}
+    missing = [w for w in data.get("results", {}).get("warnings", []) if w.startswith(("transcript", "ocr"))]
+    if missing:  # sem isto, "nada na fala" parecia resposta quando a fala nem foi indexada
+        result["not_indexed"] = missing
     if len(hits) > limit:
         result |= {"page": page, "pages": -(-len(hits) // limit)}
     if anchor:
