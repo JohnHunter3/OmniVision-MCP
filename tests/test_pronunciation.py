@@ -7,7 +7,7 @@ from omnivision import voice
 
 @pytest.mark.parametrize("text,said", [
     ("ChatGPT, Claude e GitHub", "chat gê pê tê, Clôde e guít hãb"),
-    ("FFmpeg e Kdenlive", "éfe éfe eme pegue e cá dên láive"),
+    ("FFmpeg e Kdenlive", "éfe éfe eme pegue e quêi den laive"),
     ("Versão 5.0", "Versão cinco ponto zero"),
     ("5.0.0", "cinco ponto zero ponto zero"),
     ("5.0.0rc3 ou 5.0.0-RC2", "cinco ponto zero ponto zero érre cê três ou cinco ponto zero ponto zero érre cê dois"),

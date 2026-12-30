@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.0.0rc4 — release candidate, OmniVision Unified
+
+Answers the audit of rc3. Still not a stable release: human listening, real footage and a second physical machine have not
+been checked.
+
+- Prices in speech: the whole sentence and its neighbours now count, not only the words next to the value. New roles: recurring
+  charge of any period ("a cada quinze dias"), fee, part of the product, estimate, another option, and amounts that are not
+  prices. Coupons, sign-ups, subscribers, referrals, second units and competitors are caught when said further away.
+- Fewer needless reviews: a clean sentence such as "Terreno de esquina, noventa e cinco mil" is a price now.
+- Approvals given in an earlier version stay, with the new doubt listed in `review_notes`.
+- On-screen text shown for half a second or less is found in still scenes, and text start times are more precise. Sampling
+  used to skip about every other planned frame, so long videos now read more frames and take longer.
+- `analyze_audio` music results say `ambiguous: true` when the tempo could be half or double.
+- The dashboard cookie is only valid inside a random path of each run, so another local server does not receive it.
+- The optional Demucs setup installs fixed versions.
+
 ## 5.0.0rc3 — release candidate, OmniVision Unified
 
 Answers the second independent review. Still not a stable release: human listening, real footage and a second physical

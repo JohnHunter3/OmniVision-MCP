@@ -67,6 +67,29 @@ def test_role_given_after_the_value_or_in_the_previous_sentence(heard):
     assert offers.assess("R$ 49,90", heard)["situation"] in ("ambigua", "conflitante")
 
 
+@pytest.mark.parametrize("heard", [
+    "R$ 49,90 a cada quinze dias.", "Quarenta e nove e noventa a cada 15 dias, na sua casa.", "De quinze em quinze dias, R$ 49,90.",
+    "São R$ 49,90. A cobrança é quinzenal.", "R$ 49,90 por semana.", "Toda sexta, R$ 49,90.", "R$ 49,90, renova todo ano.",
+])
+def test_any_period_is_a_recurring_charge(heard):
+    said = offers.assess("R$ 49,90", heard)
+    assert said["situation"] == "ambigua" and said["role"] in ("valor recorrente", "valor anual") and said["evidence"]
+
+
+def test_duration_and_delivery_time_are_not_a_charge():
+    for heard in ("O filtro custa R$ 49,90 e dura quinze dias.", "Por R$ 49,90, com garantia de um ano.", "R$ 49,90, pão fresquinho todo dia."):
+        assert offers.assess("R$ 49,90", heard)["situation"] == "confirmada", heard
+
+
+def test_rc4_phrase_sets():
+    """1.180 frases escritas à mão por quem não via a regra. Todas já foram abertas: servem contra regressão, não como nota."""
+    rows = json.loads((Path(__file__).parent / "data" / "ofertas_rc4.json").read_text(encoding="utf-8"))
+    ok = {r["id"]: offers.assess(r["value"], r["heard"])["situation"] == "confirmada" for r in rows}
+    released = [r["id"] for r in rows if ok[r["id"]] and r["expect"] == "nao"]
+    blocked = [r["id"] for r in rows if not ok[r["id"]] and r["expect"] == "ok"]
+    assert len(rows) == len(ok) == 1180 and len(released) <= 2 and len(blocked) <= 23, (released, blocked)
+
+
 def test_large_phrase_set():
     rows = json.loads((Path(__file__).parent / "data" / "ofertas.json").read_text(encoding="utf-8"))
     ok = {r["id"]: offers.assess(r["value"], r["heard"])["situation"] == "confirmada" for r in rows}
@@ -149,7 +172,7 @@ def test_changing_says_or_the_written_text_expires_the_confirmation(recorded):
 
 def test_approval_given_before_the_rule_is_kept_with_the_doubt_in_sight(recorded):
     name, hear = recorded
-    hear("Todo dia fresquinho R$ 49,90")
+    hear("A mensalidade fica em R$ 49,90")
     d, c = campaign._load(name)
     fp = campaign._fingerprint(c, c["pieces"][0], "preview")
     done = d / "pieces" / "p" / fp
@@ -164,7 +187,10 @@ def test_approval_given_before_the_rule_is_kept_with_the_doubt_in_sight(recorded
         c["approvals"]["p"] = old
     assert state()["approval_status"] == "aprovada" and state()["review_notes"][0].startswith("revisar:")
     with campaign._edit(name) as (_, c):
-        c["approvals"]["p"] = old | {"rules": 1}
+        c["approvals"]["p"] = old | {"rules": offers.RULES - 1}  # aprovada na rc3
+    assert state()["approval_status"] == "aprovada" and state()["review_notes"]
+    with campaign._edit(name) as (_, c):
+        c["approvals"]["p"] = old | {"rules": offers.RULES}
     assert state()["status"] == "bloqueada"
 
 

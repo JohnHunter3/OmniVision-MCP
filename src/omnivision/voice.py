@@ -85,7 +85,7 @@ def _hours(n: int) -> str:
 
 # Como dizer nomes que o sintetizador lê errado em português. Escolhidas por transcrição de volta, não por escuta.
 SAY = {"ChatGPT": "chat gê pê tê", "Claude": "Clôde", "GitHub": "guít hãb", "FFmpeg": "éfe éfe eme pegue",
-       "Kdenlive": "cá dên láive", "Pix": "pics", "API": "á pê í", "IA": "i á", "USB": "u ésse bê"}
+       "Kdenlive": "quêi den laive", "Pix": "pics", "API": "á pê í", "IA": "i á", "USB": "u ésse bê"}
 LETTERS = dict(zip("BCDFGHJKLMNPQRSTVWXYZ", ("bê cê dê éfe gê agá jota cá éle ême êne pê quê érre ésse tê vê dáblio xis ípsilon zê").split()))
 NOT_SPELLED = {"KM", "KG", "CM", "MM", "ML", "MG", "KW", "XX", "XL", "DR", "SR", "SRS", "DRS"}
 _VERSION = re.compile(r"(?<![\w.,$])(?<!\$ )(\d{1,3}(?:\.\d{1,2}){2,3}|\d{1,2}\.\d)(?:[ -]?(rc|beta|alpha)[ .-]?(\d*))?(?![\w,]|\.\d| ?%)", re.I)

@@ -113,7 +113,7 @@ def canon(number: str) -> str:
 def normal(text: str) -> str:
     """Texto dobrado em que cada quantia em dinheiro vira ¤valor e cada porcentagem, %valor. Leitura duvidosa vira "ambiguo"."""
     text = re.sub(r"\bé\b", "eh", unicodedata.normalize("NFC", text), flags=re.I)  # "é" (verbo) não é "e": "e o frete" não diz o que o valor é
-    text = re.sub(r"(?<=\d) (?=[.,]\d{2,3}(?!\d))", "", fold(text))  # "49 ,90" partido entre palavras da transcrição
+    text = re.sub(r"(?<=\d) (?=[.,]\d{2,3}(?!\d))", "", re.sub(r"\bveses\b", "vezes", fold(text)))  # "49 ,90" partido entre palavras da transcrição
     s = " ".join(_digits(re.findall(rf"{NUMBER}|\w+|[^\w\s]", text)))
     s = re.sub(rf"({NUMBER}) mil\b( e\b| {NUMBER})?",
                lambda m: str(int(m[1]) * 1000) if m[1].isdigit() and not m[2] else "ambiguo", s)
@@ -162,6 +162,7 @@ _ONLY = r"(?:so|apenas|somente|incriveis|exatos|exatamente|simplesmente|uns|cerc
 _LINK = rf"(?:de|por|a|e|eh|em|r|{_ONLY}|:|,)"
 _CLOSE = rf"(?:de|por|a|e|eh|em|r|{_ONLY})"  # sem vírgula: "não é não, é trinta" afirma o trinta
 _PER = r"(?:por|ao|a cada|cada|todo|/|no|a)"
+_PERIOD = r"(?:dia|semana|quinzena|mes|bimestre|trimestre|semestre|ano)(?:s|es)?"
 _PER_ITEM = r"(?:por|a cada|cada|/)"
 _UNITS = (r"(?:dia|semana|quinzena|hora|pessoa|unidade|metro|kg|quilo|litro|item|peca|par|cabeca|noite|diaria|aluno|aluna|usuario|"
           r"sessao|aula|convidado|km|quilometro|caixa|pacote|garrafa|foto|visita|veiculo|casal|crianca|funcionario|licenca|dose|"
@@ -187,7 +188,7 @@ _LEFT = [(role, re.compile(pattern + r" *$")) for role, pattern in (
                     rf"ate|acrescimo|suaves?|pequenas|leves|custa\w*|{_LINK}))*"),
     ("entry", rf"\b(?:entrada|sinal|adiantamento)(?: (?:no|valor|minima|pequena|facilitada|{_LINK}))*"),
     ("remainder", rf"\b(?:restantes?|saldo|resto|falta(?:m|ndo|ria)?)(?: (?:que|falta|pagar|devedor|final|ainda|fica|sao|{_LINK}))*"),
-    ("discount", rf"\b(?:taxa|frete|multa|matricula|adesao|(?<!porto )seguro|entrega)(?: d[aeo]s? \w+)?(?: (?:custa\w*|sai|fica|{_LINK}))+"),
+    ("discount", rf"\b(?<!sem )(?:taxa|frete|multa|matricula|adesao|(?<!porto )seguro|entrega)(?: d[aeo]s? \w+)?(?: (?:custa\w*|sai|fica|{_LINK}))+"),
     ("discount", r"\b(?:caiu|subiu|desceu|(?:baix|abaix|aument|cort|derrub|tir)(?:ou|amos|ei|aram)|reduzi\w+)"),
     ("discount", rf"\b(?<!sem )(?:descontos?|cupom|vale compras|abatimento|cashback|economi(?:a|as|z\w+)|poup\w+|bonus|creditos?|abat\w+|frete|entrega|multa|taxas?|juros|"
                  rf"ganh\w+|premios?|acrescimo|adicional|matricula|menos|negativo|reembolso)"
@@ -233,6 +234,7 @@ _RIGHT = [(role, re.compile(r"^ *" + pattern)) for role, pattern in (
     ("conditional", _LATER + r"\b"),
     ("monthly", rf"(?:{_PER} ?mes\b|(?:\w+ )?mensa(?:l|is|lmente)\b|(?:de |a )?mensalidade\b)"),
     ("annual", rf"(?:{_PER} ?(?:ano|semestre)\b|(?:\w+ )?anua(?:l|is|lmente)\b|(?:de |a )?anuidade\b)"),
+    ("recurring", rf"(?:a )?cada (?:\d+ |\w+ )?{_PERIOD}\b|de \d+ em \d+ {_PERIOD}\b|(?:por|ao|/) ?(?:dia|semana|quinzena)\b"),
     ("unit", rf"(?:{_PER_ITEM} ?{_UNITS}\b|(?:ao|a|no) (?:dia|semana|quinzena|hora(?! que)|noite|diaria|metro|sessao|aula|unidade|litro)\b|o (?:quilometro|km|quilo|kg|metro|litro)\b|cada(?: um)?\b|diari[ao]s?\b|semana(?:l|is)\b)"),
     ("minimum", r"(?:(?:para|pra) cima|ou mais|no minimo)\b"),
     ("maximum", r"(?:no maximo|ou menos)\b"),
@@ -254,14 +256,13 @@ _NOW = re.compile(rf"\b(?:agora(?: (?:custa\w*|sai\w*|esta\w*|ta|fica\w*|paga|vo
 _FIX = re.compile(r"\b(?:quer dizer|ou melhor|na verdade|corrigindo|digo|perdao|desculp\w+|alias|errei|retificando|ops|opa|"
                   r"pera|melhor dizendo|minto|me enganei)\b[^.!?;]{0,45}$")
 # ---- palavras de risco: o valor só é preço quando nenhuma delas vale para ele na frase
-_PERIOD = r"(?:dia|semana|quinzena|mes|bimestre|trimestre|semestre|ano)(?:s|es)?"
 _RISK = [(role, re.compile(rf"\b(?:{pattern})\b")) for role, pattern in (
-    ("monthly", r"mensa(?:l|is|lmente|lidade|lidades)|(?:por|ao|todo|cada|no|a cada) (?:santo )?mes"),
+    ("monthly", r"mensa(?:l|u|is|lmente|lidade|lidades)|(?:por|ao|todo|cada|no|a cada) (?:santo )?mes"),
     ("recurring", rf"(?:por|a cada|cada|ao) (?:\w+ )?{_PERIOD}|(?:todo|toda|todos os|todas as) (?:semana|quinzena|mes|ano|bimestre|semestre)(?:s|es)?|semana(?:l|is|lmente)|quinzena(?:l|is|lmente)|"
                   rf"anua(?:l|is|lmente|lizado)|anuidade|diaria(?:s|mente)?|trimestral|semestral|renova\w*|recorr\w+|assinatura|"
-                  rf"a \w+ em \w+ {_PERIOD}|por visita|por sessao|por aula|por uso"),
+                  rf"(?:a|de) \w+ em \w+ {_PERIOD}|por visita|por sessao|por aula|por uso"),
     ("conditional", r"cupom|cupons|codigo|voucher|cadastr\w+|cpf|clube|fidelidade|programa|assinantes?|socios?|associad\w+|membros?|inscrit\w+|seguidor\w*|"
-                    r"indica\w*|indicar|convid\w+|traz\w+|troux\w+|(?:pelo|no|via|baixar?|so) (?:nosso |meu |o )?(?:app|aplicativo)|(?:so|pelo|somente) (?:no |pelo )?(?:nosso |meu )?(?:site|whatsapp|instagram)|"
+                    r"indica\w*|indicar|convid(?:a|ar|e|ou|ando)|traz\w+|troux\w+|(?:pelo|no|via|baixar?|so) (?:nosso |meu |o )?(?:app|aplicativo)|(?:so|pelo|somente) (?:no |pelo )?(?:nosso |meu )?(?:site|whatsapp|instagram)|"
                     r"segund[oa]s? (?!mao|feira|sem|linha)(?:unidade|par|peca|item|pessoa|via|dose|troca|compra|mensalidade|ingresso|pizza|\w+a|\w+o)|"
                     r"(?:lev\w+|compr\w+|peg\w+|a partir de) (?:o segundo|a segunda|mais|dois|duas|2|tres|3|quatro|4|cinco|5|seis|6|o acompanhante|\w+ ou mais)|"
                     r"na compra d[aeo]s?|tem que|tera que|precisa (?:ser|ter|levar|comprar|fazer|estar)|desde que|se voce|se (?:o|a) \w+|caso|"
@@ -271,7 +272,7 @@ _RISK = [(role, re.compile(rf"\b(?:{pattern})\b")) for role, pattern in (
                     r"primeir[oa]s (?:\w+ )?(?:clientes|compradores|pessoas|alunos|inscritos|meses|dias)|aniversariantes?|estudantes?|convenio|plano de saude|"
                     r"mediante|condicionad[oa]s? a|promocional por|enquanto durar|fazendo|contratando|fechando|assinando|pagando (?:no|na|em)|combinad\w+ com"),
     ("discount", r"desconto|cashback|economi(?:a|as|z\w+)|bonus|brinde|vale[- ]\w+|vale presente|abatimento|acrescimo|de volta"),
-    ("fee", r"(?:frete|entrega|taxas?|inscricao|matricula|adesao|visita(?: tecnica)?|condominio(?! fechado)|iptu|garantia estendida|(?<!porto )seguro|multa|juros|deslocamento|"
+    ("fee", r"(?:frete|entrega|taxas?|inscricao|matricula|adesao|(?<!de )visita(?: tecnica)?|condominio(?! fechado)|iptu|garantia estendida|(?<!porto )seguro|multa|juros|deslocamento|"
             r"rolha|couvert|consumacao|caucao|comissao|emplacamento|transferencia|embalagem|estacionamento|opcional|por fora|a parte)"),
     ("credit", r"carta|cartas|credito|contemplad\w+|lances?|parcela de|renda"),
     ("installment", r"parcel\w+|prestac\w+|vezes|carne|boletos"),
@@ -308,14 +309,14 @@ _LASTS = re.compile(r"\b(?:dura\w*|garantia|proteg\w+|protecao|acesso|valid\w+|v
 _DAYS = r"(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:-feira|s)?"
 _AROUND = [(role, where, re.compile(rf"\b(?:{pattern})\b")) for role, where, pattern in (
     ("partial", "<", r"cobrad\w+ separad\w+"),
-    ("partial", "<>", r"(?<!e )(?<!com )(?<!com a )mao de obra(?! e)|sem contar|sem incluir|fora (?:o|a|os|as)|so (?:o|a) (?:terreno|banho|hotel|voo|passagem|material|projeto|armacao|lente|estrutura|"
+    ("partial", "<>", r"(?<!e )(?<!com )(?<!com a )mao de obra(?! e)|sem contar|sem incluir|fora (?!d[aeo]s? |isso|aqui)\w+|so (?:o|a) (?:terreno|banho|hotel|voo|passagem|material|projeto|armacao|lente|estrutura|"
                       r"instalacao|aplicacao|corpo|motor|quadro|chassi|casco|mao)|de ida(?! e)|pelad[oa]|metade|"
-                      r"sem (?:os|as|o|a) (?:\w+ )?(?:peca|pecas|lentes?|cartuch\w+|instalacao|montagem|material|controle|carregador|bateria|cabo|fonte)|sem \w+ e sem"),
+                      r"sem (?:(?:os|as|o|a) )?(?:peca|pecas|lentes?|cartuch\w+|instalacao|montagem|material|controle|carregador|bateria|cabo|fonte)"),
     ("partial", ">+", r"(?:cobrad[oa]s?|vendid[oa]s?|pag[oa]s?|escolhid[oa]s?|comprad[oa]s?|fica\w*|vai|vao|sao|eh) (?:separad[oa]s?|separadamente|a parte|por fora)|"
                       r"(?:cobrad|vendid)[oa]s? separad\w+|separadamente|outro orcamento|(?:nao|nem) (?:ta|esta|estao|tao|entra\w*|vem|inclu\w+)(?: \w+)?(?: inclus\w+)?|"
                       r"(?:eh|sao|fica|por conta) (?:contigo|com voce|do cliente)|outro valor|a gente cota|voce (?:levanta|compra|paga) depois|nao inclus\w+|por fora"),
     ("estimate", "<>+", r"deve (?:dar|ficar|sair|custar|girar)|coisa de|chut\w+|em torno|por volta de|mais ou menos|aproximad\w+|pode variar|costum\w+|rond\w+|"
-                        r"sup(?:or|onha\w*|onhamos)|digamos|imagin\w+|acho que|talvez|estim\w+|a combinar|sujeit[oa] a|nao tenho certeza|so vendo|depende d\w+|"
+                        r"sup(?:or|onha\w*|onhamos)|digamos|imagin\w+|acho que|talvez|estim\w+|a combinar|nao tenho certeza|so vendo|depende d\w+|"
                         r"gira\w* em|na faixa|media de|em media|previsao|orcamento (?:inicial|previo|aproximado)"),
     ("amount", "<>", r"premios?|sorte\w+|fatur\w+|salario|em vendas|avali(?:ou|ado|ada|aram)|fipe|valor de mercado|preco de mercado|arrecad\w+|conta de (?:agua|luz)|investiu|"
                      r"lucr\w+|prejuizo|a vaga paga|ganhei|ganhou|ganha\w*|perd(?:i|eu|er|endo)|gastei|gastou|gastava|gastam|devendo|divida|divid\w+ de|patrimonio|orcou|doac\w+|doar|vendi|"
@@ -334,14 +335,16 @@ _AROUND = [(role, where, re.compile(rf"\b(?:{pattern})\b")) for role, where, pat
                        r"concessionaria|marca famosa|pessoal d[aeo]|outr[oa]s \w+ (?:pedem|cobram|fazem|vendem)"),
     ("conditional", "<>", rf"(?:seu|teu|no) aniversario|carteirinha|carteira de estudante|sindicat\w+|apoiador\w*|aposentad\w+|pensionista|noivas? que|professor(?:a|es|as)? d\w+|cnpj|mei|"
                           rf"cartao d[aeo]s? (?:nossa |minha )?(?:loja|casa|clube)|baix\w+ (?:o |nosso |meu )+(?:app|aplicativo)|segu(?:iu|ir|e|indo) (?:a|o|meu|nossa?|esse)|coment\w+|do(?:ou|ar|ando) \w+|"
-                          rf"exclusiv\w+ (?:para|pra|de|d[ao])|em especie|dinheiro vivo|(?:so|somente|apenas) (?:de|na|nas|no|nos|as) (?:{_DAYS}|manha|tarde|noite|compra|primeir\w+|retirada|plano|troca|site|app|aplicativo|caixa)|primeir[oa]s que|n[ao]s? (?:terca|quarta|quinta|sexta|sabado|domingo)s?|"
+                          rf"exclusiv\w+ (?:para|pra|de|d[ao])|em especie|dinheiro vivo|(?:so|somente|apenas) (?:de|na|nas|no|nos|as) (?:{_DAYS}|manha|tarde|noite|compra|primeir\w+|retirada|plano|troca|site|app|aplicativo|caixa)|primeir[oa]s que|(?<![a-z] )n[ao]s? {_DAYS}|"
                           r"no dia d[aeo]|(?:os|as|pr[oa]s|para [oa]s) (?:\w+ )?primeir[oa]s(?: \w+)? que|(?:os|as|pr[oa]s) (?:\d+|\w+) primeir[oa]s|primeir[oa]s \d+|\d+ primeir[oa]s|"
                           r"mulher(?:es)?|criancas? (?:ate|de)|para (?:pagamento|empresas?|grupos?)|pra (?:pagamento|empresas?|grupos?)|indique|marque|compartilh\w+|renovando|transferindo|"
                           r"junto com|na compra|comprando|levando (?:o|a|os|as|mais)"),
     ("conditional", "<", r"fechou|assinou"),
-    ("conditional", "-", r"(?:veio|seguiu|comentou|baixou|indicou|trouxe|comprou|levou|fechou|assinou|cadastrou|tem|eh|ja eh|faz)(?=[^?]*\?)"),
+    ("conditional", "-", r"(?<![a-z] )(?:veio|seguiu|comentou|baixou|indicou|trouxe|comprou|levou|fechou|assinou|cadastrou|tem|eh|ja eh|faz)(?=[^?]*\?)"),
     ("recurring", "<>+", rf"debit\w+|fatura|caindo|mesma data|sozinho|enquanto o plano|tod[ao] {_DAYS}|toda virada|(?:meses|semanas) seguid[ao]s|aluguel|locacao|alug\w+|"
                          r"todo dia \d+|automatic\w+ (?:no|na|todo)|(?:renova|cobra) (?:sozinho|automatic\w+)"),
+    ("recurring", "+", r"quinzenal\w*|semanal\w*|mensal\w*|mensalidade|anual\w*|recorrente|renova\w*|(?:todo|cada|por) (?:mes|ano|semana|quinzena)"),
+    ("recurring", "<", r"de \d+ em (?=$)"),
     ("minimum", "<>", r"em diante|precisa (?:bater|chegar|somar)|sa(?:indo|em) de(?= *$)|carrinho"),
     ("maximum", "<", r"nada passa|nao (?:vai )?(?:estour\w+|pass\w+|ultrapass\w+)"),
     ("discount", "<>", r"(?:continu\w+|sobr\w+|fic\w+|volt\w+) (?:\w+ )?(?:na|no|pra|para|pro) (?:sua|seu|tua|teu)|no (?:seu |teu )?bolso|carteira depois|(?<!e )volta(?=$| pra| para)|sobra|acrescenta\w*"),
@@ -448,6 +451,8 @@ def mentions(text: str) -> list[Mention]:
                                                 r"linha|dia|das|as|aos|desde|ano|idade|senha|artigo|km|protocolo) *$", near):
             role = "other"
         role = role or next((r for r, p in _LEFT if p.search(near)), "") or "installment" * bool(_AFTER_SPLIT.search(left))
+        if role in ("", "previous", "unit") and re.match(rf" (?:a )?cada \d+ {_PERIOD}\b", s[m.end():]):
+            role = "recurring"  # "a cada quinze dias"
         if role in ("", "previous", "unit"):
             role = next((r for r, p in _RIGHT if p.search(right if r == "denied" else after)), role)
             if not role and _FOR_A_WHILE.search(s[m.end():]):
@@ -479,6 +484,9 @@ _CONDITION = re.compile(r"\b(?:sujeit[oa]s? a [\w ]{3,30}|consulte (?:as )?condi
 def conditions(text: str) -> list[str]:
     """Ressalvas ditas junto com o preço ("sujeito a reajuste", "mais taxas"). Não mudam o valor; a pessoa precisa saber."""
     return [m[0].strip() for m in _CONDITION.finditer(fold(text))]
+
+
+RULES = 2  # sobe quando a leitura passa a duvidar do que antes aceitava; aprovações antigas ficam, com a dúvida à vista
 
 
 def assess(value: str, heard: str, written: str = "") -> dict:

@@ -316,7 +316,7 @@ def _state(d: Path, c: dict, piece: dict) -> dict:
                for f in facts if f["situation"] == "conflitante" and f.get("origin") == "tela"]
     approval = c["approvals"].get(pid)
     # uma pessoa aprovou esta mesma peça antes de existir a leitura de papéis: a dúvida fica à vista, mas não desfaz a aprovação
-    old = bool(approval and "rules" not in approval and approval["fingerprint"] == fp and done and all(b.startswith("revisar:") for b in blocks))
+    old = bool(approval and approval.get("rules", 0) < offers.RULES and approval["fingerprint"] == fp and done and all(b.startswith("revisar:") for b in blocks))
     notes, blocks = (blocks, []) if old else ([], blocks)
     status = "bloqueada" if blocks else "pronta" if done else "desatualizada" if built else "pendente"
     valid = status == "pronta" and approval and approval["fingerprint"] == fp
@@ -647,7 +647,7 @@ def approve_piece(campaign: str, piece: str, by: str, note: str = "", simulated:
         if state["status"] != "pronta":
             raise OmniError(f"Só se aprova peça pronta; {piece} está {state['status']}.")
         c["approvals"][piece] = {"fingerprint": state["fingerprint"], "by": by.strip(), "note": note,
-                                 "simulated": simulated, "rules": 1, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                                 "simulated": simulated, "rules": offers.RULES, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     projects.log_event(campaign, "peça aprovada", piece=piece, simulated=simulated)
     return {"piece": piece, "approval_status": "aprovada", "simulated": simulated}
 

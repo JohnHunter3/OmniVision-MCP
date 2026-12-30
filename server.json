@@ -3,7 +3,7 @@
   "name": "io.github.JohnHunter3/omnivision-mcp",
   "title": "OmniVision MCP",
   "description": "Local video and audio analysis and editing over MCP. Linux only.",
-  "version": "5.0.0rc3",
+  "version": "5.0.0rc4",
   "repository": {
     "url": "https://github.com/JohnHunter3/OmniVision-MCP",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "omnivision-mcp",
-      "version": "5.0.0rc3",
+      "version": "5.0.0rc4",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

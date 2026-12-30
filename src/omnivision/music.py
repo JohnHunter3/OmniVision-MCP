@@ -194,6 +194,7 @@ def analyze_music(path: str) -> dict:
             if octave is not None:
                 # o mesmo som pode ser contado nas duas oitavas: a alternativa vai sempre junto
                 out["tempo"]["alternative"] = round(bpm / 2 if bpm > 110 else bpm * 2, 1)
+                out["tempo"]["ambiguous"] = True  # metade ou dobro: só o ouvido (ou quem fez a música) decide
                 out["tempo"]["octave_confidence"] = round(float(np.clip(abs(octave - OCTAVE_SPLIT) * 3, 0.1, 0.7)), 2)
             out["beats_s"] = [round(float(t), 3) for t in beat_times]
             out["downbeats_s"] = out["beats_s"][phase::4]
