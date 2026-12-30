@@ -1,5 +1,6 @@
 """Papel de cada valor na fala. As frases de data/ofertas.json foram escritas sem ver a regra e depois usadas para ajustá-la."""
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -79,6 +80,35 @@ def test_any_period_is_a_recurring_charge(heard):
 def test_duration_and_delivery_time_are_not_a_charge():
     for heard in ("O filtro custa R$ 49,90 e dura quinze dias.", "Por R$ 49,90, com garantia de um ano.", "R$ 49,90, pão fresquinho todo dia."):
         assert offers.assess("R$ 49,90", heard)["situation"] == "confirmada", heard
+
+
+@pytest.mark.parametrize("heard", [
+    "Polimento por cem reais. Corrigimos riscos e manchas.", "Massagem relaxante por cem reais. Jamais você vai esquecer.",
+    "Apareceu na TV, agora na loja por cem reais.", "Por cem reais, pizza gigante. Nem pensar em ficar de fora.",
+    "Cem reais e o corretor de postura é seu. Corrige a sua coluna.", "Cortina por cem reais. Desisti de achar mais bonita.",
+])
+def test_innocent_words_do_not_deny_the_price(heard):
+    assert offers.assess("R$ 100", heard)["situation"] == "confirmada"
+
+
+@pytest.mark.parametrize("heard", ["Custa cem reais? Mentira. Aqui não.", "Cem reais, não, pera, errei. O certo é cento e vinte."])
+def test_doubtful_denial_asks_for_review_and_never_conflicts_alone(heard):
+    assert offers.assess("R$ 100", heard)["situation"] != "confirmada"
+
+
+@pytest.mark.parametrize("heard", [
+    "Cem reais no plano ouro.", "Cem reais pra moto, carro é outro preço.", "Cem reais de segunda a quinta.", "Cem reais o módulo.",
+    "Pizza por cem reais na retirada.", "Cem reais nos três primeiros meses.",
+])
+def test_unknown_qualifier_next_to_the_value_is_reviewed(heard):
+    assert offers.assess("R$ 100", heard)["situation"] == "ambigua"
+
+
+@pytest.mark.parametrize("text", ["10 reais ", "mil e ", "era o preco ", "desconto ", "de ", "a casa custa cem reais e tem quintal "])
+def test_long_speech_without_punctuation_is_fast(text):
+    began = time.monotonic()
+    offers.assess("R$ 10", (text * (50_000 // len(text))))
+    assert time.monotonic() - began < 8
 
 
 def test_rc4_phrase_sets():
