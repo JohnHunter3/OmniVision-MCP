@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Fixes go into the latest minor release (1.1.x).
+Fixes go into the latest published release. 5.0.0rc1 is a release candidate, not a supported release.
 
 ## Reporting a vulnerability
 

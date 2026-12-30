@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased — 1.2.0, OmniVision Unified
+## 5.0.0rc1 — release candidate, OmniVision Unified
+
+2.0, 3.0 and 4.0 were internal development milestones and were never released, so the public version goes from 1.x to 5.0.
+Not a stable release: human listening, real footage and a second physical machine have not been checked.
 
 - Fixed: the pt-BR narration voice garbled figures (`R$ 337,30` was spoken as something else); all numbers, money and times
   are now written out before synthesis. Captions keep the original text.\n- `search_video`: numbers match whole (`337,30` no longer matches `1.337,30`), `R$ 1.299,90` and spoken "reais e centavos"

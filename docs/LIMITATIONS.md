@@ -41,7 +41,7 @@
 - A melhora do `track_objects` em cruzamentos foi medida só com detecções injetadas.
 - Versões de música foram conferidas só com som sintético. Ninguém as avaliou de ouvido.
 
-**Funções novas da 1.2.0**
+**Funções novas da 5.0.0**
 - `find_highlights` trabalha com arquivos gravados. Não há evento ao vivo nem conexão com OBS.
 - As regras de termos obrigatórios e proibidos do briefing valem só sobre a fala transcrita.
 - A localização (en/es) não traduz: usa traduções fornecidas. A locução é sintética.

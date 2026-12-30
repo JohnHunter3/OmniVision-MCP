@@ -104,7 +104,7 @@ omnivision jobs list
 omnivision dashboard
 ```
 
-## O que vem na 1.2.0
+## Novidades na candidata 5.0.0
 
 Estes recursos estão no código-fonte e não fazem parte da versão 1.0.0.
 

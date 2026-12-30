@@ -117,7 +117,7 @@ omnivision dashboard
 
 Blender, Krita, Inkscape, Natron, Remotion and REAPER with SONORA are optional integrations. Run `omnivision capabilities --test` to exercise the tools on your machine.
 
-## Coming in 1.2.0
+## New in the 5.0.0 release candidate
 
 These are in the source code and not in the v1.0.0 release.
 
