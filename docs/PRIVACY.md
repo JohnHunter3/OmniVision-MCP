@@ -9,6 +9,9 @@
   - a chamada ao `ollama_url`, só se `ollama_vision_model` estiver definido, e só para endereço local.
 - O Natron roda sem rede (`--unshare=network`).
 - Não há telemetria.
+- Isso vale para o código do OmniVision, não para extensões. Uma extensão habilitada roda com o seu usuário
+  e pode ler e gravar no disco e usar a rede. Os `effects` do manifesto são declaração do autor, não
+  uma permissão imposta.
 - Depois de instalar os pacotes e os modelos, o uso é offline. Sem o modelo `ocr-latin`, o OCR usa o que vem no
   pacote `rapidocr`, com qualidade menor em acentos, e registra um aviso no log.
 
@@ -29,7 +32,7 @@ Caminhos padrão. Veja `CONFIGURATION.md` para mudar.
 | cache de compilação do librosa | `~/.cache/omnivision/numba/` | não é apagado por `cache clean` |
 | modelos | `~/.local/share/omnivision/models/` | com SHA-256 registrado em `<nome>.sha256` |
 | exportações sem projeto | `~/.local/share/omnivision/exports/` | ex.: `musica/`, `blender/` |
-| projetos, versões, entregas, relatórios | `~/OmniVision-Studio/Projects/<nome>/` | mídia de origem não é copiada, só referenciada |
+| projetos, versões, entregas, relatórios | `~/OmniVision-Studio/Projects/<nome>/` | a mídia de origem é referenciada, não copiada. Exceções: as exportações `pacote` (cópia em `media/`) e `davinci` (mídia convertida). Confira antes de compartilhar a pasta |
 | backups do banco e da configuração | `~/.local/share/omnivision/backups/<data>/` | `studio.db` e `config.toml` (`omnivision backup`) |
 | cópias das configurações dos clientes | `backups/<data>/` com `manifest.json` | feitas antes de cada alteração nos clientes |
 | diagnóstico de integrações | `~/.local/share/omnivision/diagnostics.json` | resultado de `capabilities --test` |
@@ -39,6 +42,14 @@ Caminhos padrão. Veja `CONFIGURATION.md` para mudar.
 
 As pastas base de cache e de dados são criadas com permissão 0700. As pastas de projeto usam
 a permissão padrão do sistema, exceto a própria pasta do projeto (0700).
+
+## Pacotes para compartilhar
+
+`export_package` troca os caminhos das fontes por referências e corta caminhos locais encontrados nos textos.
+O `.zip` ainda leva os nomes dos arquivos de origem, o nome do projeto, o briefing, as notas de versão, os
+comentários, as decisões e os nomes declarados dos participantes. A mídia só entra com `include_media`, e a
+prévia só com `include_preview`. `export_review` leva o nome do revisor, comentários e decisões.
+Abra e confira o pacote antes de enviar. O OmniVision não o envia.
 
 ## Como apagar
 

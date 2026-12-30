@@ -12,6 +12,7 @@ status fica em "instalado". Os nomes da coluna "teste" são as chaves de `TESTS`
 | FFmpeg / ffprobe | render, análise, conversão e metadados | `ffmpeg`: codifica 5 quadros H.264/AAC e lê de volta. `nvenc`: codifica com `h264_nvenc`, só com GPU | entradas de `ffmpeg_input` têm whitelist de protocolos. Algumas chamadas internas usam `-i` direto. Com NVENC falhando, o render volta para CPU |
 | whisper.cpp (`whisper-cli`) | transcrição | sem teste próprio | precisa do binário e de um modelo `ggml`. Se a GPU falhar duas vezes, usa CPU |
 | Blender | cenas 3D, motion graphics, render, exportação (glb, gltf, obj, fbx), `.blend` da timeline | `blender`: roda script em modo `-b` e lê a versão | usa a versão mais alta em `/opt/blender-*/blender`, senão o `blender` do PATH. `.blend` de terceiros abre com `--disable-autoexec` |
+| OmniVision (embutido) | MIDI original por gênero: notas, sem áudio | testado | nada além do OmniVision |
 | REAPER + SONORA | projetos `.rpp`, composição, mixagem, master, render por faixa, crítica | `reaper`: lê as faixas de um `.rpp` pelo REAPER, via SONORA | precisa do SONORA em `sonora_dir` (executável `sonora`). Sem ele, a criação musical não funciona. A análise musical funciona |
 | Krita | design em camadas, `.kra` | `krita`: só `--version` | o `.kra` é gerado em modo headless. Se falhar, use `.ora`, que o Krita abre com as camadas |
 | Inkscape | SVG para PNG, PDF e exportação por camadas | `inkscape`: converte um SVG de 20 px para PNG | usa `--actions` do Inkscape |

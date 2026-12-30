@@ -23,7 +23,8 @@ KNOWN_KEYS = {
     "transition.prefer": "lista de transições preferidas", "transition.avoid": "lista a evitar",
     "caption.style": "clean|karaoke|highlight|pop|box", "caption.density": "low|normal|high",
     "caption.size": "fator (1.0 = padrão)", "caption.font": "família", "caption.color": "#RRGGBB",
-    "caption.accent": "#RRGGBB", "pacing": "slow|medium|fast", "zoom.amount": "0 a 0.3",
+    "caption.accent": "#RRGGBB", "caption.position": "altura da legenda, 0.05 a 0.95",
+    "pacing": "slow|medium|fast", "zoom.amount": "0 a 0.3",
     "music.gain_db": "ajuste relativo", "bass.gain_db": "ajuste de grave", "music.genre": "gênero",
     "color.look": "natural|quente|frio|contrastado|cinema|pb", "color.palette": "lista de #RRGGBB",
     "duration.target_s": "segundos", "intensity": "low|medium|high",
@@ -166,8 +167,135 @@ def learn_preference(key: str, value: Any, project: str = "", domain: str = "", 
             conf = gain  # mudou de ideia: vale o mais recente, com confiança recomeçada
     else:
         conf = gain
+    if explicit and key.endswith((".prefer", ".avoid")):
+        _retract_opposite(key, value, project, domain, evidence)
     return remember("preference", key, value, project, domain, "usuário" if explicit else "inferido",
                     evidence, conf, "nova evidência")
+
+
+def undo_preference(key: str, project: str = "", domain: str = "") -> dict:
+    """Desfaz a última mudança de uma preferência no escopo: volta ao valor anterior ou, se não havia, remove."""
+    scope = scope_of(project, domain)
+    with db() as con:
+        old = con.execute("SELECT * FROM memory WHERE kind='preference' AND key=? AND scope=?", (key, scope)).fetchone()
+        if not old:
+            raise OmniError(f"Nenhuma preferência '{key}' nesse escopo.")
+        prev = con.execute("SELECT * FROM memory_history WHERE memory_id=? AND version=?",
+                           (old["id"], old["version"] - 1)).fetchone()
+        if not prev:
+            con.execute("DELETE FROM memory WHERE id=?", (old["id"],))
+            return {"key": key, "scope": scope, "removed": True}
+        con.execute("UPDATE memory SET value=?, confidence=?, version=version-1, updated=? WHERE id=?",
+                    (prev["value"], prev["confidence"], time.time(), old["id"]))
+        con.execute("DELETE FROM memory_history WHERE memory_id=? AND version=?", (old["id"], old["version"] - 1))
+    return {"key": key, "scope": scope, "removed": False, "value": json.loads(prev["value"])}
+
+
+def suggest_from_versions(project: str, approved: int, proposed: int = 1) -> dict:
+    """Compara a versão proposta com a que a pessoa aprovou (número explícito) e sugere preferências. Não grava
+    nada: confirme cada uma executando o `apply` dela; desfaça com undo_preference."""
+    from .director import SHOT_LENGTH
+    from .projects import load_timeline
+    if approved < 1 or proposed < 1 or approved == proposed:
+        raise OmniError("Informe as versões proposta e aprovada (diferentes). Silêncio não é aprovação.")
+    old, new = load_timeline(project, proposed), load_timeline(project, approved)
+    suggestions: list[dict] = []
+    one_off: list[dict] = []
+
+    def suggest(aspect: str, key: str, before: Any, after: Any, value: Any = None) -> None:
+        value = after if value is None else value
+        evidence = f"{aspect}: v{proposed} {before}; aprovada v{approved} {after}"
+        suggestions.append({"aspect": aspect, "key": key, "value": value, "before": before, "after": after,
+                            "apply": {"operation": "learn_preference", "params": {
+                                "key": key, "value": value, "project": project, "evidence": evidence}}})
+
+    def lengths(tl: dict) -> list[float]:
+        return sorted((c["out"] - c["in"]) / c.get("speed", 1) for c in tl["video"])
+
+    a, b = lengths(old), lengths(new)
+    if a and b:
+        x, y = round(a[len(a) // 2], 2), round(b[len(b) // 2], 2)
+        if abs(y - x) > 0.2 * x:
+            suggest("ritmo (plano mediano, s)", "pacing", x, y, min(SHOT_LENGTH, key=lambda k: abs(SHOT_LENGTH[k] - y)))
+        if abs(sum(b) - sum(a)) > 0.1 * sum(a):
+            suggest("duração (s)", "duration.target_s", round(sum(a), 1), round(sum(b), 1))
+
+    left = list(old["video"])
+    for c in new["video"]:
+        same = [o for o in left if o["src"] == c["src"] and min(o["out"], c["out"]) > max(o["in"], c["in"])]
+        if not same:
+            one_off.append({"aspect": "trecho incluído", "after": [c["in"], c["out"]]})
+            continue
+        o = max(same, key=lambda o: min(o["out"], c["out"]) - max(o["in"], c["in"]))
+        left.remove(o)
+        if abs(o["in"] - c["in"]) > 0.1 or abs(o["out"] - c["out"]) > 0.1:
+            one_off.append({"aspect": "ponto de corte", "before": [o["in"], o["out"]], "after": [c["in"], c["out"]]})
+    one_off += [{"aspect": "trecho removido", "before": [o["in"], o["out"]]} for o in left]
+
+    s0, s1 = old["captions"]["style"], new["captions"]["style"]
+    labels = {"position": "posição da legenda", "font": "tipografia", "size": "tamanho da legenda",
+              "style": "estilo da legenda", "density": "densidade da legenda", "color": "cor da legenda",
+              "accent": "cor de destaque"}
+    for name, aspect in labels.items():
+        if s1.get(name) is not None and s0.get(name) != s1[name]:
+            suggest(aspect, f"caption.{name}", s0.get(name), s1[name])
+    if (look := new["look"].get("preset")) and look != old["look"].get("preset"):
+        suggest("cor", "color.look", old["look"].get("preset"), look)
+
+    def zoom(tl: dict) -> float:
+        z = [max(c.get("zoom") or [1.0]) - 1 for c in tl["video"]]
+        return round(min(0.3, sum(z) / max(1, len(z))), 2)
+
+    if abs(zoom(new) - zoom(old)) >= 0.03:
+        suggest("intensidade do zoom", "zoom.amount", zoom(old), zoom(new))
+    kinds = [{c["transition"]["type"] for c in tl["video"] if c.get("transition")} for tl in (old, new)]
+    if gone := sorted(kinds[0] - kinds[1]):
+        suggest("transições", "transition.avoid", sorted(kinds[0]), sorted(kinds[1]), gone)
+
+    def music(tl: dict) -> float | None:
+        return next((t["gain_db"] for t in tl["audio"] if t["role"] == "music"), None)
+
+    for aspect, key, x, y in (("volume da música (dB)", "music.gain_db", music(old), music(new)),
+                              ("grave (dB)", "bass.gain_db", old["mix"].get("bass_db", 0), new["mix"].get("bass_db", 0))):
+        if x is not None and y is not None and abs(y - x) >= 1:
+            suggest(aspect, key, x, y, round(y - x, 1))  # preferência em dB é ajuste relativo e se soma
+    if old["mix"].get("target_lufs") != new["mix"].get("target_lufs"):
+        one_off.append({"aspect": "sonoridade (LUFS)", "before": old["mix"].get("target_lufs"),
+                        "after": new["mix"].get("target_lufs")})
+    return {"project": project, "proposed": proposed, "approved": approved, "suggestions": suggestions,
+            "one_off": one_off, "saved": False,
+            "note": "Nada foi gravado. Uma mudança isolada pode ser só correção: confirme apenas o que for preferência."}
+
+
+def _retract_opposite(key: str, value: list, project: str, domain: str, evidence: str) -> None:
+    """Mudou de ideia: o valor sai da lista contrária do mesmo escopo (o histórico guarda o que havia)."""
+    base, side = key.rsplit(".", 1)
+    other = f"{base}.{'avoid' if side == 'prefer' else 'prefer'}"
+    with db() as con:
+        old = con.execute("SELECT * FROM memory WHERE kind='preference' AND key=? AND scope=?",
+                          (other, scope_of(project, domain))).fetchone()
+    if old and set(map(str, value)) & set(map(str, before := json.loads(old["value"]))):
+        remember("preference", other, [v for v in before if v not in value], project, domain, old["source"],
+                 evidence, old["confidence"], "opinião contrária")
+
+
+def _domain_of(project: str) -> str:
+    """Domínio do projeto registrado; vazio se o projeto não existir."""
+    from .projects import manifest
+    try:
+        return manifest(project).get("domain", "")
+    except OmniError:
+        return ""
+
+
+# palavras que descrevem o que a pessoa quer; recusadas, não viram preferência ("não quero legenda discreta")
+_WANTED = r"discret|limpa|simples|karaoke|palavra por palavra|quente|\bfri[oa]|contrastad|mais contraste|preto e branco"
+_REFUSAL = r"\b(nao (quero|use|usa|usar|faca|coloque|deixe)|nunca|sem|evite|evitar|pare de)\b"
+
+
+def _refused(t: str, value_match: str) -> bool:
+    """A recusa vale na mesma oração em que aparece a palavra."""
+    return any(re.search(rf"{_REFUSAL}[^.;,]*?({value_match})", clause) for clause in re.split(r"[.;,]| mas ", t))
 
 
 def parse_feedback(text: str) -> list[tuple[str, Any]]:
@@ -180,7 +308,10 @@ def parse_feedback(text: str) -> list[tuple[str, Any]]:
         if names and ("transic" in t or "efeito" in t or "use" in t or "usa" in t):
             found.append(("transition.avoid" if negative else "transition.prefer", names))
     for pattern, key, value in RULES:
-        if re.search(pattern, t) and key not in [k for k, _ in found]:
+        if (m := re.search(pattern, t)) and key not in [k for k, _ in found]:
+            wanted = list(re.finditer(_WANTED, m[0]))  # a última é a que a regra casou (o ".*" é guloso)
+            if wanted and _refused(t, re.escape(wanted[-1][0])):
+                continue
             found.append((key, value))
     return found
 
@@ -191,6 +322,8 @@ def register_feedback(text: str, project: str = "", domain: str = "", target: st
     'nos próximos', ou a repetição em outro projeto, ampliam para o domínio/global."""
     if not text.strip() and not preferences:
         raise OmniError("Feedback vazio.")
+    if project and not domain:
+        domain = _domain_of(project)  # sem isto, "sempre" num projeto profissional valeria também no pessoal
     pairs = list((preferences or {}).items()) or parse_feedback(text)
     fb = remember("feedback", target or project or "geral", {"text": text, "rating": rating,
                   "preferences": dict(pairs)}, project, domain, "usuário", text, 1.0)
@@ -201,7 +334,7 @@ def register_feedback(text: str, project: str = "", domain: str = "", target: st
             learned.append(learn_preference(key, value, project=project, evidence=text))
         if not project or broad:
             learned.append(learn_preference(key, value, domain=domain, evidence=text))
-        elif _seen_in_other_projects(key, value, project):
+        elif _seen_in_other_projects(key, value, project, domain):
             learned.append(learn_preference(key, value, domain=domain, explicit=False,
                                             evidence=f"repetida em mais de um projeto; última: {text}"))
     return {"feedback_id": fb["id"],
@@ -210,11 +343,12 @@ def register_feedback(text: str, project: str = "", domain: str = "", target: st
                     f"com chaves como: {', '.join(list(KNOWN_KEYS)[:8])}..."}
 
 
-def _seen_in_other_projects(key: str, value: Any, project: str) -> bool:
+def _seen_in_other_projects(key: str, value: Any, project: str, domain: str) -> bool:
     with db() as con:
-        rows = con.execute("SELECT value FROM memory WHERE kind='preference' AND key=? AND scope LIKE 'project:%'"
-                           " AND scope<>?", (key, scope_of(project))).fetchall()
-    values = [json.loads(r["value"]) for r in rows]
+        rows = con.execute("SELECT value, project FROM memory WHERE kind='preference' AND key=?"
+                           " AND scope LIKE 'project:%' AND scope<>?", (key, scope_of(project))).fetchall()
+    # projeto de outro domínio não conta como repetição
+    values = [json.loads(r["value"]) for r in rows if _domain_of(r["project"]) in ("", domain)]
     if isinstance(value, list) or key in LIST_KEYS:
         want = value if isinstance(value, list) else [value]
         return any(set(map(str, want)) & set(map(str, v)) for v in values)
@@ -228,18 +362,18 @@ def get_profile(project: str = "", domain: str = "", min_confidence: float = 0.3
     scopes = ["global"] + ([scope_of("", domain)] if domain else []) + ([scope_of(project)] if project else [])
     prefs: dict[str, dict] = {}
     with db() as con:
-        for scope in scopes:
-            for r in con.execute("SELECT * FROM memory WHERE kind='preference' AND scope=? AND confidence>=?",
+        for scope in scopes:  # DESC: ".prefer" antes de ".avoid", então no mesmo escopo evitar vence
+            for r in con.execute("SELECT * FROM memory WHERE kind='preference' AND scope=? AND confidence>=?"
+                                 " ORDER BY key DESC",
                                  (scope, min_confidence)):
-                value = json.loads(r["value"])
-                if r["key"] in LIST_KEYS and r["key"] in prefs:
-                    value = prefs[r["key"]]["value"] + [v for v in value if v not in prefs[r["key"]]["value"]]
-                prefs[r["key"]] = {"value": value, "scope": scope, "confidence": round(r["confidence"], 2)}
-    # o que se evita vence o que se prefere
-    for base in {k.rsplit(".", 1)[0] for k in prefs if k.endswith(".avoid")}:
-        if f"{base}.prefer" in prefs:
-            avoid = prefs[f"{base}.avoid"]["value"]
-            prefs[f"{base}.prefer"]["value"] = [v for v in prefs[f"{base}.prefer"]["value"] if v not in avoid]
+                value, key = json.loads(r["value"]), r["key"]
+                if key.endswith((".prefer", ".avoid")):  # o escopo mais específico desfaz o contrário do mais amplo
+                    base, side = key.rsplit(".", 1)
+                    if other := prefs.get(f"{base}.{'avoid' if side == 'prefer' else 'prefer'}"):
+                        other["value"] = [v for v in other["value"] if v not in value]
+                if key in LIST_KEYS and key in prefs:
+                    value = prefs[key]["value"] + [v for v in value if v not in prefs[key]["value"]]
+                prefs[key] = {"value": value, "scope": scope, "confidence": round(r["confidence"], 2)}
     return {"scopes": scopes, "preferences": prefs}
 
 

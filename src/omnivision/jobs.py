@@ -111,10 +111,11 @@ def _alive(pid: int | None) -> bool:
 
 
 def recover() -> int:
-    """Tarefas cujo processo morreu voltam para a fila (ou ficam 'interrupted' após 2 tentativas)."""
+    """Tarefas cujo processo morreu voltam para a fila (ou ficam 'interrupted' após 2 tentativas).
+    As `dist:*` têm posse com prazo própria (distributed.py) e ficam de fora aqui e em `_claim`."""
     n = 0
     with db() as con:
-        for r in con.execute("SELECT * FROM jobs WHERE status='running'").fetchall():
+        for r in con.execute("SELECT * FROM jobs WHERE status='running' AND operation NOT LIKE 'dist:%'").fetchall():
             if not _alive(r["pid"]):
                 again = r["attempts"] < MAX_ATTEMPTS and not r["cancel"]
                 con.execute("UPDATE jobs SET status=?, pid=NULL, error=?, updated=? WHERE id=?",
@@ -219,7 +220,8 @@ def ensure_worker() -> bool:
 def _claim() -> dict | None:
     """Pega a próxima tarefa pronta: dependências concluídas, maior prioridade, mais antiga."""
     with db() as con:
-        rows = con.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY priority, created, rowid").fetchall()
+        rows = con.execute("SELECT * FROM jobs WHERE status='queued' AND operation NOT LIKE 'dist:%'"
+                           " ORDER BY priority, created, rowid").fetchall()
         for r in rows:
             deps = json.loads(r["depends"])
             states = [con.execute("SELECT status FROM jobs WHERE id=?", (d,)).fetchone() for d in deps]
@@ -329,8 +331,8 @@ def work(idle: float = 3.0) -> int:
                 last = time.monotonic()
             else:
                 time.sleep(0.25)
-        if done:
-            trim_cache()
     finally:
         lock.close()
+    if done:  # só depois de soltar a vaga: um job enviado durante a limpeza precisa de um executor novo que consiga entrar
+        trim_cache()
     return done

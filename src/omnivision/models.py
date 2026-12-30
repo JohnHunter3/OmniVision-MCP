@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
+import json
+import shutil
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -108,6 +112,52 @@ def status() -> list[dict]:
             for n, (_u, _f, desc, lic, mb, g) in CATALOG.items()]
 
 
+def _download(name: str, url: str, size_mb: int, progress) -> Path:
+    """Baixa para `.partial/<nome>.part` e continua de onde parou quando o servidor confirma que o arquivo é o mesmo."""
+    free = shutil.disk_usage(config().models_dir).free / 1024**3
+    if free - size_mb / 1024 < config().min_free_disk_gb:
+        raise OmniError(f"Espaço em disco insuficiente para {name}: {free:.1f} GB livres, {size_mb} MB a baixar, mínimo "
+                        f"a manter {config().min_free_disk_gb} GB. Nada foi baixado.")
+    folder = config().models_dir / ".partial"
+    folder.mkdir(exist_ok=True)
+    part, meta = folder / f"{name}.part", folder / f"{name}.json"
+    headers, have = {}, part.stat().st_size if part.is_file() else 0
+    if have:
+        try:
+            saved = json.loads(meta.read_text())
+        except (OSError, ValueError):
+            saved = {}
+        if saved.get("url") == url and saved.get("validator"):
+            headers = {"Range": f"bytes={have}-", "If-Range": saved["validator"]}
+    try:
+        try:
+            resp = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 416:  # o parcial não cabe mais no arquivo do servidor
+                raise
+            headers, resp = {}, urllib.request.urlopen(url, timeout=60)
+        with resp:
+            resumed = bool(headers) and resp.status == 206 and resp.headers.get("Content-Range", "").startswith(f"bytes {have}-")
+            if resp.status == 206 and not resumed:
+                raise OmniError(f"O servidor devolveu um trecho inesperado de {name}; rode de novo.")
+            length = int(resp.headers.get("Content-Length") or 0)
+            total = length + (have if resumed else 0)
+            if resumed:
+                progress(f"Retomando {name} a partir de {have / 1e6:.1f} MB...")
+            else:
+                if have:
+                    progress(f"Não é possível retomar {name} (o servidor não continua ou o arquivo mudou): baixando do início.")
+                meta.write_text(json.dumps({"url": url, "validator": resp.headers.get("ETag") or resp.headers.get("Last-Modified")}))
+            with part.open("ab" if resumed else "wb") as out:
+                while chunk := resp.read(1 << 20):
+                    out.write(chunk)
+    except (OSError, http.client.HTTPException) as exc:
+        raise OmniError(f"Download incompleto de {name} ({type(exc).__name__}). Rode de novo para continuar.") from exc
+    if length and part.stat().st_size != total:
+        raise OmniError(f"Download incompleto de {name}. Rode de novo para continuar.")
+    return part
+
+
 def install(name: str, progress=lambda msg: None) -> Path:
     if name not in CATALOG:
         raise OmniError(f"Modelo desconhecido: {name}. Opções: {', '.join(CATALOG)}")
@@ -116,19 +166,16 @@ def install(name: str, progress=lambda msg: None) -> Path:
         if existing := path_of(name):
             return existing
         progress(f"Baixando {name}...")
+        part = _download(name, url, CATALOG[name][4], progress)
         with tempfile.TemporaryDirectory(dir=config().models_dir) as tmp:
-            part = Path(tmp) / "download"
             sha = hashlib.sha256()
-            with urllib.request.urlopen(url, timeout=60) as resp, part.open("wb") as out:
-                expected = int(resp.headers.get("Content-Length") or 0)
-                while chunk := resp.read(1 << 20):
-                    out.write(chunk)
+            with part.open("rb") as fh:
+                while chunk := fh.read(1 << 20):
                     sha.update(chunk)
-            if expected and part.stat().st_size != expected:
-                raise OmniError(f"Download incompleto de {name}.")
             pin = config().models_dir / f"{name}.sha256"
             expected_sha = SHA256.get(name) or (pin.read_text().split()[0] if pin.is_file() else None)
             if expected_sha and expected_sha != sha.hexdigest():
+                part.unlink()  # corrompido: a próxima tentativa começa limpa
                 raise OmniError(f"Checksum de {name} difere do registrado; abortado.")
             target = config().models_dir / filename
             if url.endswith(".tar.bz2"):
@@ -138,4 +185,8 @@ def install(name: str, progress=lambda msg: None) -> Path:
             else:
                 part.rename(target)
             pin.write_text(sha.hexdigest() + f"  {filename}\n")
+            part.unlink(missing_ok=True)
+            (part.parent / f"{name}.json").unlink(missing_ok=True)
+            if not any(part.parent.iterdir()):
+                part.parent.rmdir()
         return target

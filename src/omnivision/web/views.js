@@ -2,6 +2,7 @@
 import { h, api, run, enqueue, fill, lazy, head, panel, field, badge, action, table, meter, empty, toast, thumbUrl, mediaUrl, baseName, STATUS } from "./ui.js";
 import { result, preview } from "./results.js";
 import { watch, progress, controls, isOpen } from "./jobs.js";
+import { momentSearch, editor } from "./editor.js";
 
 const gb = mb => `${(mb / 1024).toFixed(1)} GB`;
 const degrees = t => t ? `${Math.round(t)} °C` : "sem sensor";
@@ -100,17 +101,20 @@ function projectDetail(root, id) {
             return queue("export_project", { project: p.id, formats: chosen }, true);
           }))]
         : empty("Sem timeline ainda. ", h("a", { href: "#/estudio/project/start_edit" }, "Fazer a primeira montagem (start_edit)"))),
+      hasTimeline && panel("Ajustar trechos e legendas", editor(p.id, p.timeline_version, () => load())),
       live,
-      panel("Prévias e entregas", videos.length ? h("div", { class: "media-grid" }, videos.map(f => preview(abs(f))))
+      panel("Prévias e entregas", videos.length ? h("div", { class: "media-grid" }, videos.map(f => preview(abs(f), f)))
         : empty("Nada renderizado ainda.")),
       h("div", { class: "cols" },
         panel("Versões", p.versions.length ? table(["Versão", "Nota", "Quando", ""], [...p.versions].reverse().map(v => [
           `v${v.version}`, v.note || "—", (v.at || "").replace("T", " "),
-          v.version === p.timeline_version ? h("span", { class: "muted" }, "atual") : action("Restaurar", async () => {
-            await run("restore_version", { project: p.id, version: v.version });
-            toast(`v${v.version} restaurada como nova versão.`);
-            await load();
-          })]), "Versões") : empty("Nenhuma versão salva.")),
+          h("div", { class: "actions start" },
+            action("Prévia", () => queue("render_preview", { project: p.id, version: v.version }, true)),
+            v.version === p.timeline_version ? h("span", { class: "muted" }, "atual") : action("Restaurar", async () => {
+              await run("restore_version", { project: p.id, version: v.version });
+              toast(`v${v.version} restaurada como nova versão.`);
+              await load();
+            }))]), "Versões") : empty("Nenhuma versão salva.")),
         panel("Fontes", p.sources.length ? h("ul", { class: "list" }, p.sources.map(s => h("li", null,
           h("span", { class: "path", title: s.path }, baseName(s.path)), badge(s.state)))) : empty("Sem fontes registradas."))),
       h("div", { class: "cols" },
@@ -169,7 +173,7 @@ export function library(root) {
           const d = await run("find_duplicates");
           live.replaceChildren(d.groups.length ? result(d) : empty("Nenhum arquivo duplicado."));
         }))),
-    panel("Resultados", results));
+    panel("Resultados", results), momentSearch());
   status();
   search();
 }

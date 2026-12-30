@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 
 from . import captions
-from .core import OmniError, ffmpeg_input, heavy_slot, report, run, tool, write_atomic
+from .core import IMAGE_EXT, OmniError, ffmpeg_input, heavy_slot, report, run, safe_path, tool, write_atomic
 from .media import get_metadata
 from .timeline import to_otio, validate
 
@@ -74,20 +74,27 @@ def export(tl: dict, folder: Path, name: str) -> dict:
             run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", "-ss", f"{a:.4f}", "-t", f"{b - a:.4f}", *ffmpeg_input(Path(src)), *codec,
                  "-c:a", "pcm_s16le", "-ar", "48000", str(out)], timeout=3600)
             made[src] = out
+    stills = dict.fromkeys(c["src"] for c in [*tl["video"], *tl["overlays"]] if Path(c["src"]).suffix.lower() in IMAGE_EXT)
+    for i, src in enumerate(stills, len(made) + 1):  # imagens vão junto: a pasta se basta
+        stills[src] = media / f"{i:02d}_{Path(src).stem[:60]}{Path(src).suffix.lower()}"
+        shutil.copy2(safe_path(src), stills[src])
     for c in [*tl["video"], *tl["overlays"], *tl["audio"]]:
         if c["src"] in made:
             shift, total = spans[c["src"]][0], get_metadata(str(made[c["src"]]), True)["duration_s"]
             c["src"], c["in"], c["out"] = str(made[c["src"]]), round(c["in"] - shift, 4), round(min(total, c["out"] - shift), 4)
+    for c in [*tl["video"], *tl["overlays"]]:
+        if c["src"] in stills:
+            c["src"] = str(stills[c["src"]])
     tl = validate(tl)
     otio = folder / "timeline.otio"
     to_otio(tl, otio)
     srt = folder / "legendas.srt"
     if tl["captions"]["words"]:
         write_atomic(srt, captions.render(tl["captions"]["words"], "srt", tl["width"], tl["height"], tl["captions"]["style"]))
-    data = {"name": name, "otio": str(otio), "media": [str(p) for p in made.values()], "srt": str(srt) if srt.exists() else "",
+    data = {"name": name, "otio": str(otio), "media": [str(p) for p in [*made.values(), *stills.values()]], "srt": str(srt) if srt.exists() else "",
             "settings": {"timelineResolutionWidth": tl["width"], "timelineResolutionHeight": tl["height"], "timelineFrameRate": f"{tl['fps']:g}"},
             "markers": [{"frame": round(m["t"] * tl["fps"]), "name": m["name"]} for m in tl["markers"]]}
     script = folder / "montar_no_resolve.py"
     write_atomic(script, SCRIPT.format(me=str(script), data=json.dumps(data, ensure_ascii=False)))
-    return {"folder": str(folder), "script": str(script), "otio": str(otio), "media": len(made),
+    return {"folder": str(folder), "script": str(script), "otio": str(otio), "media": len(made) + len(stills),
             "console": f"exec(open({str(script)!r}).read())"}

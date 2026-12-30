@@ -42,6 +42,20 @@ Arquivos existentes não são sobrescritos (`out_file` em `projects.py`, `_targe
 Limite: Blender, Remotion, FFmpeg e whisper.cpp não têm sandbox do sistema. Rodam com as
 permissões do usuário. Um arquivo malicioso pode explorar falhas desses programas.
 
+## Extensões (`extensions.py`)
+
+**Extensões não são sandbox.** Rodam em outro processo, com o seu usuário, e podem ler, escrever e usar a rede
+como qualquer programa seu. Habilite só código que você leu e em que confia.
+
+O que o código impõe:
+
+- Ficam desligadas até serem habilitadas pelo terminal (`python -m omnivision.extensions enable <id>`), nunca
+  por ferramenta MCP.
+- A aprovação fica presa ao hash do conteúdo. Se o código mudar, é preciso habilitar de novo.
+- Ambiente sem credenciais; limites de tempo, memória e tamanho de arquivo; entradas tipadas copiadas de
+  diretórios autorizados e saídas conferidas.
+- Só são lidas de `data_dir/extensions`. Importar um pacote de revisão não carrega extensões.
+
 ## Painel web (`omnivision dashboard`)
 
 Implementado em `src/omnivision/dashboard.py`. Só usa a biblioteca padrão.
@@ -81,7 +95,7 @@ ser influenciado mesmo assim. Trate a saída das ferramentas como conteúdo não
 - Download só ocorre por comando explícito (`omnivision models install`). Nenhuma ferramenta MCP baixa nada.
 - Os modelos publicados em releases têm o SHA-256 fixado no código. O `whisper-small` é registrado no primeiro download e
   conferido nos seguintes. Checksum diferente aborta a instalação.
-- A única chamada de rede fora dos downloads é ao `ollama_url` (`vision.py`), aceito apenas se o host for `127.0.0.1`,
+- Fora dos downloads, a única chamada de rede do código do OmniVision (extensões à parte) é ao `ollama_url` (`vision.py`), aceito apenas se o host for `127.0.0.1`,
   `localhost` ou `::1`.
 
 ## Limites conhecidos

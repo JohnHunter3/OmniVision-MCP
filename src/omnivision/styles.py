@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from .core import OmniError, report, safe_path
+from .core import OmniError, content_id, report, safe_path
 from .media import get_metadata
 from .store import db, dumps
 from .timeline import LOOKS, TRANSITIONS, layout, summary, validate
@@ -52,9 +52,15 @@ def analyze_reference(path: str, aspects: list[str] | None = None) -> dict:
 
 def extract_style(path: str, name: str = "") -> dict:
     """Transforma a análise da referência num estilo aplicável. name: também salva com esse nome."""
-    r = analyze_reference(path)
+    st = _style_from(analyze_reference(path), name or Path(path).stem)
+    if name:
+        save_style(name, st)
+    return st
+
+
+def _style_from(r: dict, name: str) -> dict:
     e, c, t, s = r["editing"], r["color"], r["typography"], r["sound"]
-    st: dict[str, Any] = {"name": name or Path(path).stem, "source": r["path"],
+    st: dict[str, Any] = {"name": name, "source": r["path"],
                           "format": {"width": r["resolution"][0], "height": r["resolution"][1], "fps": r["fps"]}}
     tech = e["techniques"]
     cuts = sum(tech.values()) or 1
@@ -88,6 +94,35 @@ def extract_style(path: str, name: str = "") -> dict:
     st["audio"] = {"lufs": (s.get("loudness") or {}).get("integrated_lufs"), "sfx_per_minute":
                    round(sum(s.get("counts", {}).values()) * 60 / max(1, r["duration_s"]), 1), "music_sync": sync}
     st["note"] = "Estimado da imagem e do som finais; não são os parâmetros do projeto original."
+    return st
+
+
+def reference_profile(path: str, authorized: bool = False, name: str = "") -> dict:
+    """Características mensuráveis de uma referência autorizada (ritmo, cortes, proporções, paleta, volume),
+    com unidade, origem e confiança. Não guarda caminho, texto, trecho nem música. authorized: você tem permissão."""
+    if authorized is not True:
+        raise OmniError("Confirme que a referência pode ser estudada (authorized=true).")
+    r = analyze_reference(path)
+    st = _style_from(r, name or "referência")
+    del st["source"]
+    st.get("audio", {}).pop("music_sync", None)
+    st["reference_id"] = content_id(Path(r["path"]))  # só para nunca usá-la como material
+    p, shots = r["editing"]["pacing"], r["editing"]["shots"]
+    lufs = st["audio"].get("lufs")
+    if lufs is None or lufs < -60:
+        lufs = None
+        del st["audio"]
+    w, h = r["resolution"]
+    values = {"shot_median_s": (p["shot_median_s"], "s", "cortes detectados", .7),
+              "shot_min_s": (p["shot_min_s"], "s", "cortes detectados", .7),
+              "shot_max_s": (p["shot_max_s"], "s", "cortes detectados", .7),
+              "cuts_per_minute": (p["cuts_per_minute"], "cortes/min", "cortes detectados", .7),
+              "aspect_ratio": (round(w / h, 3), "largura/altura", "metadados", 1.0),
+              "palette": (st["color"]["palette"], "hex", "quadros amostrados", .8),
+              "lufs": (lufs, "LUFS", "áudio medido", .9)}
+    st["measured"] = {k: {"value": v, "unit": u, "origin": o, "confidence": c} for k, (v, u, o, c) in values.items() if v is not None}
+    st["missing"] = [k for k, v in values.items() if v[0] is None]
+    st["evidence"] = [[round(s["start"], 2), round(s["end"], 2)] for s in shots[:40]]
     if name:
         save_style(name, st)
     return st
@@ -198,13 +233,14 @@ def apply_style(timeline: dict, style: str | dict, aspects: list[str] | None = N
                 domain: str = "", match_reference_color: bool = False) -> dict:
     """Aplica um estilo a uma timeline existente. Preferências "evitar" do usuário vencem o estilo.
     match_reference_color: cria uma LUT por clipe principal a partir da referência (se o arquivo existir)."""
-    from .director import _split_on_words
+    from .director import _split_on_words, caption_preferences
     from .memory import get_profile, pref
     st, tl = _resolve(style), validate(copy.deepcopy(timeline))
     wanted, changes = aspects or list(ASPECTS), []
     if bad := set(wanted) - set(ASPECTS):
         raise OmniError(f"Aspectos desconhecidos: {', '.join(bad)}. Opções: {', '.join(ASPECTS)}")
-    avoid = pref(get_profile(project, domain), "transition.avoid", [])
+    profile = get_profile(project, domain)
+    avoid = pref(profile, "transition.avoid", [])
     if "pacing" in wanted and (shot := st.get("pacing", {}).get("shot_median_s")):
         before, clips = len(tl["video"]), []
         words = tl["captions"]["words"]
@@ -265,7 +301,7 @@ def apply_style(timeline: dict, style: str | dict, aspects: list[str] | None = N
             changes.append(f"cor: {co.get('look', 'natural')}")
     if "captions" in wanted and st.get("captions"):
         keep = {k: v for k, v in tl["captions"]["style"].items() if k in ("font", "style")}
-        tl["captions"]["style"] = keep | st["captions"]
+        tl["captions"]["style"] = keep | st["captions"] | caption_preferences(profile)
         changes.append("legendas no estilo da referência")
     if "audio" in wanted and (l := st.get("audio", {}).get("lufs")):
         tl["mix"]["target_lufs"] = float(np.clip(l, -18, -11))

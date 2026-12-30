@@ -120,34 +120,63 @@ def _iou(a: list[float], b: list[float]) -> float:
     return inter / (a[2] * a[3] + b[2] * b[3] - inter + 1e-9)
 
 
+def _predict(track: dict, pts: float) -> list[float]:
+    """Posição esperada em `pts`, supondo a velocidade dos dois últimos pontos."""
+    x, y, w, h = track["last_bbox"]
+    if len(track["points"]) > 1:
+        (t0, x0, y0, w0, h0), (t1, x1, y1, w1, h1) = track["points"][-2:]
+        if t1 > t0:
+            k = (pts - t1) / (t1 - t0)
+            x += k * (x1 + w1 / 2 - x0 - w0 / 2)
+            y += k * (y1 + h1 / 2 - y0 - h0 / 2)
+    return [x, y, w, h]
+
+
+def _associate(tracks: list[dict], found: list[dict], pts: float, max_gap: float) -> dict[int, int]:
+    """Pares detecção -> trilha, do maior IoU para o menor: primeiro contra a posição
+    prevista (cruzamentos), depois contra a última vista (quem parou ou voltou)."""
+    match: dict[int, int] = {}
+    for where in (lambda tr: _predict(tr, pts), lambda tr: tr["last_bbox"]):
+        pairs = [(_iou(where(tr), o["bbox"]), i, j) for i, tr in enumerate(tracks)
+                 for j, o in enumerate(found) if tr["label"] == o["label"] and pts - tr["end"] <= max_gap]
+        for score, i, j in sorted(pairs, reverse=True):
+            if score >= 0.25 and j not in match and i not in match.values():
+                match[j] = i
+    return match
+
+
 def track_objects(path: str, start: float = 0.0, end: float | None = None, interval: float = 0.5,
                   max_frames: int = 60) -> dict:
     p = safe_path(path)
 
     def compute(_a: Path) -> dict:
         tracks: list[dict] = []
+        times = _times(str(p), max_frames, start, end, interval)
         with heavy_slot():
-            for t in _times(str(p), max_frames, start, end, interval):
+            for t in times:
                 current_job.get().check()
                 img, pts = load_frame(str(p), t, 960)
-                used: set[int] = set()
-                for o in detect_in_image(img):
-                    cands = [(_iou(tr["last_bbox"], o["bbox"]), i) for i, tr in enumerate(tracks)
-                             if i not in used and tr["label"] == o["label"]
-                             and pts - tr["end"] <= interval * 2.5]
-                    score, i = max(cands, default=(0.0, -1))
-                    if score >= 0.25:
+                found = detect_in_image(img)
+                match = _associate(tracks, found, pts, interval * 2.5)
+                for j, o in enumerate(found):
+                    if (i := match.get(j)) is not None:
                         tracks[i].update(end=pts, last_bbox=o["bbox"])
                         tracks[i]["points"].append([pts, *o["bbox"]])
-                        used.add(i)
                     else:
                         tracks.append({"id": len(tracks) + 1, "label": o["label"], "start": pts, "end": pts,
                                        "last_bbox": o["bbox"], "points": [[pts, *o["bbox"]]]})
-                        used.add(len(tracks) - 1)
         for tr in tracks:
             del tr["last_bbox"]
-        return {"tracks": [t for t in tracks if len(t["points"]) > 1 or len(tracks) <= 10],
-                "method": "associação por IoU entre quadros amostrados"}
+        result = {"tracks": [t for t in tracks if len(t["points"]) > 1 or len(tracks) <= 10],
+                  "method": "associação por IoU entre quadros amostrados"}
+        if len(times) < max_frames:  # coube tudo
+            return result
+        stop = get_metadata(str(p)).get("duration_s", 0.0)
+        stop = min(end, stop) if end is not None else stop
+        if stop - times[-1] > interval * 1.5:  # nunca cortar calado
+            result |= {"analyzed_until_s": times[-1], "note": f"Analisado só até {times[-1]:.1f} s de {stop:.1f} s: "
+                       "aumente max_frames ou interval, ou peça o trecho com start/end."}
+        return result
 
     return cached(p, "tracks", {"s": start, "e": end, "i": interval, "n": max_frames}, compute)[0]
 

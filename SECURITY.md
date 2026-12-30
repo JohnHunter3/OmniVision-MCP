@@ -23,5 +23,6 @@ The dependency audit ignores only this ID. The audit is therefore **not** clean 
 ## What the server enforces
 
 Path allow and deny lists, output only inside OmniVision folders, no shell, process timeouts and cancellation, loopback-only
-HTTP with a bearer token. Details and known limits, in Portuguese: [docs/SECURITY.md](docs/SECURITY.md).
+HTTP with a bearer token. Local extensions are **not sandboxed**: once enabled, they run as your user with access to your
+disk and network. Details and known limits, in Portuguese: [docs/SECURITY.md](docs/SECURITY.md).
 There has been no independent security audit.

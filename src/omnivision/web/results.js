@@ -6,12 +6,12 @@ const KIND = [[/\.(mp4|mov|mkv|webm|m4v|ogv)$/i, "video"], [/\.(wav|mp3|flac|m4a
 const FILE = /^\/.+\.[a-z0-9]{2,8}$/i;
 const START = ["t", "start", "time", "time_s", "at", "start_s"];
 
-export function preview(path) {
+export function preview(path, name = baseName(path)) {
   const kind = KIND.find(([re]) => re.test(path))?.[1];
   const src = mediaUrl(path);
   const el = kind === "img" ? h("img", { src, alt: baseName(path), loading: "lazy" })
     : kind ? h(kind, { src, controls: true, preload: "metadata", "aria-label": baseName(path) }) : null;
-  return h("figure", { class: "preview" }, el, h("figcaption", null, h("span", { class: "path", title: path }, baseName(path)),
+  return h("figure", { class: "preview" }, el, h("figcaption", null, h("span", { class: "path", title: path }, name),
     h("a", { href: mediaUrl(path, true), download: baseName(path) }, "Baixar")));
 }
 
@@ -67,7 +67,7 @@ function section(data, depth) {
     // série [tempo, valor]
     if (data.length > 12 && data.every(v => Array.isArray(v) && v.length === 2 && v.every(n => typeof n === "number")))
       return spark(data.map(v => v[1]));
-    if (data.every(scalar)) return data.every(v => typeof v === "string" && FILE.test(v)) ? data.slice(0, 12).map(preview)
+    if (data.every(scalar)) return data.every(v => typeof v === "string" && FILE.test(v)) ? data.slice(0, 12).map(v => preview(v))
       : h("ul", { class: "chips" }, data.slice(0, 200).map(v => h("li", null, fmt(v))));
     const cols = [...new Set(data.slice(0, 50).flatMap(r => isObj(r) ? Object.keys(r) : ["valor"]))].slice(0, 9);
     const rows = data.slice(0, 100).map(r => cols.map(c => {

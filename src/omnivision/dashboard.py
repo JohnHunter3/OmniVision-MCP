@@ -23,6 +23,8 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import __version__, capabilities, jobs, models, ops, perf, projects
 from .core import IMAGE_EXT, MEDIA_EXT, VIDEO_EXT, OmniError, cache_status, config, log, safe_path
+from .media import get_metadata
+from .timeline import duration, layout, validate
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 1 << 20
@@ -32,13 +34,14 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' 
 # Executadas na hora (POST /api/run). Todo o resto vai para a fila.
 QUERIES = {"get_metadata", "get_project", "list_projects", "get_edit", "library_status", "search_assets", "find_duplicates",
            "get_creative_profile", "explain_preference", "recall", "models_status", "cache_status", "list_integrations",
-           "list_plugins", "list_styles", "get_style", "providers", "list_backups"}
+           "list_plugins", "list_styles", "get_style", "providers", "list_backups", "search_content", "load_timeline"}
 # alterações rápidas acionadas por um botão; as destrutivas exigem {"confirm": true}
 ACTIONS = {"restore_version", "register_feedback", "forget", "forget_folder", "tag_asset", "cache_clean"}
 DESTRUCTIVE = {"forget", "forget_folder", "cache_clean"}
 # entregas que o próprio OmniVision grava e que podem ser baixadas (nunca exibidas como documento)
 ARTIFACTS = {".json", ".csv", ".md", ".txt", ".edl", ".otio", ".mlt", ".kdenlive", ".mid", ".svg", ".blend", ".lua", ".zip"}
 _thumbs = threading.BoundedSemaphore(2)
+_saving = threading.Lock()  # confere a revisão e grava sem que outro cliente do painel entre no meio
 
 
 class HttpError(Exception):
@@ -111,6 +114,78 @@ def submit_job(body: dict) -> dict:
     if ops.ALIASES.get(operation, operation) in ops.REGISTRY["jobs"]:
         raise HttpError(403, "Operações de fila não podem ser enfileiradas.")
     return jobs.submit(operation, params, _int(str(body.get("priority") or ""), 5, 1, 9))
+
+
+# --------------------------------------------------------------------------------- jornada
+def clip_project(body: dict) -> dict:
+    """Projeto novo com um único trecho de um vídeo local; a timeline é conferida antes de criar a pasta."""
+    name, path = str(body.get("name") or "").strip(), str(body.get("path") or "")
+    if not name:
+        raise OmniError("Informe o nome do projeto.")
+    src = safe_path(path, VIDEO_EXT)
+    meta = get_metadata(str(src))
+    video = meta.get("video") or {}
+    tl = validate({"name": name, "fps": min(120, max(1, video.get("fps") or 30)), "width": min(4096, video.get("width") or 1080),
+                   "height": min(4096, video.get("height") or 1920),
+                   "video": [{"src": str(src), "in": body.get("start", 0), "out": body.get("end", meta.get("duration_s", 0))}]})
+    pid = ops.run("create_project", {"name": name, "sources": [str(src)]})["project"]
+    return ops.run("save_timeline", {"project": pid, "tl": tl, "note": "trecho escolhido no painel"})
+
+
+def correct_timeline(project: str, body: dict) -> dict:
+    """Ajusta entrada/saída de clipes e palavras das legendas sobre a revisão que o navegador leu (409 se mudou).
+    O navegador nunca envia caminhos: a timeline parte sempre da versão salva."""
+    with _saving:
+        current = projects.manifest(project)["timeline_version"]
+        if body.get("base_version") != current:
+            raise HttpError(409, f"O projeto mudou (agora na v{current}). Recarregue antes de salvar; nada foi gravado.")
+        old = projects.load_timeline(project)
+        clips, words = [dict(c) for c in old["video"]], [dict(w) for w in old["captions"]["words"]]
+        try:
+            trimmed = False
+            for change in body.get("clips") or []:
+                i = int(change["index"])
+                if not 0 <= i < len(clips):
+                    raise OmniError("Clipe inexistente.")
+                a, b = float(change["in"]), float(change["out"])
+                trimmed |= (a, b) != (clips[i]["in"], clips[i]["out"])
+                clips[i] |= {"in": a, "out": b}
+            for key, text in (body.get("words") or {}).items():
+                i = int(key)
+                if not 0 <= i < len(words):
+                    raise OmniError("Palavra inexistente.")
+                words[i]["w"] = str(text).strip()
+            words = [w for w in words if w["w"]]
+            add = body.get("add")
+            add = (str(add["text"]).split(), float(add["start"]), float(add["end"])) if add else None
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise OmniError("Correção inválida: confira os números e os campos enviados.") from None
+        tl = old | {"video": clips}
+        new = validate(tl | {"captions": {"style": old["captions"]["style"], "words": []}})
+        if trimmed:
+            words = _remap(old, new, words)
+        if add and add[0]:
+            text, start, end = add
+            if not 0 <= start < end <= duration(new) + 1e-3:
+                raise OmniError(f"A legenda deve caber entre 0 e {duration(new):.2f} s.")
+            step = (end - start) / len(text)
+            words += [{"w": w, "start": start + n * step, "end": start + (n + 1) * step} for n, w in enumerate(text)]
+        tl["captions"] = {"style": old["captions"]["style"], "words": words}
+        return ops.run("save_timeline", {"project": project, "tl": tl, "note": "correção no painel", "base_version": current})
+
+
+def _remap(old: dict, new: dict, words: list[dict]) -> list[dict]:
+    """Leva cada palavra ao novo instante do mesmo ponto da mídia; o que saiu do trecho some."""
+    before, after, fps, out = layout(old), layout(new), old["fps"], []
+    for w in words:
+        i = max((n for n, p in enumerate(before) if p["start"] / fps <= w["start"] + 1e-3), default=0)
+        was, now = old["video"][i], new["video"][i]
+        a, b = (was["in"] + (w[k] - before[i]["start"] / fps) * was["speed"] for k in ("start", "end"))
+        if not now["in"] <= (a + b) / 2 < now["out"]:
+            continue
+        start, end = (after[i]["start"] / new["fps"] + (min(max(t, now["in"]), now["out"]) - now["in"]) / now["speed"] for t in (a, b))
+        out.append(w | {"start": start, "end": end})
+    return out
 
 
 # -------------------------------------------------------------------------------- arquivos
@@ -278,6 +353,8 @@ class Handler(BaseHTTPRequestHandler):
             case ["thumb"]:
                 self._send(200, thumbnail(query.get("path", ""), query.get("t", "")), "image/jpeg",
                            {"Cache-Control": "private, max-age=300"})
+            case ["clip"] | ["projects", _, "correct"]:
+                raise HttpError(405, "Esta rota só aceita POST.")
             case _:
                 raise HttpError(404, "Rota inexistente.")
 
@@ -312,6 +389,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(jobs.cancel_job(job_id))
             case ["jobs", job_id, "resume"]:
                 self._json(jobs.resume_job(job_id))
+            case ["clip"]:
+                self._json(clip_project(body))
+            case ["projects", name, "correct"]:
+                self._json(correct_timeline(unquote(name), body))
             case _:
                 raise HttpError(404, "Rota inexistente.")
 

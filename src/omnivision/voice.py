@@ -46,17 +46,57 @@ def list_voices() -> dict:
             "own_voice": "Grave a narração e use clean_voice; clonagem de voz não está instalada."}
 
 
+_UNITS = ("zero um dois três quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete "
+          "dezoito dezenove").split()
+_TENS = "vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".split()
+_HUNDREDS = "cento duzentos trezentos quatrocentos quinhentos seiscentos setecentos oitocentos novecentos".split()
+
+
+def _number(n: int) -> str:
+    """0 a 999.999.999 por extenso."""
+    if n < 20:
+        return _UNITS[n]
+    if n < 100:
+        return _TENS[n // 10 - 2] + (f" e {_UNITS[n % 10]}" if n % 10 else "")
+    if n < 1000:
+        return "cem" if n == 100 else _HUNDREDS[n // 100 - 1] + (f" e {_number(n % 100)}" if n % 100 else "")
+    size, one, many = (1_000_000, "um milhão", "milhões") if n >= 1_000_000 else (1000, "mil", "mil")
+    head, rest = divmod(n, size)
+    words = one if head == 1 else f"{_number(head)} {many}"
+    if not rest:
+        return words
+    return words + (" e " if rest < 100 or not rest % 100 else " ") + _number(rest)
+
+
+def _cardinal(digits: str) -> str:
+    if len(digits) > 9 or (len(digits) > 1 and digits[0] == "0"):  # telefone, código: dígito a dígito
+        return " ".join(_UNITS[int(d)] for d in digits)
+    return _number(int(digits))
+
+
+def _hours(n: int) -> str:
+    return " ".join({"um": "uma", "dois": "duas"}.get(w, w) for w in _number(n).split()) + (" hora" if n == 1 else " horas")
+
+
 def _spoken(text: str, language: str) -> str:
-    """Escreve por extenso o que o sintetizador costuma ler errado em português."""
+    """Escreve por extenso o que o sintetizador costuma ler errado em português (ele troca e engole algarismos)."""
     if language != "pt":
         return text
-    text = re.sub(r"R\$\s?([\d.]+),00\b", r"\1 reais", text)
-    text = re.sub(r"R\$\s?([\d.]+),(\d\d)\b", r"\1 reais e \2 centavos", text)
-    text = re.sub(r"R\$\s?([\d.]+)", r"\1 reais", text)
-    text = re.sub(r"(\d)\.(\d{3})\b", r"\1\2", text)
+
+    def money(m: re.Match) -> str:
+        reais, cents = int(m[1].replace(".", "")), int(m[2] or 0)
+        out = f"{_number(reais)} {'real' if reais == 1 else 'reais'}" if reais or not cents else ""
+        if cents:
+            out += (" e " if out else "") + f"{_number(cents)} {'centavo' if cents == 1 else 'centavos'}"
+        return out
+
+    text = re.sub(r"R\$\s?(\d{1,3}(?:\.\d{3})+|\d{1,9})(?:,(\d\d))?(?!\d)", money, text)
+    text = re.sub(r"\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)\b", lambda m: _hours(int(m[1])) + (f" e {_number(int(m[2]))}" if int(m[2]) else ""), text)
+    text = re.sub(r"\b([01]?\d|2[0-3])h\b", lambda m: _hours(int(m[1])), text)
     text = re.sub(r"(\d)\s?%", r"\1 por cento", text)
-    text = re.sub(r"\b(\d{1,2})h(\d\d)\b", r"\1 horas e \2", text)
-    return re.sub(r"\b(\d{1,2})h\b", r"\1 horas", text)
+    text = re.sub(r"(?<!\w)\d{1,3}(?:\.\d{3})+(?!\w)", lambda m: m[0].replace(".", ""), text)
+    text = re.sub(r"(?<![\w.,])(\d+),(\d+)(?!\w)", lambda m: f"{_cardinal(m[1])} vírgula {_cardinal(m[2])}", text)
+    return re.sub(r"(?<!\w)\d+(?!\w)", lambda m: _cardinal(m[0]), text)
 
 
 def _sentences(text: str) -> list[str]:
@@ -146,6 +186,11 @@ def _filter(src: Path, out: Path, chain: str, lufs: float, peak: float) -> None:
         gain = float(np.clip(gain + lufs - got, -30, 40))
 
 
+def _afftdn(options: str) -> str:
+    """O afftdn entrega a saída 1200 amostras (25 ms) atrasada a 48 kHz: repõe o fim e corta o começo, sem mudar a duração."""
+    return f"aresample=48000,apad=pad_len=1200,afftdn={options},atrim=start_sample=1200,asetpts=N/SR/TB"
+
+
 def _bands(path: Path) -> dict:
     """Energia média por faixa, em dB relativos ao total."""
     from .media import audio_samples
@@ -216,7 +261,7 @@ def clean_voice(path: str, strength: str = "auto", target_lufs: float = -16.0, p
     neural = bool(level) and path_of("speech-denoiser") is not None
     if level:
         if not neural:
-            chain.append(f"afftdn=nr={level}:nf={float(np.clip(noise, -80, -20)):.0f}:tn=1")
+            chain.append(_afftdn(f"nr={level}:nf={float(np.clip(noise, -80, -20)):.0f}:tn=1"))
         why.append(f"redução de ruído {'neural' if neural else 'espectral'} de até {level} dB (fala {snr:.0f} dB acima do fundo)")
     if bands["low_mid"] > -4:
         chain.append("equalizer=f=300:t=q:w=1:g=-2.5")

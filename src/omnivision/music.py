@@ -29,6 +29,9 @@ def _key(chroma_mean: np.ndarray) -> dict:
     scores.sort(reverse=True)
     best, second = scores[0], scores[1]
     conf = float(np.clip((best[0] - second[0]) * 5 + max(0.0, best[0] - 0.5), 0.05, 0.95))
+    a, b = NOTES.index(best[1].split()[0]), NOTES.index(second[1].split()[0])
+    if best[2] != second[2] and (b - a) % 12 == (9 if best[2] == "maior" else 3):
+        conf = min(conf, 0.6)  # relativos têm as mesmas notas; o perfil sozinho não decide entre eles
     scale = [0, 2, 4, 5, 7, 9, 11] if best[2] == "maior" else [0, 2, 3, 5, 7, 8, 10]
     root = NOTES.index(best[1].split()[0])
     return {"key": best[1], "confidence": round(conf, 2), "alternative": second[1],
@@ -126,7 +129,8 @@ def analyze_music(path: str) -> dict:
         duration = len(y) / SR
         harmonic, percussive = librosa.effects.hpss(y)
         chroma = librosa.feature.chroma_cqt(y=harmonic, sr=SR, hop_length=HOP)
-        onset = librosa.onset.onset_strength(y=percussive, sr=SR, hop_length=HOP)
+        # sem os pratos agudos, a subdivisão do contratempo não toma o lugar do pulso
+        onset = librosa.onset.onset_strength(y=percussive, sr=SR, hop_length=HOP, fmax=4000)
         tempo, beats = librosa.beat.beat_track(onset_envelope=onset, sr=SR, hop_length=HOP)
         tempo = float(np.atleast_1d(tempo)[0])
         beat_times = librosa.frames_to_time(beats, sr=SR, hop_length=HOP)

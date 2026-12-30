@@ -12,7 +12,7 @@ import numpy as np
 
 from . import projects
 from .core import OmniError, config, ffmpeg_input, heavy_slot, report, run, safe_path, tool
-from .media import get_metadata, iter_frames
+from .media import extract_frame, get_metadata, iter_frames
 from .timeline import duration, layout, validate
 
 WEIGHT = {"alta": 25, "media": 10, "baixa": 3}
@@ -27,13 +27,16 @@ def _issue(code: str, severity: str, message: str, kind: str = "technical", **da
 def _scan_video(p: Path, meta: dict) -> list[dict]:
     """Tela preta, congelamento, blocos de compressão e instabilidade numa única leitura."""
     out, prev, still, dark = [], None, None, None
-    blocks, last = [], 0.0
+    blocks, last, lit = [], 0.0, True
     fps = min(12.0, meta["video"].get("fps_avg") or 12.0)
 
     def close(kind: str, a: float | None, b: float, minimum: float) -> None:
         if a is not None and b - a >= minimum:
             edge = a < 0.2 or b > meta["duration_s"] - 0.2
-            if kind == "black_frames":
+            if kind == "black_frames" and lit:  # há algo claro em todo o trecho: letreiro sobre preto, pode ser de propósito
+                out.append(_issue(kind, "baixa", f"tela escura só com detalhes claros de {a:.2f} a {b:.2f} s", "artistic",
+                                  start=round(a, 2), end=round(b, 2)))
+            elif kind == "black_frames":
                 out.append(_issue(kind, "baixa" if edge and b - a < 0.7 else "alta", f"tela preta de {a:.2f} a {b:.2f} s",
                                   start=round(a, 2), end=round(b, 2)))
             else:
@@ -42,7 +45,9 @@ def _scan_video(p: Path, meta: dict) -> list[dict]:
     for t, f in iter_frames(p, 480, fps=fps):
         g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
         if g.mean() < 8 and np.percentile(g, 99) < 24:
-            dark = t if dark is None else dark
+            if dark is None:
+                dark, lit = t, True
+            lit = lit and float((g > 96).mean()) > 0.0003
         else:
             close("black_frames", dark, t, 0.08)
             dark = None
@@ -60,7 +65,8 @@ def _scan_video(p: Path, meta: dict) -> list[dict]:
         from .media import load_frame
         g = cv2.cvtColor(load_frame(str(p), end * q, 0 or 4096)[0], cv2.COLOR_BGR2GRAY).astype(np.float32)
         d = np.abs(np.diff(g, axis=1))[:, : (g.shape[1] - 1) // 8 * 8]
-        cols = d.mean(axis=0).reshape(-1, 8).mean(axis=0)
+        # mediana entre os blocos: compressão marca a grade toda; uma borda de arte alinhada em 8 px, só um ponto
+        cols = np.median(d.mean(axis=0).reshape(-1, 8), axis=0)
         blocks.append(float(cols[7] / (np.median(np.delete(cols, 7)) + 0.3)))
     if np.median(blocks) > 1.8:
         out.append(_issue("compression", "media", "blocos de compressão visíveis", ratio=round(float(np.median(blocks)), 2)))
@@ -128,6 +134,22 @@ def _unread(tl: dict, items: list[dict]) -> tuple[int, int] | None:
     return (found, len(want)) if found < 0.35 * len(want) else None
 
 
+def _touches_edge(p: str, item: dict) -> bool:
+    """A caixa do OCR tem folga e encosta na borda antes das letras: só é corte se a faixa da borda não for lisa."""
+    from .media import load_frame
+    x, y, w, h = item["bbox"]
+    for t in (item["start"], (item["start"] + item["end"]) / 2):
+        g = cv2.cvtColor(load_frame(p, t, 4096)[0], cv2.COLOR_BGR2GRAY)
+        fh, fw = g.shape
+        rows = slice(max(0, int(y * fh)), int(np.ceil((y + h) * fh)))
+        cols = slice(max(0, int(x * fw)), int(np.ceil((x + w) * fw)))
+        kx, ky = max(2, round(fw * 0.006)), max(2, round(fh * 0.006))
+        strips = ((x < 0.01, g[rows, :kx]), (x + w > 0.99, g[rows, -kx:]), (y < 0.01, g[:ky, cols]), (y + h > 0.99, g[-ky:, cols]))
+        if any(near and s.size and int(s.max()) - int(s.min()) > 24 for near, s in strips):
+            return True
+    return False
+
+
 def _text_issues(p: str, tl: dict | None) -> list[dict]:
     from .typography import analyze_typography
     t = analyze_typography(p)
@@ -138,6 +160,8 @@ def _text_issues(p: str, tl: dict | None) -> list[dict]:
     for i in t["items"]:
         for prob in i["problems"]:
             code, sev = table[prob]
+            if code == "text_cut" and not _touches_edge(p, i):
+                continue
             mine = bool(ours) and i["text"].lower().split()[0].strip(".,!?") in ours if i["text"].split() else False
             out.append(_issue(code, sev, f"{prob}: “{i['text'][:40]}”", at=i["start"], ours=mine))
     if tl and (lost := _unread(tl, t["items"])):
@@ -162,6 +186,9 @@ def validate_media(path: str, expected: dict | None = None) -> dict:
     if r.returncode or r.stderr.strip():
         issues.append(_issue("decode", "alta", "erros ao decodificar: " + r.stderr.decode(errors="replace").strip()[:200]))
     v = meta.get("video") or {}
+    num, _, den = str(v.get("sample_aspect_ratio") or "").partition(":")
+    if num.isdigit() and den.isdigit() and int(num) and int(den) and abs(int(num) / int(den) - 1) > 0.02:
+        issues.append(_issue("pixel_aspect", "media", f"pixels não quadrados ({num}:{den}): a imagem aparece esticada ou espremida"))
     for k in ("width", "height"):
         if k in e and v.get(k) != e[k]:
             issues.append(_issue("resolution", "alta", f"{k} {v.get(k)} (esperado {e[k]})"))
@@ -363,7 +390,7 @@ def run_quality_cycle(project: str, quality: str = "preview", iterations: int = 
     """Renderiza, revisa e corrige até aprovar, parar de melhorar ou atingir o limite. Fica com a melhor versão."""
     from .perf import mode
     from .render import render
-    limit = min(5, iterations or mode()["iterations"] + 1)
+    limit = min(5, iterations or min(3, mode()["iterations"] + 1))  # sem pedido explícito, no máximo 2 correções
     tl, best, rounds = projects.load_timeline(project), None, []
     version = projects.manifest(project)["timeline_version"]
     for k in range(limit):
@@ -412,7 +439,8 @@ def run_quality_cycle(project: str, quality: str = "preview", iterations: int = 
 
 # ------------------------------------------------------------------------------ comparação
 def compare_versions(a: str, b: str) -> dict:
-    """Compara duas entregas. VMAF/SSIM/PSNR só quando o conteúdo é o mesmo (duração e proporção iguais)."""
+    """Compara duas entregas. VMAF/SSIM/PSNR e trechos diferentes (com tempo e quadros) só quando o conteúdo é o
+    mesmo (duração e proporção iguais)."""
     x, y = safe_path(a), safe_path(b)
     ma, mb = get_metadata(str(x)), get_metadata(str(y))
     ra, rb = review_render(str(x)), review_render(str(y))
@@ -423,8 +451,34 @@ def compare_versions(a: str, b: str) -> dict:
     out["better_technically"] = "a" if ra["score"] > rb["score"] else "b" if rb["score"] > ra["score"] else "empate"
     if same:
         out["fidelity_of_b_to_a"] = fidelity(str(x), str(y))
+        out["differences"] = _differences(x, y)
     else:
         out["fidelity_of_b_to_a"] = {"available": False, "reason": "conteúdos com duração ou proporção diferentes não são comparáveis quadro a quadro"}
+    return out
+
+
+def _differences(a: Path, b: Path, limit: int = 20) -> list[dict]:
+    """Trechos em que a imagem de dois renders difere, com um quadro de cada. Ruído de compressão não conta:
+    só pixels com diferença forte (>40 de 255), em pelo menos 0,5% do quadro, a 10 amostras por segundo."""
+    pre = "fps=10,scale=320:180,format=gray,setpts=PTS-STARTPTS"
+    with heavy_slot():
+        res = run([tool("ffmpeg"), "-hide_banner", "-nostats", "-nostdin", *ffmpeg_input(a), *ffmpeg_input(b), "-filter_complex",
+                   f"[0:v]{pre}[a];[1:v]{pre}[b];[a][b]blend=all_mode=difference,lut=y='if(gt(val,40),255,0)',"
+                   "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-f", "null", "-"]).stdout.decode()
+    spans: list[list[float]] = []
+    for t, level in re.findall(r"pts_time:([\d.]+)\s+lavfi\.signalstats\.YAVG=([\d.]+)", res):
+        t, share = float(t), float(level) / 255
+        if share < 0.005:
+            continue
+        if spans and t - spans[-1][1] < 0.25:
+            spans[-1][1:] = [t + 0.1, max(spans[-1][2], share)]
+        else:
+            spans.append([t, t + 0.1, share])
+    out = []
+    for start, end, share in spans[:limit]:
+        t = round((start + end - 0.1) / 2, 3)
+        out.append({"start": round(start, 2), "end": round(end, 2), "changed_area": round(share, 4),
+                    "frame_a": extract_frame(str(a), t, 960)["path"], "frame_b": extract_frame(str(b), t, 960)["path"]})
     return out
 
 

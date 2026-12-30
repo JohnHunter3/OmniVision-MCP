@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "omnivision-mcp"
 dynamic = ["version"]
-description = "Servidor MCP local de inteligência audiovisual"
+description = "OmniVision Unified: local audiovisual analysis, music and editing over MCP"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.13"
@@ -44,6 +44,7 @@ path = "src/omnivision/__init__.py"
 packages = ["src/omnivision"]
 
 [tool.hatch.build.targets.sdist]
+exclude = ["docs/internal"]  # plano e relatórios internos não vão no pacote
 include = ["src", "tests", "docs", "scripts", "benchmarks/benchmark.py", "examples", "skills", "README.md", "README.pt-BR.md",
            "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "requirements.lock", ".env.example"]
 

@@ -42,13 +42,13 @@ Proposals for issues, not yet filed. Each one comes from a gap visible in the co
 - **Done when:** doctor reads /etc/os-release and prints the matching command; unit test with sample files.
 - **Labels:** enhancement, good first issue
 
-## 6. Make heavy dependencies optional extras
+## 6. Lazy loading of heavy dependencies
 
-- **Why:** Every install pulls librosa, sherpa-onnx and RapidOCR even for metadata and frames.
-- **Files:** pyproject.toml, analyze.py, capabilities.py
-- **Difficulty:** Hard
-- **Done when:** A base install passes the demo's cut detection; missing extras give a clear message; full install unchanged.
-- **Labels:** enhancement, packaging
+- **Why:** The product ships as one install; features that are not used should not cost memory or start-up time.
+- **Files:** server.py, analyze.py, audio.py, ocr.py
+- **Difficulty:** Medium
+- **Done when:** A measurement shows which imports happen at server start and in a metadata call; unneeded ones are deferred; no feature changes.
+- **Labels:** performance
 
 ## 7. Type-check more modules
 

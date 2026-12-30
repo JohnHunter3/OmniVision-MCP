@@ -136,12 +136,15 @@ def get_project(project: str) -> dict:
 
 
 # --------------------------------------------------------------------------------- versões
-def save_timeline(project: str, tl: dict, note: str = "") -> dict:
+def save_timeline(project: str, tl: dict, note: str = "", base_version: int | None = None) -> dict:
     from .timeline import validate
     d = folder(project)
     tl = validate(tl)
     with file_lock(d / ".lock"):
         m = manifest(project)
+        if base_version is not None and base_version != m["timeline_version"]:  # outro cliente gravou depois da leitura
+            raise OmniError(f"O projeto mudou (agora na v{m['timeline_version']}, a edição partiu da v{base_version}). "
+                            "Recarregue e refaça; nada foi gravado.")
         n = max([v["version"] for v in list_versions(project)], default=0) + 1
         write_atomic(d / "versions" / f"v{n:03d}.json",
                      json.dumps({"note": note, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "timeline": tl},

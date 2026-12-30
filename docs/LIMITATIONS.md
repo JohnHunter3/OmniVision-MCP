@@ -8,11 +8,11 @@
 | Claude Code | ✅ | conectado |
 | Claude Desktop, Codex | 🟡 | registrados, e o comando registrado responde ao protocolo; falta uso real dentro dos aplicativos |
 | Metadados, quadros, cortes, fades, texto na tela | ✅ | mídia sintética com gabarito e vídeos reais |
-| Dissoluções e movimento de câmera | 🟡 | heurísticas; acurácia não medida em vídeo real |
-| Transcrição | ✅ | voz sintética com música ao fundo; voz humana real não avaliada |
+| Dissoluções e movimento de câmera | 🟡 | heurísticas medidas só em vídeo sintético; acurácia em vídeo real não medida |
+| Transcrição | ✅ | vozes sintéticas, com ruído e silêncio; voz humana real e sotaques não avaliados |
 | Falantes | 🟡 | a separação é estimativa; testada com poucos falantes |
 | Objetos, rostos, pose, ambiente | 🟡 | conferidos em poucas fotos públicas; sem medida de acurácia em conjunto grande |
-| BPM, tom, acordes | ✅ | material simples; música densa é menos precisa |
+| BPM, tom, acordes | 🟡 | material simples; 140 e 160 BPM saem pela metade; música densa é menos precisa |
 | Melodia | 🟡 | só linha monofônica |
 | Compasso, estrutura, gênero, instrumentos | 🟡 | estimativas, sem gabarito |
 | Estilo a partir de referência | ✅ | ritmo reproduzido em outra mídia; copia técnica, não conteúdo |
@@ -32,7 +32,27 @@
 
 ## Limites conhecidos
 
+**Medições em material sintético** (nada aqui mede fala humana, vídeo real ou pessoas)
+- Cortes: 6 de 6 sem falsos, a 24, 30 e 60 fps. Dissoluções: 2 de 3 no conjunto retido, com 1 falsa a 24 fps. Uma dissolução curta que sai de um plano em pan passa despercebida.
+- Transcrição em pt-BR, duas vozes sintéticas: erro por palavra de 3,5% sem ruído e 6,1% com ruído a 0 dB.
+- BPM no conjunto retido: 4 de 6 a até 2% do valor. Em 140 e 160 BPM o valor certo aparece em `half_double`.
+- A linha melódica não é recuperada em mixagem densa.
+- `measure_av_sync` recuperou atrasos e deriva introduzidos com erro de até um quadro. Sem marcadores (clarão com bipe ou palma), não mede.
+- A melhora do `track_objects` em cruzamentos foi medida só com detecções injetadas.
+- Versões de música foram conferidas só com som sintético. Ninguém as avaliou de ouvido.
+
+**Funções novas da 1.2.0**
+- `find_highlights` trabalha com arquivos gravados. Não há evento ao vivo nem conexão com OBS.
+- As regras de termos obrigatórios e proibidos do briefing valem só sobre a fala transcrita.
+- A localização (en/es) não traduz: usa traduções fornecidas. A locução é sintética.
+- A restauração trata um trecho de áudio, de forma conservadora, e informa medidas de antes e depois.
+- A comparação de `metrics` é observacional: descreve associação, não causa.
+- Os papéis do pacote de revisão são uma simulação local, sem autenticação.
+- A renderização segmentada é uma simulação local, desligada por padrão e mais lenta que o render comum no computador de teste.
+- Extensões não têm sandbox. Veja [SECURITY.md](SECURITY.md).
+
 **Edição e exportação**
+- O formato `kdenlive` aponta para os arquivos originais. O `pacote` copia a mídia para a pasta do projeto e ocupa o espaço correspondente.
 - Legendas animadas, mixagem fina e efeitos ficam no render. Os editores recebem cortes, áudio, marcadores e o que cada formato aceita.
 - A conversão de SDR para HDR não cria detalhes que não existem na imagem.
 - O projeto do Natron depende da pasta `_media/` ao lado dele. O recorte por cor precisa de fundo realmente verde.
@@ -59,3 +79,5 @@
 **Decisão criativa**
 - A direção segue regras. O texto e o gosto dependem do modelo do cliente e do usuário. Nota 100 na revisão quer dizer "sem
   defeito técnico medido", não "vídeo bom".
+
+O que cada formato de exportação leva e perde em relação ao render: [EXPORTS.md](EXPORTS.md).

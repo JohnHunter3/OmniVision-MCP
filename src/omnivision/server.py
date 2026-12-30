@@ -17,7 +17,7 @@ from . import __version__, analyze as az, audio, capabilities, jobs, music, ops,
 from .core import Job, OmniError, config, current_job, log, safe_path, trim_cache
 from .media import extract_frame, fmt_time, get_metadata, parse_time
 
-INSTRUCTIONS = """OmniVision: estúdio audiovisual local (analisar, criar, editar, revisar e lembrar preferências).
+INSTRUCTIONS = """OmniVision Unified: estúdio audiovisual local (analisar, criar, editar, revisar e lembrar preferências).
 - Recebeu vídeo/áudio/imagem: analyze_video (cache por conteúdo); depois get_timeline, search_video, inspect_moment e extract_frames só \
 para o que faltar. Você não ouve o áudio: recebe medições, transcrição e estimativas.
 - Pedido de vídeo pronto: produce_video (monta, renderiza, revisa e corrige em segundo plano; acompanhe com jobs). Antes de criar, veja \
@@ -181,9 +181,12 @@ async def get_timeline(ref: str, start_time: str = "", end_time: str = "",
 
 
 @mcp.tool(name="search_video", structured_output=False, annotations=_query("Search video"))
-async def search_video(ref: str, query: str, types: list[str] | None = None) -> str:
-    """Busca termos em falas, textos na tela, sons e objetos, com timestamps."""
-    return _json(await _call(az.search, ref, query, types))
+async def search_video(ref: str, query: str, types: list[str] | None = None, start_time: str = "",
+                       end_time: str = "", limit: int = 30, page: int = 1) -> str:
+    """Busca termos ou perguntas ("aviso depois de salvar") em falas, textos na tela, sons e objetos, com
+    timestamps. start_time/end_time restringem o trecho; limit/page paginam."""
+    return _json(await _call(az.search, ref, query, types, max(1, min(limit, 100)), start_time or None,
+                             end_time or None, max(1, page)))
 
 
 @mcp.tool(name="inspect_moment", structured_output=False, annotations=_query("Inspect moment"))
@@ -314,9 +317,9 @@ async def jobs_tool(action: Literal["list", "show", "cancel", "resume"] = "list"
 
 
 @mcp.tool(name="get_capabilities", structured_output=False, annotations=_query("Get capabilities"))
-async def get_capabilities(area: Literal["", "analysis", "creation", "export", "system"] = "") -> str:
-    """O que funciona nesta máquina (disponível, parcial, indisponível) e por quê."""
-    return _json(await _call(capabilities.get_capabilities, area))
+async def get_capabilities(area: Literal["", "analysis", "creation", "export", "system"] = "", details: bool = False) -> str:
+    """O que funciona nesta máquina (disponível, parcial, indisponível) e por quê. details=true: cada operação musical."""
+    return _json(await _call(capabilities.get_capabilities, area, details))
 
 
 def serve(transport: str = "stdio", port: int = 8765) -> None:

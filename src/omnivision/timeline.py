@@ -281,7 +281,7 @@ def to_otio(tl: dict, target: Path) -> None:
         if pos["overlap"]:
             main.append(otio.schema.Transition(name=c["transition"]["type"],
                                                transition_type=otio.schema.TransitionTypes.SMPTE_Dissolve,
-                                               in_offset=rt(pos["overlap"] - half_in), out_offset=rt(half_in)))
+                                               in_offset=rt(half_in), out_offset=rt(pos["overlap"] - half_in)))
         main.append(clip)
         has_audio = (not c["mute"] and Path(c["src"]).suffix.lower() in VIDEO_EXT
                      and bool(get_metadata(c["src"])["audio_tracks"]))
@@ -339,10 +339,18 @@ def from_otio(path: str) -> dict:
 def to_edl(tl: dict, target: Path) -> None:
     from .integrations import _tc
     fps, lines = tl["fps"], [f"TITLE: {tl['name']}", "FCM: NON-DROP FRAME", ""]
-    for i, (c, pos) in enumerate(zip(tl["video"], layout(tl)), 1):
-        rec, end = pos["start"] / fps, (pos["start"] + pos["frames"]) / fps
+    lay = layout(tl)
+    for i, (c, pos) in enumerate(zip(tl["video"], lay), 1):
+        # CMX 3600: os tempos de gravação não se sobrepõem; quem sai termina onde a dissolução começa
+        tail = lay[i]["overlap"] if i < len(lay) else 0
+        stop = c["out"] - tail / fps * c["speed"]
+        rec, end = pos["start"] / fps, (pos["start"] + pos["frames"] - tail) / fps
+        if pos["overlap"]:
+            prev = tl["video"][i - 2]
+            cut = _tc(prev["out"] - pos["overlap"] / fps * prev["speed"], fps)
+            lines.append(f"{i:03d}  AX       V     C        {cut} {cut} {_tc(rec, fps)} {_tc(rec, fps)}")
         kind = f"D    {pos['overlap']:03d}" if pos["overlap"] else "C       "
-        lines += [f"{i:03d}  AX       V     {kind} {_tc(c['in'], fps)} {_tc(c['out'], fps)} {_tc(rec, fps)} {_tc(end, fps)}",
+        lines += [f"{i:03d}  AX       V     {kind} {_tc(c['in'], fps)} {_tc(stop, fps)} {_tc(rec, fps)} {_tc(end, fps)}",
                   f"* FROM CLIP NAME: {Path(c['src']).name}"]
         if c["speed"] != 1:
             lines.append(f"M2   AX       {fps * c['speed']:.1f}                {_tc(c['in'], fps)}")
@@ -355,7 +363,8 @@ def to_mlt(tl: dict, target: Path) -> None:
     tl = fitted(tl)
     import xml.etree.ElementTree as ET
     fps = tl["fps"]
-    root = ET.Element("mlt", title=tl["name"], producer="main")
+    # sem LC_NUMERIC="C" o melt em pt_BR lê os decimais (geometria, ganho, velocidade) com vírgula
+    root = ET.Element("mlt", title=tl["name"], producer="main", LC_NUMERIC="C")
     ET.SubElement(root, "profile", width=str(tl["width"]), height=str(tl["height"]),
                   frame_rate_num=str(round(fps * 1000)), frame_rate_den="1000", progressive="1",
                   sample_aspect_num="1", sample_aspect_den="1", display_aspect_num=str(tl["width"]),
@@ -380,6 +389,11 @@ def to_mlt(tl: dict, target: Path) -> None:
                 prop(el, "length", 10**6)
         return producers[key]
 
+    def volume(entry, db: float) -> None:
+        f = ET.SubElement(entry, "filter")
+        prop(f, "mlt_service", "volume")
+        prop(f, "level", db)
+
     ids = [producer(c["src"], c["speed"]) for c in tl["video"]]
     tail_ids = [producer(c["src"]) for c in tl["overlays"] + tl["audio"]]
     lay = layout(tl)
@@ -393,6 +407,8 @@ def to_mlt(tl: dict, target: Path) -> None:
         a = round(c["in"] / c["speed"] * fps)
         e = ET.SubElement(lanes[k], "entry", producer=ids[i], out=str(a + pos["frames"] - 1))
         e.set("in", str(a))
+        if c["mute"] or c["gain_db"]:
+            volume(e, -100 if c["mute"] else c["gain_db"])
         ends[k] = pos["start"] + pos["frames"]
     extra = []
     for k, (c, pid) in enumerate(zip(tl["overlays"] + tl["audio"], tail_ids)):
@@ -404,9 +420,7 @@ def to_mlt(tl: dict, target: Path) -> None:
         e = ET.SubElement(pl, "entry", producer=pid, out=str(max(a, round(c["out"] * fps) - 1)))
         e.set("in", str(a))
         if "gain_db" in c:
-            f = ET.SubElement(e, "filter")
-            prop(f, "mlt_service", "volume")
-            prop(f, "level", c["gain_db"])
+            volume(e, c["gain_db"])
     tr = ET.SubElement(root, "tractor", id="main")
     for k in (0, 1):
         ET.SubElement(tr, "track", producer=f"v{k}")
@@ -435,10 +449,10 @@ def to_mlt(tl: dict, target: Path) -> None:
         if "role" in c:
             transition("mix", 0, k, 0, end, always_active=1, sum=1)
         else:
-            x, y, w, h = (round(v * 100, 2) for v in c["rect"])
+            x, y, w, h = (round(v * tl[side]) for v, side in zip(c["rect"], ("width", "height") * 2))
             a = round(c["at"] * fps)
             transition("composite", 0, k, a, a + round((c["out"] - c["in"]) * fps) - 1,
-                       geometry=f"0={x}%/{y}%:{w}%x{h}%:{round(c['opacity'] * 100)}")
+                       geometry=f"0={x}/{y}:{w}x{h}:{round(c['opacity'] * 100)}")
     ET.indent(root)
     ET.ElementTree(root).write(target, encoding="utf-8", xml_declaration=True)
 
@@ -465,6 +479,7 @@ def _blender_script(tl: dict, target: Path) -> None:
             "image" if Path(c["src"]).suffix.lower() in IMAGE_EXT else "movie"
         rows.append({"kind": kind, "src": c["src"], "skip": round(c["in"] * tl["fps"]), "start": pos["start"] + 1,
                      "n": pos["frames"], "overlap": pos["overlap"], "speed": c["speed"], "fit": c["fit"],
+                     "gain": round(10 ** (c["gain_db"] / 20), 4),
                      "sound": kind == "movie" and not c["mute"] and bool(get_metadata(c["src"])["audio_tracks"])})
     audio = [{"src": c["src"], "skip": round(c["in"] * tl["fps"]), "start": round(c["at"] * tl["fps"]) + 1,
               "n": max(1, round((c["out"] - c["in"]) * tl["fps"])), "gain": round(10 ** (c["gain_db"] / 20), 4),
@@ -474,6 +489,7 @@ def _blender_script(tl: dict, target: Path) -> None:
              "n": max(1, round((c["out"] - c["in"]) * tl["fps"])), "opacity": c["opacity"]} for c in tl["overlays"]]
     texts = [{"text": c["text"], "start": round(c["at"] * tl["fps"]) + 1, "n": max(1, round(c["duration"] * tl["fps"]))}
              for c in tl["titles"]]
+    marks = [{"name": m["name"], "frame": round(m["t"] * tl["fps"]) + 1} for m in tl["markers"]]
     target.write_text(f'''# Gerado pelo OmniVision. Uso: blender -b --python ESTE_ARQUIVO -- saida.blend
 import sys
 import bpy
@@ -483,8 +499,10 @@ CLIPS = {rows!r}
 AUDIO = {audio!r}
 OVERLAYS = {over!r}
 TEXTS = {texts!r}
+MARKERS = {marks!r}
 
 scene = bpy.context.scene
+scene.view_settings.view_transform = "Standard"  # o padrão AgX mudaria as cores da mídia
 scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = W, H, 100
 scene.render.fps, scene.render.fps_base = round(FPS), round(FPS) / FPS
 seq = scene.sequence_editor or scene.sequence_editor_create()
@@ -514,6 +532,7 @@ for i, c in enumerate(CLIPS):
     if c["sound"]:
         a = strips.new_sound(name=f"voz{{i}}", filepath=c["src"], channel=1 + i % 2, frame_start=c["start"])
         trim(a, c)
+        a.volume = c["gain"]
     if c["overlap"] and previous:
         strips.new_effect(name=f"transicao{{i}}", type="CROSS", channel=5, frame_start=c["start"],
                           length=c["overlap"], input1=previous, input2=s)
@@ -531,9 +550,14 @@ for i, c in enumerate(OVERLAYS):
         s = strips.new_movie(name=f"sobreposicao{{i}}", filepath=c["src"], channel=6, frame_start=c["start"], fit_method="FILL")
         trim(s, c)
     x, y, w, h = c["rect"]
-    k = max(w, h)
-    s.transform.scale_x *= k
-    s.transform.scale_y *= k
+    if c["kind"] == "color":
+        s.transform.scale_x, s.transform.scale_y = w, h
+    else:  # como no render: cobre o retângulo e corta o que sobra
+        iw, ih = s.elements[0].orig_width, s.elements[0].orig_height
+        k = max(w * W / iw, h * H / ih)
+        s.transform.scale_x = s.transform.scale_y = k
+        s.crop.min_x = s.crop.max_x = max(0, round((iw - w * W / k) / 2))
+        s.crop.min_y = s.crop.max_y = max(0, round((ih - h * H / k) / 2))
     s.transform.offset_x, s.transform.offset_y = (x + w / 2 - 0.5) * W, (0.5 - y - h / 2) * H
     s.blend_alpha = c["opacity"]
 for i, c in enumerate(AUDIO):
@@ -543,6 +567,8 @@ for i, c in enumerate(AUDIO):
 for i, c in enumerate(TEXTS):
     t = strips.new_effect(name=f"titulo{{i}}", type="TEXT", channel=7, frame_start=c["start"], length=c["n"])
     t.text, t.font_size = c["text"], H * 0.04
+for m in MARKERS:
+    scene.timeline_markers.new(m["name"], frame=m["frame"])
 scene.frame_start, scene.frame_end = 1, max(1, CLIPS[-1]["start"] + CLIPS[-1]["n"] - 1)
 if "--" in sys.argv:
     bpy.ops.wm.save_as_mainfile(filepath=sys.argv[sys.argv.index("--") + 1])

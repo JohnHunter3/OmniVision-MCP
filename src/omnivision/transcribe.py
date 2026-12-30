@@ -48,6 +48,20 @@ def _system_language() -> str:
     return code if re.fullmatch(r"[a-z]{2}", code) else ""
 
 
+LONG_SILENCE = 3.0  # silêncio nas pontas acima disto é cortado antes do Whisper
+
+
+def _speech_span(segments: list[dict], start: float, end: float | None) -> tuple[float, float | None]:
+    """Onde começar e parar. O Whisper decide o idioma nos primeiros segundos: se forem silêncio, ele chuta e inventa."""
+    inside = [s for s in segments if s["end"] > start and (end is None or s["start"] < end)]
+    if not inside:
+        return start, end
+    first, last = min(s["start"] for s in inside), max(s["end"] for s in inside)
+    begin = first - 0.5 if first - start > LONG_SILENCE else start
+    stop = last + 0.5 if end is None or end - last > LONG_SILENCE else end
+    return max(start, begin), stop if end is None else min(end, stop)
+
+
 def transcribe(path: str, language: str | None = None, start: float = 0.0,
                end: float | None = None, force: bool = False) -> dict:
     p = safe_path(path)
@@ -63,13 +77,15 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
 
     def compute(art: Path) -> dict:
         empty = {"language": None, "segments": [], "text": "", "model": model.name}
+        begin, stop = start, end
         if path_of("silero-vad") and not force:
             speech = audio.detect_speech(str(p))
             if not any(s["end"] > start and (end is None or s["start"] < end) for s in speech["segments"]):
                 # evita alucinação do Whisper em silêncio/música
                 return empty | {"note": "Nenhuma fala detectada (VAD); transcrição não executada."}
+            begin, stop = _speech_span(speech["segments"], start, end)
         wav = art / "audio.wav"
-        cut = ["-ss", str(start)] + (["-t", str(end - start)] if end is not None else [])
+        cut = ["-ss", f"{begin:.3f}"] + (["-t", f"{stop - begin:.3f}"] if stop is not None else [])
         run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *cut, *ffmpeg_input(p), "-vn", "-map",
              "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
         out = art / "whisper"
@@ -120,9 +136,9 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
             conf = float(np.mean([t.get("p", 0) for t in toks])) if toks else 0.0
             words = _words(s.get("tokens", []))
             for w in words:
-                w["start"], w["end"] = round(w["start"] + start, 3), round(w["end"] + start, 3)
-            segments.append({"start": round(s["offsets"]["from"] / 1000 + start, 3),
-                             "end": round(s["offsets"]["to"] / 1000 + start, 3), "text": text,
+                w["start"], w["end"] = round(w["start"] + begin, 3), round(w["end"] + begin, 3)
+            segments.append({"start": round(s["offsets"]["from"] / 1000 + begin, 3),
+                             "end": round(s["offsets"]["to"] / 1000 + begin, 3), "text": text,
                              "confidence": round(conf, 2), "uncertain": conf < 0.55, "words": words})
         pauses = [{"start": a["end"], "end": b["start"]} for a, b in zip(segments, segments[1:])
                   if b["start"] - a["end"] > 0.6]
@@ -226,10 +242,18 @@ def extract_dialogue(path: str, language: str | None = None) -> dict:
         spk = detect_speakers(path)["segments"]
     except OmniError:
         spk = []
+    # onde duas vozes diferentes soam ao mesmo tempo, o texto de qualquer uma delas pode sair trocado ou incompleto
+    crossed = [(max(x["start"], y["start"]), min(x["end"], y["end"])) for i, x in enumerate(spk) for y in spk[i + 1:]
+               if x["speaker"] != y["speaker"]]
+    crossed = [(a, b) for a, b in crossed if b - a >= 0.3]
+    from .director import _audible
+    spans = _audible(str(safe_path(path)), [(s["start"], s["end"]) for s in t["segments"]], keep_silent=True)
     lines = []
-    for s in t["segments"]:
-        overlap = [(min(s["end"], k["end"]) - max(s["start"], k["start"]), k["speaker"]) for k in spk]
-        best = max(overlap, default=(0, None))
-        lines.append({"start": s["start"], "end": s["end"], "speaker": best[1] if best[0] > 0 else None,
-                      "text": s["text"], "uncertain": s["uncertain"]})
+    for s, (start, end) in zip(t["segments"], spans):
+        start, end = round(float(start), 3), round(float(end), 3)
+        shared = [(min(end, k["end"]) - max(start, k["start"]), k["speaker"]) for k in spk]
+        best = max(shared, default=(0, None))
+        overlap = any(min(end, b) - max(start, a) >= 0.3 for a, b in crossed)
+        lines.append({"start": start, "end": end, "speaker": best[1] if best[0] > 0 else None,
+                      "text": s["text"], "uncertain": s["uncertain"] or overlap, "overlap": overlap})
     return {"language": t["language"], "lines": lines}

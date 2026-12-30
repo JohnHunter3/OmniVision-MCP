@@ -22,7 +22,9 @@ Erros esperados aparecem com a mensagem abaixo. Erros inesperados ficam no log.
 | `Blender não encontrado.` | sem Blender em `/opt/blender-*` nem no PATH | instale o Blender ou rode `doctor` |
 | `Nenhum navegador para o Remotion (...)` | sem Chromium, Chrome ou chrome-headless-shell | instale o Chromium pelo gerenciador de pacotes. O OmniVision não baixa navegador |
 | `Natron não encontrado (flatpak fr.natron.Natron).` | Natron não está instalado no Flatpak | instale o Natron pelo Flatpak |
-| `SONORA não encontrado em <pasta>` | `sonora_dir` errado ou SONORA ausente | ajuste `sonora_dir`. A análise musical funciona sem ele |
+| `SONORA não encontrado em <pasta>` | `sonora_dir` errado ou SONORA ausente | ajuste `sonora_dir`. Análise, gêneros e MIDI funcionam sem ele |
+| `O SONORA respondeu a '...' com um resultado inválido` | versão incompatível ou SONORA quebrado; a resposta não é aceita | rode `omnivision capabilities --test` e veja o log local |
+| `... indisponível. ... Continuam disponíveis: ...` | falta um componente da operação | siga a correção citada; `omnivision capabilities --details` mostra todas |
 | `O estúdio musical não terminou em N s` | a tarefa passou do tempo limite fixo da etapa | tente de novo. Se repetir, confira o log. Só o processo do SONORA é encerrado |
 | `Tempo máximo de processamento excedido.` | a operação passou do prazo da chamada | use um trecho menor ou o modo `quick`/`economy` |
 | `Modo de desempenho inválido: <nome>` | nome fora de `economy`, `quick`, `standard`, `deep`, `professional` | use um dos cinco nomes |

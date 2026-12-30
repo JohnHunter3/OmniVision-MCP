@@ -1,4 +1,6 @@
-# OmniVision MCP
+# OmniVision Unified
+
+**OmniVision Unified** is one product: one install, one MCP server, one diagnosis. Package, command and tool names stay `omnivision`.
 
 <!-- mcp-name: io.github.JohnHunter3/omnivision-mcp -->
 
@@ -56,6 +58,16 @@ This needs Python 3.13, `ffmpeg` and `ffprobe`. Models are a separate, explicit 
 0.9 GB). Upgrade with `uv tool upgrade omnivision-mcp` or `pipx upgrade omnivision-mcp`; remove with `uv tool uninstall` or
 `pipx uninstall`. Data stays in `~/.local/share/omnivision` and `~/.cache/omnivision`.
 
+## One install, one diagnosis
+
+```bash
+omnivision setup
+```
+
+It lists each function with its state, the reason and the next step, shows the models still missing with their size and your
+free disk, and downloads only after you agree (`--yes` in scripts). Running it again fetches only what is missing. Genres and
+MIDI composition work on any machine; full production also needs SONORA and REAPER ([what needs what](docs/MUSIC.md)).
+
 ## Offline, downloads and files
 
 | | |
@@ -104,6 +116,29 @@ omnivision dashboard
 ```
 
 Blender, Krita, Inkscape, Natron, Remotion and REAPER with SONORA are optional integrations. Run `omnivision capabilities --test` to exercise the tools on your machine.
+
+## Coming in 1.2.0
+
+These are in the source code and not in the v1.0.0 release.
+
+- **Search by question.** `search_video` takes natural-language queries, including "after X" and "before X", with a time range and pages.
+- **Picture and sound sync.** `measure_av_sync` reports offset and drift. It needs flash-and-beep or clap markers.
+- **MIDI preview.** `preview_midi` renders a plain technical WAV, with optional stems, without a studio. It is not a production mix.
+- **Portable project.** The `pacote` export format writes a Kdenlive project with copies of its media and relative paths, so you can move the folder.
+- **Safer speech cuts.** Phrases that differ in a negation, price or condition are kept (Portuguese word lists). Reframing uses blurred margins when a crop would hide faces, product or on-screen text.
+- **Tracking and memory.** `track_objects` swaps identities less often when subjects cross and says when `max_frames` stopped it. A project exception no longer leaks into your general preferences.
+- **Model downloads.** An interrupted download resumes when the server confirms the same file, and is refused up front if disk space is short.
+- **Finding and cutting.** `search_content` searches indexed sources with timestamps. `find_highlights` proposes highlights from recorded files. The dashboard trims cuts, fixes captions and restores versions.
+- **Creating.** Briefs take required, forbidden and preserved content. Also new: comparable music versions, `motion_sequence`, optional local generators, campaigns, English and Spanish versions from translations you supply, and audio restoration.
+- **Sharing and extending.** A portable review package, local metrics import and declarative extensions. Extensions are **not sandboxed**: enable only code you have read. See [Privacy](docs/PRIVACY.md) and [Security](docs/SECURITY.md) (in Portuguese).
+
+```bash
+omnivision run measure_av_sync '{"path": "clap.mp4"}'
+omnivision run preview_midi '{"midi": "idea.mid", "stems": true}'
+omnivision run export_project '{"project": "my-project", "formats": ["pacote"]}'
+```
+
+The new measurements use synthetic media only. Human speech, real footage and people have not been measured. Tempos of 140 and 160 BPM are reported at half speed, and a short dissolve out of a panning shot can be missed. See [Limitations](docs/LIMITATIONS.md) (in Portuguese).
 
 ## Performance and limits
 
