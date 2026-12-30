@@ -152,3 +152,12 @@ def test_cut_number_does_not_block_speech_without_data(tmp_path):
     c, piece = _speech_piece(tmp_path, [{"start": 1.8, "end": 2.6, "w": "2026"}], "R$ 49,90", **{"in": 0, "out": 2.2})
     piece["scenes"][0]["text"] = "Depoimento da cliente"
     assert campaign._problems(c, piece)[0] == []
+
+
+@pytest.mark.parametrize("read,fixed", [
+    ("sÓ HOJE 50% OFF", "SÓ HOJE 50% OFF"), ("CONTATO: vIP", "CONTATO: VIP"), ("BRASIL vs ITÁLIA", "BRASIL vs ITÁLIA"),
+    ("iPHONE e CDs", "iPHONE e CDs"), ("só hoje", "só hoje"), ("OmniVision", "OmniVision"), ("pH 7", "pH 7"),
+])
+def test_ocr_case_of_the_first_letter(read, fixed):
+    from omnivision import ocr
+    assert ocr._case(read) == fixed

@@ -54,7 +54,7 @@
 **Edição e exportação**
 - Nos projetos do Kdenlive, o zoom animado, a estabilização e o tratamento de cor (`look`) ficam só no render; o enquadramento
   (`cover`, `contain`, `blur`) vai no projeto. O formato `mlt` simples não leva o enquadramento.
-- Para renderizar um projeto com `melt` numa máquina sem tela, defina `QT_QPA_PLATFORM=offscreen`. Sem isso o MLT desliga
+- Para renderizar um projeto com `melt` numa máquina sem tela, defina `DISPLAY=:0 QT_QPA_PLATFORM=offscreen`. Sem isso o MLT desliga
   as transformações e grava uma imagem errada sem acusar erro.
 - A voz `natural` leva várias vezes mais tempo que a padrão, sobretudo sem GPU. A escolha das tomadas usa transcrição e
   altura medida; ninguém julgou ainda como ela soa.

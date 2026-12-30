@@ -124,7 +124,9 @@ def export_project(project: str, formats: list[str], version: int = 0) -> dict:
         files[f] = str(out)
     projects.log_event(project, "exportado", version=v, formats=formats)
     return {"project": project, "version": v, "files": files,
-            "note": "Transições e textos são traduzidos para o que cada programa suporta; legendas estilizadas e mixagem fina ficam no render."}
+            "note": "Transições e textos são traduzidos para o que cada programa suporta; legendas estilizadas e mixagem fina ficam no render."
+                    + (" Para renderizar com melt ou kdenlive numa máquina sem tela: DISPLAY=:0 QT_QPA_PLATFORM=offscreen; sem isso a "
+                       "imagem sai errada sem aviso." if {"kdenlive", "pacote"} & set(formats) else "")}
 
 
 def correct_captions(project: str, corrections: dict[str, str]) -> dict:

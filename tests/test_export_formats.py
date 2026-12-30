@@ -24,6 +24,12 @@ def ff(*args):
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *map(str, args)], check=True)
 
 
+def headless(monkeypatch):
+    """Sem tela, o MLT desliga o qtblend e grava uma imagem errada sem acusar erro. A 7.30 exige também um DISPLAY."""
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setenv("DISPLAY", ":0")
+
+
 @pytest.fixture(scope="module")
 def exported(isolated, tmp_path_factory):
     d = tmp_path_factory.mktemp("formatos")
@@ -118,7 +124,7 @@ def test_melt_renders_overlay_mute_and_duration(exported, fmt, tmp_path_factory,
         project = moved / project.name
         assert "formatos0/" not in project.read_text(encoding="utf-8")
     out = tmp_path_factory.mktemp("melt") / f"{fmt}.mp4"
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")  # sem tela, o melt desliga o qtblend e grava preto sem avisar
+    headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")  # decimais com vírgula já esconderam a sobreposição
     subprocess.run(["melt", str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
                    check=True, capture_output=True, timeout=300)
@@ -141,7 +147,7 @@ def test_kdenlive_keeps_the_framing_of_the_render(isolated, tmp_path, monkeypatc
     tl = timeline.validate({"width": 270, "height": 480, "fps": 30,
                             "video": [{"src": str(src), "in": 0, "out": 1, "fit": fit, "focus": focus}]})
     kdenlive.to_kdenlive(tl, project)
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
     subprocess.run(["melt", str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "an=1"],
                    check=True, capture_output=True, timeout=120)

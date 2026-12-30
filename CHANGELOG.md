@@ -13,6 +13,7 @@ physical machine have not been checked, and a new independent review comes first
 - Natural voice style: same chosen takes and identical audio with fewer transcriptions (10 instead of 24 in a six-sentence
   sample; 87.5 s to 71.2 s on the test computer). It is still several times slower than the default.
 - Kdenlive projects keep the framing of the render: `cover` and `blur` clips no longer open with black bars.
+- On-screen text: a capitalised word no longer comes back with a lowercase first letter ("sÓ HOJE").
 - Fixed: transitions failed to render with FFmpeg 7.1 (frame rate not constant at `xfade`).
 - `search_video`: partial words are marked in natural-language questions too, and an analysis made in quick mode says that
   speech and on-screen text were not read.

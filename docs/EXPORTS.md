@@ -13,7 +13,7 @@ música, marcador, clipe mudo e velocidade 2x.
 | otio | biblioteca OpenTimelineIO (duração, faixas, marcador, mídia) | não testada |
 | edl | leitura própria dos eventos (não há adaptador CMX 3600 instalado) | não testada |
 | mlt | render pelo `melt` com `LC_ALL=pt_BR.UTF-8` | não testada (Shotcut) |
-| kdenlive, pacote (projeto nativo) | o próprio Kdenlive 26.12 carrega e renderiza (`--render`, sem tela); `melt` também | abertura na interface: conferir |
+| kdenlive, pacote (projeto nativo) | o próprio Kdenlive 26.12 carrega e renderiza (`--render`, sem tela), e também o 24.12 do Debian 13; `melt` 7.30 e 7.42 também | abertura na interface: conferir |
 | blender | `.blend` reaberto em headless e um quadro renderizado | não testada |
 | davinci | OTIO pela biblioteca; script contra um Resolve simulado (`tests/test_studio.py`) | não testada |
 
@@ -38,7 +38,7 @@ música, marcador, clipe mudo e velocidade 2x.
 | Volume final (LUFS, pico) | fora | fora | fora | fora | fora |
 | Mídia | caminho absoluto | só o nome do arquivo | caminho absoluto; o `pacote` leva a mídia com caminho relativo | caminho absoluto | copiada para `media/` (vídeo em DNxHR, áudio em PCM, imagens como estão) |
 
-Numa máquina sem tela, rode o `melt` com `QT_QPA_PLATFORM=offscreen`: sem isso o MLT desliga as transformações e grava uma
+Numa máquina sem tela, rode o `melt` com `DISPLAY=:0 QT_QPA_PLATFORM=offscreen`: sem isso o MLT desliga as transformações e grava uma
 imagem errada sem acusar erro.
 
 Forma circular e fade de sobreposição ficam só no render. Para legendas ao lado de qualquer formato, peça também

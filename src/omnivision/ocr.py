@@ -55,6 +55,14 @@ def engine():
     return e
 
 
+# letras com o mesmo desenho nas duas caixas: no começo de palavra toda em maiúsculas o modelo às vezes lê "sÓ HOJE"
+_SAME_SHAPE = re.compile(r"(?<!\w)[scovwxz](?=[^\W\d_a-zà-öø-ÿ]+(?!\w))")
+
+
+def _case(text: str) -> str:
+    return _SAME_SHAPE.sub(lambda m: m[0].upper(), text)
+
+
 def read_image(img: np.ndarray, min_score: float = 0.6, fast: bool = False) -> list[dict]:
     """Textos de uma imagem com caixa normalizada [x, y, largura, altura] (0-1).
 
@@ -72,7 +80,7 @@ def read_image(img: np.ndarray, min_score: float = 0.6, fast: bool = False) -> l
             continue
         x0, y0 = box.min(axis=0)
         x1, y1 = box.max(axis=0)
-        out.append({"text": text.strip(), "confidence": round(float(score), 3),
+        out.append({"text": _case(text.strip()), "confidence": round(float(score), 3),
                     "bbox": [round(float(v), 4) for v in (x0 / w, y0 / h, (x1 - x0) / w, (y1 - y0) / h)]})
     return out
 

@@ -56,7 +56,7 @@ def test_melt_renders_it(exported, tmp_path):
 def test_kdenlive_loads_and_renders_it(exported, tmp_path):
     home, out = tmp_path / "home", tmp_path / "kdenlive.mp4"
     env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "c"), "XDG_DATA_HOME": str(home / "d"),
-                        "XDG_CACHE_HOME": str(home / "k"), "QT_QPA_PLATFORM": "offscreen"}
+                        "XDG_CACHE_HOME": str(home / "k"), "QT_QPA_PLATFORM": "offscreen", "DISPLAY": ":0"}  # MLT 7.30 exige um DISPLAY
     home.mkdir()
     run = subprocess.run(["kdenlive", "--render", str(exported), str(out)], env=env, capture_output=True, text=True, timeout=240)
     assert out.is_file(), run.stderr[-1500:]
@@ -79,7 +79,7 @@ def test_kdenlive_accepts_overlay_music_speed_and_the_package(isolated, tmp_path
     home, out = tmp_path / "home", tmp_path / "completo.mp4"
     home.mkdir()
     env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "c"), "XDG_DATA_HOME": str(home / "d"),
-                        "XDG_CACHE_HOME": str(home / "k"), "QT_QPA_PLATFORM": "offscreen"}
+                        "XDG_CACHE_HOME": str(home / "k"), "QT_QPA_PLATFORM": "offscreen", "DISPLAY": ":0"}  # MLT 7.30 exige um DISPLAY
     run = subprocess.run(["kdenlive", "--render", str(package), str(out)], env=env, capture_output=True, text=True, timeout=240)
     assert out.is_file(), run.stderr[-1500:]
     meta = media.get_metadata(str(out))

@@ -17,7 +17,7 @@ status fica em "instalado". Os nomes da coluna "teste" são as chaves de `TESTS`
 | Krita | design em camadas, `.kra` | `krita`: só `--version` | o `.kra` é gerado em modo headless. Se falhar, use `.ora`, que o Krita abre com as camadas |
 | Inkscape | SVG para PNG, PDF e exportação por camadas | `inkscape`: converte um SVG de 20 px para PNG | usa `--actions` do Inkscape |
 | MLT (`melt`) | timeline `.mlt` | `melt`: renderiza 10 quadros | gerado por `to_mlt`. Abre no melt, Shotcut e Kdenlive |
-| Kdenlive | `.kdenlive` para edição manual | sem teste próprio (usa o teste do `melt`) | é o mesmo XML do `.mlt`, com outra extensão. O arquivo renderiza no `melt`. A abertura no próprio Kdenlive não foi confirmada: `kdenlive --render` sem tela não terminou em 100 s nesta máquina |
+| Kdenlive | `.kdenlive` para edição manual | teste próprio (`tests/test_kdenlive_project.py`) | é o mesmo XML do `.mlt`, com outra extensão. O arquivo renderiza no `melt`. A abertura no próprio Kdenlive não foi confirmada: `kdenlive --render` sem tela não terminou em 100 s nesta máquina |
 | OpenTimelineIO | `.otio` de exportação e importação de cortes simples | `opentimelineio`: grava e lê uma timeline | a importação lê só a primeira trilha de vídeo, como cortes |
 | EDL | cortes para importação em outros editores | sem teste | gerado por `to_edl` e por `export_edit` |
 | Remotion | 3 modelos de animação (`captions_pop`, `title_card`, `stat_counter`) | `remotion`: renderiza um quadro de `title_card` | precisa de `node`, do projeto em `remotion_dir/node_modules` e de Chromium. Sem áudio |
