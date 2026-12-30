@@ -10,7 +10,11 @@ function segment(path, start, end, fps = 30) {
   const video = h("video", { controls: true, preload: "metadata", "aria-label": `Trecho de ${baseName(path)}` });
   const clock = h("output", { class: "path", "aria-label": "Tempo atual na fonte" }, timecode(start));
   const box = h("div", { class: "segment" });
-  const show = (a, b) => { video.src = `${mediaUrl(path)}#t=${a},${b}`; };
+  // Os tempos vêm de campos da página: só números entram na URL.
+  const show = (a, b) => {
+    const from = Number(a) || 0, to = Number(b) || 0;
+    video.src = `${mediaUrl(path)}#t=${from}${to > from ? `,${to}` : ""}`;
+  };
   const nudge = frames => { video.pause(); video.currentTime = Math.max(0, video.currentTime + frames / fps); };
   video.addEventListener("timeupdate", () => (clock.textContent = timecode(video.currentTime)));
   video.addEventListener("error", () => box.replaceChildren(errorBox(new Error(
