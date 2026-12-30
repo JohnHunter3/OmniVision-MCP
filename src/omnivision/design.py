@@ -169,7 +169,7 @@ def _wrap(text: str, family: str, weight: int, size: float, limit: float, spacin
     for para in text.split("\n"):
         words = []
         for token in para.split():  # número e palavra de uma letra não ficam soltos no fim da linha
-            if words and (words[-1].isdigit() or len(words[-1]) == 1 and words[-1].isalpha()):
+            if words and (words[-1].isdigit() or words[-1].endswith(("$", "€", "£")) or len(words[-1]) == 1 and words[-1].isalpha()):
                 words[-1] += f" {token}"
             else:
                 words.append(token)

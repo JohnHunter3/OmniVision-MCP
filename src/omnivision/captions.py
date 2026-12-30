@@ -85,6 +85,9 @@ def group(words: list[dict], aspect: float = 9 / 16, density: str = "normal", ma
     return out
 
 
+CURRENCY = ("$", "€", "£")
+
+
 def _break(b: list[dict], per_line: int, lines: int) -> list[int]:
     """Índices das palavras que iniciam uma nova linha (quebra equilibrada)."""
     total = len(" ".join(x["w"] for x in b))
@@ -94,6 +97,7 @@ def _break(b: list[dict], per_line: int, lines: int) -> list[int]:
     for i in range(1, len(b)):
         run += len(b[i - 1]["w"]) + 1
         penalty = abs(total / 2 - run) + (8 if b[i - 1]["w"].lower() in CONNECT else 0)
+        penalty += 10**6 if b[i - 1]["w"].endswith(CURRENCY) else 0  # "R$" nunca fica sem o valor
         best = min(best, (penalty, i))
     return [best[1]]
 
@@ -196,7 +200,8 @@ def _fit(b: dict, size: int, room: int) -> int:
 
 def _wrap(text: str, width: int) -> list[str]:
     import textwrap
-    return [x for part in text.split("\n") for x in (textwrap.wrap(part, width) or [""])]
+    text = re.sub(r"(\$|€|£) +(?=\d)", "\\1\xa0", text)  # moeda e valor não se separam (textwrap não quebra em NBSP)
+    return [x.replace("\xa0", " ") for part in text.split("\n") for x in (textwrap.wrap(part, width) or [""])]
 
 
 # ----------------------------------------------------------------------------- outros formatos
