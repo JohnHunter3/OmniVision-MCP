@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import itertools
 import re
 import threading
 from pathlib import Path
@@ -128,22 +129,33 @@ def _best_take(synth, line: str, seed: int, language: str, scratch: Path) -> tup
     com mais variação de altura. A concordância é da transcrição, não um julgamento de como soa.
     """
     from .transcribe import transcribe
-    want, best = _heard(line, language), None
-    for take in range(8):
-        if take >= 4 and best[0][0] == 1:
-            break
+    want = _heard(line, language)
+
+    def record(take: int) -> tuple[float, int, np.ndarray, int]:
         y, sr = synth((seed + take) % 2 ** 28)
+        spread, rise = _melody(y, sr)
+        return (rise if line.endswith("?") else spread), take, y, sr
+
+    def understood(y: np.ndarray, sr: int) -> float:
         _write(scratch, y, sr)
         try:
             segments = transcribe(str(scratch), language, force=True)["segments"]
         finally:
             scratch.unlink(missing_ok=True)
         got = _heard(" ".join(x["text"] for x in segments), language)
-        match = difflib.SequenceMatcher(None, want, got, autojunk=False).ratio()
-        spread, rise = _melody(y, sr)
-        score = (round(match, 3), rise if line.endswith("?") else spread)
+        return round(difflib.SequenceMatcher(None, want, got, autojunk=False).ratio(), 3)
+
+    # Transcrever é o passo caro. Indo da melodia mais viva para a menos viva, a primeira tomada com
+    # concordância total já é a vencedora: nenhuma das outras quatro poderia superá-la.
+    four = sorted((record(t) for t in range(4)), key=lambda r: (-r[0], r[1]))
+    best: tuple[tuple[float, float], np.ndarray, int] | None = None
+    for melody, take, y, sr in itertools.chain(four, (record(t) for t in range(4, 8))):
+        score = (understood(y, sr), melody)
         if best is None or score > best[0]:
             best = score, y, take
+        if score[0] == 1:
+            break
+    assert best is not None
     return best[1], best[2], best[0][0]
 
 
