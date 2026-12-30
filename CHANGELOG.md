@@ -41,6 +41,9 @@ Not a stable release: human listening, real footage and a second physical machin
 - Fixed: "10%" is no longer read as "R$ 10", a retracted price no longer counts as said, and the currency symbol stays on
   the same line as its value.
 - Fixed: several clients starting at once on a new install could fail with "database is locked".
+- Narration is now repeatable: the same text, voice and settings give the same audio (the seed comes from the text).
+- `narrate(style="natural")`: several takes per sentence, chosen by local transcription and measured pitch, with shorter
+  punctuation-based pauses. Several times slower; the default narration is unchanged.
 - `preview_midi`: a technical WAV preview (with aligned stems) of MIDI without any studio; generated MIDI no longer has
   overlapping repeated notes cutting each other off, and tracks end with the last bar.
 - `measure_av_sync`: offset and drift between picture and sound, from flash/beep or clap markers.

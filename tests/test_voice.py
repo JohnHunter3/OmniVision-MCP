@@ -42,6 +42,21 @@ def test_narration_rejects_bad_parameters():
             voice.narrate("oi", **bad)
     with pytest.raises(OmniError):
         voice.narrate("  ")
+    with pytest.raises(OmniError):
+        voice.narrate("oi", style="outro")
+
+
+@needs_voice
+def test_natural_style_picks_understood_takes_and_shortens_pauses(isolated):
+    text = "Quer saber o preço? O curso custa R$ 129,90."
+    plain = voice.narrate(text)
+    natural = voice.narrate(text, style="natural")
+    again = voice.narrate(text, style="natural")
+    assert natural["path"] != plain["path"] and "take" not in plain["blocks"][0]
+    assert [b["take"] for b in natural["blocks"]] == [b["take"] for b in again["blocks"]]
+    assert all(0 <= b["take"] < 8 and b["asr_match"] > 0.8 for b in natural["blocks"])
+    gap = lambda r: r["blocks"][1]["start"] - r["blocks"][0]["end"]
+    assert gap(natural) < gap(plain)
 
 
 def test_money_and_hours_are_spelled_out():

@@ -155,12 +155,10 @@ def main(root: Path, short: bool) -> dict:
     colors = ["red", "yellow", "cyan", "white", "orange", "green", "magenta", "gray"]
     ffmpeg(*[a for c in colors for a in ("-f", "lavfi", "-i", f"color={c}:s=360x640:r=24:d=0.9")],
            "-filter_complex", f"concat=n={len(colors)}:v=1:a=0", "-pix_fmt", "yuv420p", reference)
-    # O "depoimento" é voz sintética M2 fazendo o papel de gravação. A fala sintética muda a cada execução e a
-    # transcrição local às vezes parte o preço ("330 e R$ 7,30"): escolhe-se uma tomada legível e o número é relatado.
-    for takes in range(1, 9):
-        said = voice.narrate(f"O plano mensal custa {OLD}.", voice="M2", language="pt", steps=16)["path"]
-        if campaign._value_in(OLD, " ".join(w["w"] for w in director._words(said, "pt"))):
-            break
+    # O "depoimento" é voz sintética M2 fazendo o papel de gravação. A transcrição local às vezes parte o preço
+    # ("330 e R$ 7,30"): style="natural" grava tomadas até uma ser entendida como pedido, e o número é relatado.
+    made = voice.narrate(f"O plano mensal custa {OLD}.", voice="M2", language="pt", style="natural")
+    said, takes = made["path"], made["blocks"][0]["take"] + 1
     recorded = str(media / "depoimento.mp4")
     ffmpeg("-f", "lavfi", "-i", "color=0x223344:s=360x640:r=24", "-i", said, "-shortest", "-pix_fmt", "yuv420p", recorded)
 

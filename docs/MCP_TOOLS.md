@@ -136,7 +136,7 @@ Pelo terminal: `omnivision ops [grupo]` e `omnivision run <operação> '<JSON>'`
 ### voice
 
 - `list_voices()`: Vozes locais disponíveis, com altura medida, e o que não está instalado.
-- `narrate(text, voice?, language?, speed?, pause?, project?, steps?, enhance?)`: Narração local em WAV com os tempos de cada frase e palavra (prontos para legenda). voice: F1–F5, M1–M5.
+- `narrate(text, voice?, language?, speed?, pause?, project?, steps?, enhance?, style?)`: Narração local em WAV com os tempos de cada frase e palavra (prontos para legenda). voice: F1–F5, M1–M5.
 - `clean_voice(path, strength?, target_lufs?, project?)`: Limpa a fala: ruído, graves, sibilância, equilíbrio e volume, na medida do que o áudio precisa.
 - `edit_audio(path, keep?, gain_db?, speed?, pitch?, fade_in?, fade_out?, fmt?, reverse?)`: Edição simples: trechos a manter ([[ini, fim], ...]), ganho, velocidade, tom em semitons, fades e formato.
 - `mix_audio(tracks, duration?, target_lufs?, true_peak_db?, duck_db?, project?, name?)`: Mixa faixas [{src, role: voice|music|sfx, at, gain_db, pan, fade_in, fade_out, automation, duck}] com ducking automático.
