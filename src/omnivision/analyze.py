@@ -383,7 +383,7 @@ def _rank(hits: list[dict], terms: list[str], query: str) -> list[dict]:
 def _natural(events: list[dict], query: str) -> tuple[list[dict], dict | None]:
     """Pergunta em linguagem natural, inclusive 'X depois/antes de Y'. Devolve os achados e a âncora Y."""
     parts = _RELATION.split(_norm(query), maxsplit=1)
-    terms = _content(parts[0])
+    terms = _content(re.sub(r"\ba palavra\s+(?=\w)", "", parts[0]))
     hits = [e for e in events if _about(terms, _hay(e))]
     if len(parts) == 1:
         return _rank(hits, terms, query), None
@@ -423,10 +423,18 @@ def search(ref: str, query: str, types: list[str] | None = None, limit: int = 30
         chunk = [h | ({"nearby": near} if i < 3 and (near := [
             _brief(e) for e in events if e is not h and e["type"] in ("texto", *_SPOKEN)
             and e["t"] <= h["end"] and e["end"] >= h["t"]][:3]) else {}) for i, h in enumerate(chunk)]
-    if not relaxed:  # "FARO" também acha "FAROL": quem lê precisa saber que não é a palavra inteira
-        chunk = [h if _whole(terms, _hay(h)) else h | {"partial": True} for h in chunk]
+    # A pergunta deve sinalizar o mesmo prefixo parcial da busca literal.
+    subject = _RELATION.split(_norm(query), maxsplit=1)[0]
+    match_terms = _content(re.sub(r"\ba palavra\s+(?=\w)", "", subject)) if relaxed else terms
+    chunk = [h if _whole(match_terms, _hay(h)) else h | {"partial": True} for h in chunk]
     result = {"analysis_id": data["analysis_id"], "query": query, "total": len(hits), "hits": chunk}
-    missing = [w for w in data.get("results", {}).get("warnings", []) if w.startswith(("transcript", "ocr"))]
+    res = data.get("results", {})
+    missing = [w for w in res.get("warnings", []) if w.startswith(("transcript", "ocr"))]
+    if data.get("mode") == "quick":  # o modo rápido não lê a tela nem transcreve: zero achados não é ausência
+        meta = res.get("metadata") or {}
+        skipped = {"ocr": meta.get("type") == "video", "transcript": bool(meta.get("audio_tracks"))}
+        missing += [f'{k}: não executado no modo rápido; analise de novo com mode="standard"'
+                    for k, due in skipped.items() if due and k not in res]
     if missing:  # sem isto, "nada na fala" parecia resposta quando a fala nem foi indexada
         result["not_indexed"] = missing
     if len(hits) > limit:

@@ -22,12 +22,13 @@ from .core import (OmniError, config, content_id, current_job, digest, file_lock
                    write_atomic)
 from .media import get_metadata
 from .memory import fold
+from .models import find_whisper_model
 
 FILE = "campaign.json"
 PROFILES = {"vertical": {"width": 360, "height": 640, "fps": 24, "max_s": 30.0},
             "quadrado": {"width": 480, "height": 480, "fps": 24, "max_s": 30.0},
             "feed": {"width": 432, "height": 540, "fps": 24, "max_s": 30.0}}
-BRAND = {"palette", "font", "tone", "pronunciation", "required", "forbidden"}
+BRAND = {"palette", "font", "tone", "pronunciation", "required", "forbidden", "voice_style"}
 PIECE = {"video": {"id", "kind", "role", "format", "scenes", "required"},
          "carousel": {"id", "kind", "argument", "slides", "required"}}
 SCENE = {"text", "caption", "title", "source", "in", "out", "speech", "says"}
@@ -56,6 +57,8 @@ def _check(c: dict) -> dict:
         raise OmniError("data precisa ser {nome: texto} com nomes sem espaços.")
     if extra := set(c["brand"]) - BRAND:
         raise OmniError(f"Campos de marca desconhecidos: {', '.join(sorted(extra))}. Use: {', '.join(sorted(BRAND))}")
+    if c["brand"].get("voice_style") not in (None, "", "natural"):
+        raise OmniError('voice_style deve ser "" ou "natural".')
     for name, p in c["profiles"].items():
         if set(p) != set(PROFILES["vertical"]):
             raise OmniError(f"Perfil {name} precisa de width, height, fps e max_s.")
@@ -86,7 +89,10 @@ def _check(c: dict) -> dict:
 
 def define_campaign(name: str, data: dict, pieces: list[dict], brand: dict | None = None,
                     sources: list[str] | None = None, profiles: dict | None = None, use: str = "publicacao") -> dict:
-    """Cria a campanha. Textos usam {dado}. use: uso que as fontes precisam ter declarado para entrar na entrega."""
+    """Cria a campanha. Textos usam {dado}. use: uso que as fontes precisam ter declarado para entrar na entrega.
+
+    brand aceita voice_style="natural": narração mais expressiva, que demora mais e precisa do modelo de transcrição.
+    """
     if use not in assets.USES:
         raise OmniError(f"use deve ser um de: {', '.join(assets.USES)}")
     files = [str(safe_path(s)) for s in sources or []]
@@ -148,7 +154,15 @@ def _fingerprint(c: dict, piece: dict, level: str) -> str:
         filled = {k: _fill(s[k], data) for k in ("text", "caption", "title") if s.get(k)}
         scenes.append([filled, media, s.get("in"), s.get("out"), bool(s.get("speech")),
                        None if s.get("speech") else _spoken(filled["text"], brand)])
-    return digest([scenes, look, c["profiles"][piece.get("format", "vertical")], level])
+    # só entra quando pedido: as peças prontas e aprovadas com a voz padrão continuam valendo
+    style = [_voice_style(c, piece)] if _voice_style(c, piece) else []
+    return digest([scenes, look, c["profiles"][piece.get("format", "vertical")], level, *style])
+
+
+def _voice_style(c: dict, piece: dict) -> str:
+    """Estilo da voz sintética da peça; vazio na voz padrão e em peça sem narração."""
+    narrated = any(not s.get("speech") for s in piece.get("scenes", []))
+    return (c["brand"].get("voice_style") or "") if narrated else ""
 
 
 ONES = {w: i for i, w in enumerate("zero um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze "
@@ -249,6 +263,15 @@ def _retracted(numbers: set[str], heard: str) -> bool:
     text = fold(heard)
     if any(numbers & _numbers(m[1]) for m in re.finditer(r"\bnao (?:e|sao|custa|sai por) ((?:r\$ ?)?[\d.,]+)", text)):
         return True
+    # Só a primeira parcela da retificação é descartada. Preserve o valor novo.
+    for match in re.finditer(r"\b(?:nao (?:e|sao|custa|sai por)|era|passou de)\s+(.+?)(?=,(?!\d)|[.!?](?!\d)|\s+para\s+|\s+agora\b|$)", text):
+        earlier = match[1]
+        first = earlier.split()[0]
+        if not (re.match(r"^(?:r\s*\$|\d)", earlier) or first in ONES or first in TENS or first in HUNDREDS or first == "mil"):
+            continue
+        if (re.search(r"r\s*\$|\breais\b|\breal\b|\bcentavos?\b", earlier)
+                and numbers & _numbers(earlier) and (match[0].startswith("nao ") or _numbers(text[match.end():]) - numbers)):
+            return True
     after = re.split(r"\b(?:quer dizer|ou melhor|na verdade|corrigindo)\b", text)
     return len(after) > 1 and bool(re.search(r"r\$|reais|centavos", after[-1])) and not numbers <= _numbers(after[-1])
 
@@ -258,6 +281,31 @@ def _value_in(value: str, heard: str) -> bool:
     if numbers := _numbers(value):
         return numbers <= _numbers(heard) and not _retracted(numbers, heard)
     return bool(director._hits(director._tokens(heard), director._tokens(value)))
+
+
+def _in_scene(words: list[dict], a: float, b: float) -> list[dict]:
+    """Use a mesma janela para conferir a fala e para montar as legendas."""
+    return [w for w in words if a <= w["start"] < b and w["end"] <= b + 0.05]
+
+
+def _doubt(value: str, heard: str) -> str:
+    """Por que o valor ouvido pode não ser o da oferta: parcela ou preço anterior. Vazio quando não há dúvida."""
+    text, numbers = fold(heard), _numbers(value)
+    stop = r"(?=,(?!\d)|[.!?;](?!\d)|\s+(?:ou|no total|por|a vista)\b|$)"
+    for reason, pattern in (("valor de parcela", rf"\b(?:\w+ vezes|\d{{1,2}} ?x)(?: sem juros)? de .+?{stop}"),
+                            ("valor anterior", r"\bde (?:r ?\$ ?)?[\d.,]+(?: reais)?(?= por (?:r ?\$|\d|apenas|so\b))")):
+        for m in re.finditer(pattern, text):
+            if numbers and numbers <= _numbers(m[0]) and not numbers <= _numbers(text[:m.start()] + " . " + text[m.end():]):
+                return reason
+    return ""
+
+
+def _cut_numbers(words: list[dict], a: float, b: float) -> list[str]:
+    """Números que o corte parte no começo ou no fim: soam na peça, mas não chegam inteiros à conferência."""
+    inside = _in_scene(words, a, b)
+    edge = [w["w"] for w in words if w not in inside and w["end"] > a + 0.05 and w["start"] < b - 0.05]
+    spelled = (set(ONES) | set(TENS) | set(HUNDREDS)) - {"um", "uma"}  # quase sempre artigo
+    return [w for w in edge if re.search(r"\d", w) or fold(w).strip(".,!?") in spelled]
 
 
 def _problems(c: dict, piece: dict) -> tuple[list[str], list[str]]:
@@ -273,6 +321,12 @@ def _problems(c: dict, piece: dict) -> tuple[list[str], list[str]]:
         if not scene.get("speech"):
             continue
         heard = None if src.startswith("color:") else c["heard"].get(content_id(Path(src)))
+        if heard is not None:
+            a, b = float(scene.get("in", 0)), float(scene.get("out", "inf"))
+            if "says" not in scene and (cut := _cut_numbers(heard, a, b)):
+                blocks.append(f"revisar: o corte em {Path(src).name} parte a fala de “{' '.join(cut)}”; ajuste in/out ou "
+                              "confirme em says")
+            heard = _in_scene(heard, a, b)
         for key in sorted(_scene_keys(scene)):
             declared = (scene.get("says") or {}).get(key)
             if declared is not None:
@@ -283,8 +337,13 @@ def _problems(c: dict, piece: dict) -> tuple[list[str], list[str]]:
             elif not _value_in(data[key], " ".join(w["w"] for w in heard)):
                 blocks.append(f"conflito com fala gravada: {key} = “{data[key]}” não foi ouvido em {Path(src).name} "
                               f"(transcrição: “{' '.join(w['w'] for w in heard)[:120]}”)")
+            elif ((why := _doubt(data[key], " ".join(w["w"] for w in heard)))
+                    and why != _doubt(data[key], _fill(scene["text"], data))):  # o texto da peça já diz isso
+                blocks.append(f"revisar: em {Path(src).name}, {key} = “{data[key]}” parece {why}; confirme em says")
         if heard:
             said.append(" ".join(w["w"] for w in heard))
+    if _voice_style(c, piece) and not find_whisper_model():
+        blocks.append("a voz natural precisa do modelo de transcrição: omnivision models install whisper-small")
     stream = director._tokens(" ".join(said))
     for term in c["brand"].get("forbidden", []):
         if director._hits(stream, director._tokens(term)):
@@ -334,7 +393,7 @@ def _cost(d: Path, c: dict, piece: dict) -> dict:
     measured = {}
     for f in (d / "pieces").glob("*/*/done.json"):
         r = json.loads(f.read_text(encoding="utf-8"))
-        if r["kind"] == piece["kind"]:
+        if r["kind"] == piece["kind"] and r.get("voice_style", "") == _voice_style(c, piece):  # a natural demora mais
             measured.setdefault(f.parent.parent.name, []).append(r["seconds"])
     values = measured.get(piece["id"]) or [v for vs in measured.values() for v in vs]
     return size | {"estimate_s": round(sum(values) / len(values), 1) if values else None,
@@ -351,7 +410,7 @@ def plan_campaign(campaign: str) -> dict:
         rows.append({k: s[k] for k in ("id", "kind", "status", "data", "sources", "blocks", "pending")}
                     | {"action": action} | ({"cost": _cost(d, c, p)} if action == "construir" else {}))
     build = [r for r in rows if r["action"] == "construir"]
-    return {"campaign": campaign, "pieces": rows,
+    return {"campaign": campaign, "pieces": rows, "voice_style": c["brand"].get("voice_style") or "padrao",
             "build": len(build), "reuse": sum(r["action"] == "reaproveitar" for r in rows),
             "blocked": sum(r["action"] == "bloquear" for r in rows),
             "estimate_s": (round(sum(r["cost"]["estimate_s"] for r in build), 1)
@@ -388,12 +447,12 @@ def update_campaign(campaign: str, data: dict | None = None, brand: dict | None 
 
 
 # -------------------------------------------------------------------------------- construção
-def _narration(d: Path, text: str) -> dict:
-    """Fala sintética (voz F1), guardada por conteúdo: cena que não mudou não é sintetizada de novo."""
-    cache = d / "assets" / f"fala_{digest([text, 'F1', 'pt'])}"
+def _narration(d: Path, text: str, style: str = "") -> dict:
+    """Fala sintética (voz F1), guardada por conteúdo e estilo: cena que não mudou não é sintetizada de novo."""
+    cache = d / "assets" / f"fala_{digest([text, 'F1', 'pt'] + [style] * bool(style))}"
     wav, meta = cache.with_suffix(".wav"), cache.with_suffix(".json")
     if not (wav.is_file() and meta.is_file()):
-        made = voice.narrate(text, voice="F1", language="pt")
+        made = voice.narrate(text, voice="F1", language="pt", style=style)
         shutil.move(made["path"], wav)
         write_atomic(meta, json.dumps({"duration_s": made["duration_s"], "words": made["words"]}, ensure_ascii=False))
     return json.loads(meta.read_text(encoding="utf-8")) | {"path": str(wav)}
@@ -427,11 +486,11 @@ def _timeline(campaign: str, d: Path, c: dict, piece: dict) -> dict:
                 words += _words(text, at, b - a)
             else:
                 words += [w | {"start": round(at + w["start"] - a, 3), "end": round(at + w["end"] - a, 3)}
-                          for w in _heard(campaign, s["source"]) if a <= w["start"] and w["end"] <= b + 0.05]
+                          for w in _in_scene(_heard(campaign, s["source"]), a, b)]
             video.append({"src": s["source"], "in": a, "out": b})
             length = b - a
         else:
-            said = _narration(d, _spoken(_fill(s["text"], data), brand))
+            said = _narration(d, _spoken(_fill(s["text"], data), brand), _voice_style(c, piece))
             length = said["duration_s"] + TAIL
             words += _words(text, at, said["duration_s"])
             audio.append({"src": said["path"], "role": "voice", "at": round(at, 3)})
@@ -526,7 +585,8 @@ def build_campaign(campaign: str, pieces: list[str] | None = None, quality: str 
                     if s.get("speech") and "says" not in s:
                         _heard(campaign, s["source"])
                 c = _load(campaign)[1]
-                blocks, _ = _problems(c, piece)
+                blocks, pending = _problems(c, piece)
+                blocks.extend(pending)
             if blocks:
                 blocked[pid] = blocks
                 continue
@@ -546,6 +606,7 @@ def build_campaign(campaign: str, pieces: list[str] | None = None, quality: str 
                     report((i + 0.9) / len(wanted), f"{pid}: pronta")
                     write_atomic(part / "done.json", json.dumps(
                         info | {"kind": piece["kind"], "fingerprint": fp, "quality": quality,
+                                "voice_style": _voice_style(c, piece),
                                 "seconds": round(time.monotonic() - started, 2)}, ensure_ascii=False, indent=1))
                     os.rename(part, final)
                     built.append(pid)
