@@ -32,6 +32,7 @@ ENTRY = re.compile(r"(package|project|brief|review)\.json|versions/v\d{3,6}\.jso
 # caminho absoluto ou ~/ em texto livre: corta daí até o fim, porque nomes com espaço não têm fim reconhecível
 LOCAL = re.compile(r"(?:file://|~[\w.-]*/|(?<![\w/.])/(?=[^/\s][^/\n]*/)|(?<!\w)[A-Za-z]:\\|\\\\).*", re.S)
 MAX_JSON = 2 * 1024**2
+MAX_JSON_TOTAL = 16 * 1024**2  # somados: cada MB de JSON ocupa dezenas de MB depois de lido
 MAX_ENTRIES = 500
 
 
@@ -72,6 +73,8 @@ def _check_portable(tl) -> dict:
     """Timeline vinda de fora não pode apontar para arquivo desta máquina."""
     if not isinstance(tl, dict) or not all(isinstance(tl.get(p) or [], list) for p in ("video", "overlays", "audio")):
         raise OmniError("Pacote inválido: timeline malformada.")
+    if not isinstance(tl.get("look") or {}, dict):  # uma lista de pares passaria pela conferência do lut
+        raise OmniError("Pacote inválido: look malformado.")
     for obj, key in _slots(tl):
         v = obj.get(key)
         if not isinstance(v, str) or not (REF.fullmatch(v) or re.fullmatch(r"color:#[0-9a-fA-F]{6}", v)):
@@ -325,6 +328,8 @@ def _open(path: str) -> tuple[zipfile.ZipFile, dict]:
                 raise OmniError(f"Pacote recusado: entrada não permitida ({i.filename[:80]!r}).")
             if i.filename.endswith(".json") and i.file_size > MAX_JSON:
                 raise OmniError("Pacote recusado: JSON grande demais.")
+        if sum(i.file_size for i in infos if i.filename.endswith(".json")) > MAX_JSON_TOTAL:
+            raise OmniError("Pacote recusado: versões demais ou grandes demais.")
         if sum(i.file_size for i in infos) > config().max_file_gb * 1024**3:
             raise OmniError("Pacote recusado: conteúdo acima do limite de tamanho.")
         meta = _json(z, "package.json")

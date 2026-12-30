@@ -13,7 +13,7 @@ import numpy as np
 
 from . import projects
 from .audio import export_dir
-from .core import OmniError, config, content_id, digest, heavy_slot, run, safe_output, safe_path, tool
+from .core import OmniError, config, content_id, digest, ffmpeg_input, heavy_slot, run, safe_output, safe_path, tool
 from .media import get_metadata
 
 STEPS = ("declip", "denoise", "level")
@@ -80,7 +80,7 @@ def _read(p: Path, start: float, end: float | None) -> tuple[np.ndarray, int, in
         raise OmniError("Restauração limitada a 30 minutos por arquivo.")
     stream = meta["audio_tracks"][0]
     sr, channels = int(stream.get("sample_rate") or 48000), int(stream.get("channels") or 2)
-    raw = run([tool("ffmpeg"), "-v", "error", "-nostdin", "-i", str(p), "-map", "0:a:0", "-ac", str(channels),
+    raw = run([tool("ffmpeg"), "-v", "error", "-nostdin", *ffmpeg_input(p), "-map", "0:a:0", "-ac", str(channels),
                "-ar", str(sr), "-f", "f32le", "-"]).stdout
     y = np.frombuffer(raw, np.float32).reshape(-1, channels).copy()
     a = max(0, round(start * sr))
@@ -112,7 +112,7 @@ def _ffilter(part: np.ndarray, sr: int, chain: str, work: Path) -> np.ndarray:
     src, out = work.with_suffix(".in.wav"), work.with_suffix(".out.wav")
     try:
         sf.write(src, np.pad(part, ((0, sr // 10), (0, 0))), sr, "FLOAT")
-        run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", "-i", str(src), "-af", chain, "-c:a", "pcm_f32le",
+        run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *ffmpeg_input(src), "-af", chain, "-c:a", "pcm_f32le",
              str(out)])
         got = sf.read(out, dtype="float32", always_2d=True)[0]
     finally:
@@ -202,7 +202,7 @@ def restore_audio(path: str, start: float = 0.0, end: float | None = None, steps
         result["path"] = str(out)
         if get_metadata(str(p)).get("video"):
             video = safe_output(out.with_name(f"{out.stem}{p.suffix.lower()}"))
-            run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", "-i", str(p), "-i", str(out), "-map", "0:v:0",
+            run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *ffmpeg_input(p), "-i", str(out), "-map", "0:v:0",
                  "-map", "1:a:0", "-map_metadata", "0", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", str(video)])
             result["video"] = str(video)
             result["video_note"] = "imagem copiada sem recodificar; o áudio inteiro foi recodificado em AAC"

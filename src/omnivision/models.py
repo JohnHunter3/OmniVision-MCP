@@ -60,6 +60,7 @@ CATALOG: dict[str, tuple[str, str, str, str, int, str]] = {
 }
 # SHA-256 do arquivo baixado. Um download diferente é recusado; modelo sem linha aqui é fixado no primeiro uso.
 SHA256 = {
+    "whisper-small": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
     "ocr-latin": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
     "yolox-s": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
     "silero-vad": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",

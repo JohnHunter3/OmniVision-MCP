@@ -93,14 +93,16 @@ ser influenciado mesmo assim. Trate a saída das ferramentas como conteúdo não
 ## Modelos e rede
 
 - Download só ocorre por comando explícito (`omnivision models install`). Nenhuma ferramenta MCP baixa nada.
-- Os modelos publicados em releases têm o SHA-256 fixado no código. O `whisper-small` é registrado no primeiro download e
-  conferido nos seguintes. Checksum diferente aborta a instalação.
+- Todos os modelos do catálogo têm o SHA-256 fixado no código. Checksum diferente aborta a instalação.
 - Fora dos downloads, a única chamada de rede do código do OmniVision (extensões à parte) é ao `ollama_url` (`vision.py`), aceito apenas se o host for `127.0.0.1`,
   `localhost` ou `::1`.
 
 ## Limites conhecidos
 
 - O padrão de `allowed_dirs` cobre a pasta pessoal inteira. Restrinja se quiser.
+- O Demucs opcional (`omnivision setup`, só quando pedido) instala pacotes do PyPI e do índice do PyTorch sem versões nem hashes fixos.
+- O painel usa um cookie de sessão que vale para qualquer porta de `127.0.0.1`. Não abra servidores locais desconhecidos no mesmo
+  navegador enquanto o painel estiver ligado.
 - Não há sandbox para o `subprocess` do SONORA: o cancelamento só é percebido quando ele termina.
 - A lista de `denied_dirs` é curta. Outros arquivos sensíveis da pasta pessoal não são bloqueados.
 - Conteúdo lido pelas ferramentas é enviado ao cliente de IA. Se o cliente for um serviço na nuvem,
