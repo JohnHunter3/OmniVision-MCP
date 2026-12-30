@@ -9,6 +9,8 @@
 - English and Spanish versions from supplied translations with fact checks, captions and measured synthetic voice-over;\n  conservative restoration of an audio excerpt with before/after figures.\n- Fixed: voice cleaning without the neural denoiser shifted the audio 25 ms late.\n- `vignette_over` (3D title with alpha and a controlled camera over a video) and a local `metrics` group (CSV/JSON import per\n  piece version, pre-registered comparison with sample size and 95% intervals, preference only on confirmation).\n- Editing copilot: measurable profile of an authorised reference, two original openings and Portuguese commands with\n  preview, apply, cancel and undo.\n- Declarative local extensions (disabled until enabled; not a sandbox) and a portable review package that relinks media and\n  refuses decisions or edits made on an old version.\n- Fixed: a job submitted while the worker was trimming the cache could stay queued.\n- `benchmarks/studio_journey.py`: an end-to-end journey from a 3.0 campaign to a reopened package, with synthetic media.
 - Fixed: a required "Não ..." sentence no longer conflicts with an unrelated forbidden offer, "Até ..." stays with its claim,
   and spoken prices are compared by value.
+- Music analysis picks the tempo octave from low-band attack patterns (140/160 BPM no longer read as 70/80 in common grooves)
+  and reports `alternative` and `octave_confidence` when both readings are plausible.
 - `preview_midi`: a technical WAV preview (with aligned stems) of MIDI without any studio; generated MIDI no longer has
   overlapping repeated notes cutting each other off, and tracks end with the last bar.
 - `measure_av_sync`: offset and drift between picture and sound, from flash/beep or clap markers.
