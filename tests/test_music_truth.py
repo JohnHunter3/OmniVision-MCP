@@ -18,7 +18,7 @@ def material(tmp_path_factory):
     return truth.build(tmp_path_factory.mktemp("music_truth"), "dev")
 
 
-@pytest.mark.parametrize("name", ["s70", "s92", "s120"])
+@pytest.mark.parametrize("name", ["s70", "s92", "s120", "s140"])
 def test_offbeat_hats_do_not_take_over_the_pulse(material, name):
     song = material["songs"][name]
     result = music.analyze_music(song["path"])
@@ -27,10 +27,24 @@ def test_offbeat_hats_do_not_take_over_the_pulse(material, name):
     assert truth.chord_accuracy(result["chords"], song["chords"]) >= truth.TOL["chords"]
 
 
-def test_half_time_reading_is_offered_as_alternative(material):
-    song = material["songs"]["s140"]
-    tempo = music.analyze_music(song["path"])["tempo"]
-    assert any(v == pytest.approx(song["bpm"], rel=truth.TOL["bpm_rel"]) for v in [tempo["bpm"], *tempo["half_double"]])
+@pytest.fixture(scope="module")
+def grooves(tmp_path_factory):
+    return {c["name"]: c for c in truth.build_tempo(tmp_path_factory.mktemp("tempo_truth"), "dev")}
+
+
+# lentos verdadeiros (inclusive com baixo em colcheias) e rápidos que o rastreador lia pela metade
+@pytest.mark.parametrize("name", ["back70", "bass870", "sync75", "hat1680", "ballad65", "boombap72",
+                                  "back140", "back160", "bass8170", "four120"])
+def test_tempo_octave(grooves, name):
+    case = grooves[name]
+    assert music.analyze_music(case["path"])["tempo"]["bpm"] == pytest.approx(case["bpm"], rel=truth.TOL["bpm_rel"])
+
+
+def test_indistinguishable_octave_offers_the_other_reading(grooves):
+    case = grooves["double78"]  # mesmo som que um rock a 156
+    tempo = music.analyze_music(case["path"])["tempo"]
+    assert any(v == pytest.approx(case["bpm"], rel=truth.TOL["bpm_rel"]) for v in [tempo["bpm"], tempo["alternative"]])
+    assert tempo["octave_confidence"] <= 0.7
 
 
 def test_relative_keys_are_not_reported_with_high_confidence(material):

@@ -1,7 +1,12 @@
 """Análise musical contra gabarito sintetizado aqui mesmo (material original, só numpy).
 
-Uso: PYTHONPATH=src python benchmarks/perception_music.py [dev|holdout|all] [--json ARQ]
+Uso: PYTHONPATH=src python benchmarks/perception_music.py [dev|holdout|fresh|all] [--json ARQ]
 `dev` serve para ajustar; `holdout` só para conferir depois. Tolerâncias fixadas antes da primeira medição.
+`fresh` só tem casos de oitava de tempo (TEMPO) e foi medido uma vez, depois de a regra congelar.
+O `holdout` de oitava foi olhado uma vez para corrigir o four-on-floor; só `fresh` é inédito.
+Critério de oitava, fixado antes do ajuste: (1) nenhum andamento lento verdadeiro pode ser dobrado;
+(2) recuperar o máximo de 140-175 BPM; (3) andamentos médios não mudam; (4) onde o som é o mesmo nas duas
+leituras ("igual*"), o resultado é informativo, mas a alternativa tem de ser oferecida.
 O caso denso é só informativo: a melodia extraída é uma linha, não separação polifônica.
 """
 
@@ -147,6 +152,63 @@ SETS = {
 }
 
 
+_BACK = [(0, "kick", .8), (1, "snare", .6), (2, "kick", .6), (3, "snare", .6)]
+_HAT8 = [(b + .5, "hat", .2) for b in range(4)]
+_EIGHTHS = [b / 2 for b in range(8)]
+# padrão: (bateria por compasso, posições do baixo), em tempos
+PATTERNS = {
+    "back": (_BACK + _HAT8, [0, 1, 2, 3]),
+    "nohat": (_BACK, [0, 1, 2, 3]),
+    "four": ([(b, "kick", .7) for b in range(4)] + _HAT8, [0, 1, 2, 3]),
+    "hat16": (_BACK + [(b / 4, "hat", .25) for b in range(16)], [0, 1, 2, 3]),
+    "bass8": (_BACK + _HAT8, _EIGHTHS),
+    "sync": (_BACK + _HAT8 + [(2.5, "kick", .6)], [0, 1.5, 2, 3]),
+    "ghost": (_BACK + _HAT8 + [(1.75, "snare", .15), (3.5, "snare", .2)], [0, 2]),
+    "boombap": ([(0, "kick", .8), (.75, "kick", .4), (1, "snare", .7), (2.5, "kick", .7), (3, "snare", .7)]
+                + [(b / 2, "hat", .3) for b in range(8)], [0, .75, 2.5]),
+    "ballad": ([(0, "kick", .6), (2, "snare", .5)], _EIGHTHS),
+    "shaker": (_BACK + [(b / 4, "hat", .5 if b % 2 else .3) for b in range(16)], [0, 2]),
+    "syncbusy": (_BACK + _HAT8 + [(.5, "kick", .5), (2.5, "kick", .6), (3.5, "snare", .4)], _EIGHTHS),
+    # som idêntico ao "back" no dobro do andamento
+    "double": ([(b / 2, "kick" if b % 2 == 0 else "snare", .7) for b in range(8)] + [(b / 2 + .25, "hat", .2) for b in range(8)], _EIGHTHS),
+}
+TEMPO = {
+    "dev": (5, [(70, "back"), (70, "bass8"), (75, "sync"), (80, "hat16"), (85, "nohat"), (65, "ballad"), (72, "boombap"),
+                (92, "back"), (120, "four"), (140, "back"), (140, "four"), (150, "nohat"), (160, "back"), (170, "bass8"),
+                (78, "double")]),
+    "holdout": (41, [(68, "ghost"), (74, "hat16"), (78, "boombap"), (82, "bass8"), (86, "sync"), (70, "nohat"),
+                     (100, "back"), (128, "four"), (144, "nohat"), (152, "back"), (164, "four"), (174, "sync"), (72, "double")]),
+    "fresh": (233, [(63, "shaker"), (67, "syncbusy"), (73, "ghost"), (77, "ballad"), (83, "shaker"), (88, "syncbusy"),
+                    (108, "ghost"), (124, "shaker"), (136, "ghost"), (146, "four"), (156, "boombap"), (168, "back"),
+                    (172, "nohat"), (80, "double")]),
+}
+
+
+def groove(bpm: float, pattern: str, rng) -> np.ndarray:
+    drums, bass = PATTERNS[pattern]
+    beat = 60 / bpm
+    bars = max(8, round(24 * bpm / 240))
+    buf = np.zeros(int(bars * 4 * beat * SR) + SR // 2)
+    roots = [int(x) for x in rng.permutation([0, 2, 5, 7, 9])[:4]]
+    for bar in range(bars):
+        t0, root = bar * 4 * beat, 48 + roots[bar % 4]
+        for n in (root, root + 4, root + 7):
+            _add(buf, t0, _tone(n + 12, 4 * beat * .98), .12)
+        for at in bass:
+            _add(buf, t0 + at * beat, _tone(root - 12, beat * (.4 if len(bass) > 4 else .7), (1, .4), 3), .25)
+        for at, kind, gain in drums:
+            _add(buf, t0 + at * beat, _drum(kind, rng), gain)
+    return buf
+
+
+def build_tempo(root: Path, which: str) -> list[dict]:
+    seed, cases = TEMPO[which]
+    rng = np.random.default_rng(seed)
+    root.mkdir(parents=True, exist_ok=True)
+    return [{"name": f"{p}{bpm}", "bpm": bpm, "pattern": p, "path": _write(root / f"{which}_t{bpm}{p}.wav", groove(bpm, p, rng))}
+            for bpm, p in cases]
+
+
 def build(root: Path, which: str) -> dict:
     spec = SETS[which]
     rng = np.random.default_rng(spec["seed"])
@@ -232,8 +294,18 @@ def evaluate(which: str, root: Path) -> list[tuple[str, str, object, bool | None
     """(caso, métrica, medido, passou); passou=None é informativo."""
     from omnivision import music
 
-    g = build(root, which)
     rows: list[tuple[str, str, object, bool | None]] = []
+    for c in build_tempo(root, which):
+        t = music.analyze_music(c["path"])["tempo"]
+        right = lambda v: v is not None and abs(v / c["bpm"] - 1) <= TOL["bpm_rel"]
+        if c["pattern"] == "double":
+            offered = any(right(v) for v in [t["bpm"], t.get("alternative")])
+            rows.append((c["name"], "oitava igual*", t["bpm"], None if offered else False))
+        else:
+            rows.append((c["name"], "oitava bpm", t["bpm"], right(t["bpm"])))
+    if which not in SETS:
+        return rows
+    g = build(root, which)
     for name, s in g["songs"].items():
         r = music.analyze_music(s["path"])
         bpm = r["tempo"]["bpm"]
@@ -287,14 +359,14 @@ def evaluate(which: str, root: Path) -> list[tuple[str, str, object, bool | None
 def main() -> None:
     args = sys.argv[1:]
     dump = args[args.index("--json") + 1] if "--json" in args else None
-    which = args[0] if args and args[0] in SETS else None
+    which = args[0] if args and args[0] in TEMPO else None
     with tempfile.TemporaryDirectory() as tmp:
         for var in ("XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
             os.environ[var] = str(Path(tmp) / var)
         os.environ["OMNIVISION_ALLOWED_DIRS"] = tmp
         os.environ["OMNIVISION_STUDIO_DIR"] = str(Path(tmp) / "studio")
         result = {}
-        for name in [which] if which else list(SETS):
+        for name in [which] if which else list(TEMPO):
             rows = evaluate(name, Path(tmp) / "audio")
             result[name] = rows
             scored = [r for r in rows if r[3] is not None]
