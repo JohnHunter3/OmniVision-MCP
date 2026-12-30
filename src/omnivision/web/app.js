@@ -42,5 +42,5 @@ document.addEventListener("keydown", e => {
   }
 });
 window.addEventListener("hashchange", route);
-api("/api/session").then(s => (document.getElementById("version").textContent = s.version)).catch(() => {});
+api("api/session").then(s => (document.getElementById("version").textContent = s.version)).catch(() => {});
 route();

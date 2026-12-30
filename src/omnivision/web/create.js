@@ -5,7 +5,7 @@ import { watch } from "./jobs.js";
 import { preview } from "./results.js";
 
 const cache = {};
-const group = name => (cache[name] ||= api(`/api/operations?group=${name}`).catch(e => { delete cache[name]; throw e; }));
+const group = name => (cache[name] ||= api(`api/operations?group=${name}`).catch(e => { delete cache[name]; throw e; }));
 
 const ANALYSES = [
   ["system", "get_metadata", "Ficha técnica (codec, resolução, trilhas)"], ["video", "detect_scenes", "Cenas, cortes e transições"],
@@ -48,7 +48,7 @@ export function studio(root, [g, op]) {
     library: "Acervo", social: "Social", semantic: "Semântica", video: "Vídeo", vision: "Visão", text: "Texto", audio: "Áudio",
     speech: "Fala", music: "Música", learning: "Aprendizado", system: "Sistema" };
   root.append(head("Estúdio", "Qualquer operação, com formulário gerado; a execução vai para a fila."), picker, work, live);
-  fill(picker, () => api("/api/operations"), all => {
+  fill(picker, () => api("api/operations"), all => {
     const groups = Object.keys(all.groups).filter(x => x !== "jobs");
     const current = groups.includes(g) ? g : "project";
     const gs = h("select", null, groups.map(x => h("option", { value: x, selected: x === current }, names[x] || x)));

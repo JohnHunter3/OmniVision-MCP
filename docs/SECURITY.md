@@ -62,7 +62,8 @@ Implementado em `src/omnivision/dashboard.py`. Só usa a biblioteca padrão.
 
 - Escuta só em `127.0.0.1`.
 - A URL de abertura tem um token aleatório, de 24 bytes, gerado a cada execução. Ao abrir, o token
-  vira um cookie `HttpOnly; SameSite=Strict`.
+  vira um cookie `HttpOnly; SameSite=Strict` que só vale dentro de um caminho sorteado a cada execução. Outro servidor em
+  `127.0.0.1` não o recebe.
 - Toda requisição confere o cabeçalho `Host`. Valor fora de `127.0.0.1:<porta>` ou
   `localhost:<porta>` recebe 421.
 - POST exige cookie, `Origin` local, cabeçalho `X-OmniVision-CSRF` com token próprio,
@@ -100,9 +101,7 @@ ser influenciado mesmo assim. Trate a saída das ferramentas como conteúdo não
 ## Limites conhecidos
 
 - O padrão de `allowed_dirs` cobre a pasta pessoal inteira. Restrinja se quiser.
-- O Demucs opcional (`omnivision setup`, só quando pedido) instala pacotes do PyPI e do índice do PyTorch sem versões nem hashes fixos.
-- O painel usa um cookie de sessão que vale para qualquer porta de `127.0.0.1`. Não abra servidores locais desconhecidos no mesmo
-  navegador enquanto o painel estiver ligado.
+- O Demucs opcional (`omnivision setup`, só quando pedido) instala versões fixas do PyPI e do índice do PyTorch, mas sem conferir hashes.
 - Não há sandbox para o `subprocess` do SONORA: o cancelamento só é percebido quando ele termina.
 - A lista de `denied_dirs` é curta. Outros arquivos sensíveis da pasta pessoal não são bloqueados.
 - Conteúdo lido pelas ferramentas é enviado ao cliente de IA. Se o cliente for um serviço na nuvem,

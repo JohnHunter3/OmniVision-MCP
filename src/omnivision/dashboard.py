@@ -246,7 +246,10 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.port = self.server_address[1]
         self.token, self.csrf = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
-        self.cookie = f"omni_{self.port}"  # cookies não separam portas
+        self.cookie = f"omni_{self.port}"
+        # cookies não separam portas: outro servidor em 127.0.0.1 receberia o nosso. O caminho sorteado impede, porque o
+        # navegador só manda o cookie para endereços dentro dele.
+        self.base = f"/s-{secrets.token_urlsafe(16)}"
         self.hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
         self.url = f"http://127.0.0.1:{self.port}/?token={self.token}"
 
@@ -296,7 +299,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.headers.get("Host", "") not in self.server.hosts:
                 raise HttpError(421, "Cabeçalho Host não permitido.")
-            handler(urlsplit(self.path))
+            url = urlsplit(self.path)
+            if url.path.startswith(f"{self.server.base}/"):
+                url = url._replace(path=url.path.removeprefix(self.server.base))
+            handler(url)
         except HttpError as exc:
             self.close_connection = True
             self._json({"error": str(exc)}, exc.status)
@@ -324,8 +330,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/" and "token" in query:
             if not secrets.compare_digest(query["token"].encode(), self.server.token.encode()):
                 raise HttpError(401, "Token inválido. Use a URL mostrada ao iniciar o painel.")
-            cookie = f"{self.server.cookie}={self.server.token}; HttpOnly; SameSite=Strict; Path=/"
-            return self._send(HTTPStatus.SEE_OTHER, b"", "text/plain", {"Location": "/", "Set-Cookie": cookie})
+            cookie = f"{self.server.cookie}={self.server.token}; HttpOnly; SameSite=Strict; Path={self.server.base}/"
+            return self._send(HTTPStatus.SEE_OTHER, b"", "text/plain", {"Location": f"{self.server.base}/", "Set-Cookie": cookie})
         if not self._authorized():
             raise HttpError(401, "Não autorizado. Abra a URL com token mostrada ao iniciar o painel.")
         if not url.path.startswith("/api/"):

@@ -38,7 +38,7 @@ export function momentSearch() {
       player.replaceChildren(view.box, h("form", { class: "inline", onsubmit: async ev => {
         ev.preventDefault();
         try {
-          const r = await api("/api/clip", { name: name.value, path: item.path, start: Number(start.value), end: Number(end.value) });
+          const r = await api("api/clip", { name: name.value, path: item.path, start: Number(start.value), end: Number(end.value) });
           location.hash = `#/projetos/${encodeURIComponent(r.project)}`;
         } catch (err) { toast(err.message, true); }
       } }, field("Entrada (s)", start), field("Saída (s)", end),
@@ -95,7 +95,7 @@ export function editor(project, version, reload) {
       };
       if (!body.clips.length && !Object.keys(body.words).length && !body.add) return toast("Nada para salvar.");
       try {
-        const r = await api(`/api/projects/${encodeURIComponent(project)}/correct`, body);
+        const r = await api(`api/projects/${encodeURIComponent(project)}/correct`, body);
         toast(`Salvo como v${r.version}. A versão anterior continua disponível.`);
         await reload();
       } catch (e) { problem.replaceChildren(errorBox(e), action("Recarregar projeto", reload)); }

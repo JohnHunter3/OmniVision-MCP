@@ -31,7 +31,7 @@ export function jobTable(jobsList, refresh) {
 export function dashboard(root) {
   const box = h("div");
   root.append(head("Painel", "Estado da máquina, da fila e do estúdio.", action("Atualizar", () => load())), box);
-  const load = () => fill(box, () => api("/api/status"), s => {
+  const load = () => fill(box, () => api("api/status"), s => {
     const sys = s.system, gpu = sys.gpu;
     return [
       h("div", { class: "cols" },
@@ -61,7 +61,7 @@ export function projectsView(root, [id]) {
   if (id) return projectDetail(root, decodeURIComponent(id));
   let archived = false;
   const box = h("div");
-  const load = () => fill(box, () => api(`/api/projects${archived ? "?archived=1" : ""}`), ({ projects }) => projects.length
+  const load = () => fill(box, () => api(`api/projects${archived ? "?archived=1" : ""}`), ({ projects }) => projects.length
     ? panel(null, table(["Projeto", "Domínio", "Versão", "Atualizado"], projects.map(p => [
       archived ? p.name : projectLink(p), p.domain || "—", `v${p.timeline_version || 0}`, (p.updated || "").replace("T", " ")]), "Projetos"))
     : panel(null, empty(archived ? "Nada arquivado." : "Nenhum projeto ainda. Crie um no Estúdio.")));
@@ -73,7 +73,7 @@ export function projectsView(root, [id]) {
 
 function projectDetail(root, id) {
   const box = h("div"), live = h("div");
-  const url = `/api/projects/${encodeURIComponent(id)}`;
+  const url = `api/projects/${encodeURIComponent(id)}`;
   const queue = async (op, params, reload) => {
     const { job_id } = await enqueue(op, params);
     live.replaceChildren(panel("Tarefa em andamento", watch(job_id, () => reload && load())));
@@ -240,7 +240,7 @@ export function tasks(root, [id]) {
   const load = async () => {
     clearTimeout(timer);
     try {
-      const data = await api(`/api/jobs?limit=60&status=${filter.value}`);
+      const data = await api(`api/jobs?limit=60&status=${filter.value}`);
       const sig = JSON.stringify(data);
       // não redesenha enquanto o foco está na tabela, para não perder o teclado
       if (sig !== last && !(box.contains(document.activeElement) && document.activeElement.tagName === "BUTTON" && !document.activeElement.disabled)) {
@@ -259,7 +259,7 @@ export function tasks(root, [id]) {
 
 export function settings(root) {
   const box = h("div"), live = h("div");
-  const load = () => fill(box, () => api("/api/config"), c => [
+  const load = () => fill(box, () => api("api/config"), c => [
     panel("Cache",
       h("p", null, `${c.cache.size_mb} MB de análises (${c.cache.files} arquivos) e ${c.cache.render_segments_mb} MB de trechos de render. Limite: ${c.cache.limit_gb} GB.`),
       h("p", { class: "muted path" }, c.cache.dir),

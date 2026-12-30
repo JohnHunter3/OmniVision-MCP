@@ -143,13 +143,17 @@ def setup(assume_yes: bool) -> int:
     return 1 if failed else 0
 
 
+# versões que funcionaram juntas aqui; o sufixo +cpu só existe no índice do PyTorch
+DEMUCS = ("torch==2.16.0+cpu", "torchaudio==2.11.1+cpu", "torchcodec==1.0.0+cpu", "demucs==4.1.0", "soundfile==0.14.0", "numpy==2.5.5")
+
+
 def install_demucs() -> None:
     venv = config().data_dir / "demucs-venv"
     uv = shutil.which("uv") or sys.exit("uv não encontrado")
     subprocess.run([uv, "venv", "--python", "3.13", str(venv)], check=True)
     subprocess.run([uv, "pip", "install", "--python", str(venv / "bin/python"), "--index-strategy",
                     "unsafe-best-match", "--extra-index-url", "https://download.pytorch.org/whl/cpu",
-                    "torch", "torchaudio", "demucs", "soundfile", "torchcodec"], check=True)
+                    *DEMUCS], check=True)
     # os pesos entram aqui, no comando explícito, e não na primeira separação
     subprocess.run([str(venv / "bin/python"), "-c", "from demucs.pretrained import get_model; get_model('htdemucs')"], check=True)
 
