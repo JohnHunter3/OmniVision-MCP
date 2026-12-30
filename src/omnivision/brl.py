@@ -45,8 +45,11 @@ def _price(m: re.Match[str]) -> str:
 _LARGE = re.compile(r"(?<!\w)R\$[ \t\u00a0]*([0-9]{1,3}(?:,[0-9]{1,2})?)[ \t\u00a0]*(mil|milh(?:ão|ões)|bilh(?:ão|ões))\b(?!\s+de\s+reais)", re.I)
 
 
+def speak_large(text: str) -> str:
+    return _LARGE.sub(lambda m: f"{m[1]} {m[2]} {'' if m[2].lower() == 'mil' else 'de '}reais", text)
+
+
 def speak_prices(text: str) -> str:
-    text = _LARGE.sub(lambda m: f"{m[1]} {m[2]} {'' if m[2].lower() == 'mil' else 'de '}reais", text)
     return _BRL.sub(_price, text)
 
 

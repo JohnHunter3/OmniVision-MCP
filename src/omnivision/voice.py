@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from . import projects, timeline as T
-from .brl import speak_prices
+from .brl import speak_large, speak_prices
 from .audio import analyze_audio, detect_speech, export_dir, loudness
 from .core import OmniError, config, digest, heavy_slot, report, run, safe_output, safe_path, tool
 from .media import get_metadata
@@ -85,7 +85,7 @@ def _spoken(text: str, language: str) -> str:
     """Escreve por extenso o que o sintetizador costuma ler errado em português (ele troca e engole algarismos)."""
     if language != "pt":
         return text
-    text = speak_prices(text)
+    text = speak_prices(speak_large(text))
     text = re.sub(r"\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)\b", lambda m: _hours(int(m[1])) + (f" e {_number(int(m[2]))}" if int(m[2]) else ""), text)
     text = re.sub(r"\b([01]?\d|2[0-3])h\b", lambda m: _hours(int(m[1])), text)
     text = re.sub(r"(\d)\s?%", r"\1 por cento", text)
