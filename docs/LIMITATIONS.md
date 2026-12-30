@@ -58,7 +58,7 @@
   as transformações e grava uma imagem errada sem acusar erro.
 - A voz `natural` leva várias vezes mais tempo que a padrão, sobretudo sem GPU. A escolha das tomadas usa transcrição e
   altura medida; ninguém julgou ainda como ela soa.
-- A conferência de preço na fala é heurística e em português. Em 100 frases escritas sem ver a regra, acertou 89, aceitou 8 de 56
+- A conferência de preço na fala é heurística e em português. Em 100 frases reservadas, escritas sem ver a regra, acertou 90, aceitou 7 de 56
   valores que não eram o preço e pediu revisão sem necessidade em 3 de 44. "R$ 49,90 em 12 vezes" é lido como preço total.
   Não calcula custo total, juros nem taxas, e não substitui a conferência de uma pessoa antes de publicar.
 - A leitura da tela da peça pronta usa um quadro por cena. O que o OCR não leu fica como não verificado.

@@ -24,7 +24,7 @@ def roles(text):
     ("Doze prestações de cinquenta reais.", {"50": "installment"}),
     ("Doze mensalidades de cinquenta reais.", {"50": "installment"}),
     ("Entrada de R$ 500 e mais dez parcelas.", {"500": "entry"}),
-    ("Você paga R$ 500 e o restante de R$ 700 na entrega.", {"500": "price", "700": "remainder"}),
+    ("Você paga R$ 500 e o restante de R$ 700 na entrega.", {"500": "entry", "700": "remainder"}),
     ("R$ 99 por mês.", {"99": "monthly"}),
     ("R$ 1.188 por ano.", {"1188": "annual"}),
     ("Até R$ 80 no máximo.", {"80": "maximum"}),
@@ -57,6 +57,16 @@ def test_not_a_price(text):
     assert not [m for m in offers.mentions(text) if m.role == "price"]
 
 
+@pytest.mark.parametrize("heard", [  # achados da revisão independente da rc3
+    "Parcelado em 3x. R$ 49,90.", "Dividimos em dez vezes. São R$ 49,90.", "R$ 49,90 é o valor da primeira.",
+    "Você paga R$ 49,90 agora e o resto na retirada", "R$ 49,90 é quanto você economiza", "A taxa de adesão custa R$ 49,90",
+    "R$ 49,90? Não! Sessenta reais.", "R$ 49,90 foi o preço da semana passada", "R$ 49,90 é o lance inicial",
+    "R$ 49,90 por dois meses, depois R$ 99,90",
+])
+def test_role_given_after_the_value_or_in_the_previous_sentence(heard):
+    assert offers.assess("R$ 49,90", heard)["situation"] in ("ambigua", "conflitante")
+
+
 def test_large_phrase_set():
     rows = json.loads((Path(__file__).parent / "data" / "ofertas.json").read_text(encoding="utf-8"))
     ok = {r["id"]: offers.assess(r["value"], r["heard"])["situation"] == "confirmada" for r in rows}
@@ -70,6 +80,8 @@ def test_large_phrase_set():
     ("R$ 79,90", "De R$ 79,90 por R$ 49,90.", "De R$ 79,90 por R$ 49,90", "confirmada"),  # a peça já declara o papel
     ("R$ 49,90", "Doze parcelas de R$ 49,90.", "Em 12x de R$ 49,90", "confirmada"),
     ("12x de R$ 49,90", "Doze parcelas de R$ 49,90.", "", "confirmada"),
+    ("R$ 49,90", "Leve tudo por R$ 49,90.", "Em 3x de R$ 49,90", "ambigua"),  # a peça diz parcela, a fala diz preço
+    ("R$ 49,90", "Parcelamos em até 12 vezes. O preço é R$ 49,90.", "", "confirmada"),
     ("R$ 79,90", "O plano custa R$ 79,90.", "Era R$ 79,90", "ambigua"),  # a fala diz que ainda vale
     ("R$ 79,90", "Não custa R$ 79,90.", "", "conflitante"),
     ("R$ 79,90", "O plano custa R$ 59,90.", "", "conflitante"),
@@ -122,6 +134,40 @@ def test_manual_confirmation_is_traceable_and_expires(recorded):
     assert fact(name)["confirmation"]["valid"] is False  # outro corte: confirmar de novo
 
 
+def test_changing_says_or_the_written_text_expires_the_confirmation(recorded):
+    name, _ = recorded
+    campaign.confirm_fact(name, "p", "preco", by="Ana")
+    for change in ({"says": {"preco": "R$ 999,00"}}, {"caption": "Leve tudo por {preco}"}, {"title": "Só {preco}"}):
+        piece = json.loads(json.dumps(campaign._load(name)[1]["pieces"][0]))
+        piece["scenes"][0] |= change
+        campaign.update_campaign(name, pieces=[piece], dry_run=False)
+        assert fact(name)["confirmation"]["valid"] is False
+        piece["scenes"][0] = {k: v for k, v in piece["scenes"][0].items() if k not in change}
+        campaign.update_campaign(name, pieces=[piece])
+        assert fact(name)["confirmation"]["valid"] is True
+
+
+def test_approval_given_before_the_rule_is_kept_with_the_doubt_in_sight(recorded):
+    name, hear = recorded
+    hear("Todo dia fresquinho R$ 49,90")
+    d, c = campaign._load(name)
+    fp = campaign._fingerprint(c, c["pieces"][0], "preview")
+    done = d / "pieces" / "p" / fp
+    done.mkdir(parents=True)
+    (done / "done.json").write_text(json.dumps({"kind": "video", "validation": {"ok": True}, "seconds": 1}))
+    with campaign._edit(name) as (_, c):
+        c["built"]["p"] = {"fingerprint": fp, "quality": "preview"}
+    state = lambda: campaign.campaign_status(name)["pieces"][0]
+    assert state()["status"] == "bloqueada"
+    old = {"fingerprint": fp, "by": "Ana", "note": "", "simulated": False, "at": "2026-12-01T10:00:00"}
+    with campaign._edit(name) as (_, c):
+        c["approvals"]["p"] = old
+    assert state()["approval_status"] == "aprovada" and state()["review_notes"][0].startswith("revisar:")
+    with campaign._edit(name) as (_, c):
+        c["approvals"]["p"] = old | {"rules": 1}
+    assert state()["status"] == "bloqueada"
+
+
 def test_speech_outside_the_cut_does_not_count(recorded):
     name, hear = recorded
     hear("O plano custa R$ 49,90", start=7)
@@ -145,6 +191,7 @@ def test_screen_value_is_compared(isolated):
     assert look(seen()) == ["nao_verificada"]
     assert look(seen("59,90")) == ["conflitante", "nao_verificada"]
     assert look(seen("49")) == ["nao_verificada", "nao_verificada"]  # centavos pequenos somem na leitura
+    assert look(seen("0,90")) == ["nao_verificada", "nao_verificada"]  # "e noventa centavos" sozinho num bloco da legenda
     assert look(None) == []
     c["confirmations"] = {"p/0/tela:59,90": {"mark": campaign._mark(c, piece, 0, "tela:59,90"), "by": "Ana", "note": "", "at": ""}}
     assert look(seen("59,90"))[0] == "confirmada_manualmente"

@@ -88,7 +88,7 @@ SAY = {"ChatGPT": "chat gê pê tê", "Claude": "Clôde", "GitHub": "guít hãb"
        "Kdenlive": "cá dên láive", "Pix": "pics", "API": "á pê í", "IA": "i á", "USB": "u ésse bê"}
 LETTERS = dict(zip("BCDFGHJKLMNPQRSTVWXYZ", ("bê cê dê éfe gê agá jota cá éle ême êne pê quê érre ésse tê vê dáblio xis ípsilon zê").split()))
 NOT_SPELLED = {"KM", "KG", "CM", "MM", "ML", "MG", "KW", "XX", "XL", "DR", "SR", "SRS", "DRS"}
-_VERSION = re.compile(r"(?<![\w.,$])(?<!\$ )(\d{1,3}(?:\.\d{1,2}){2,3}|\d{1,2}\.\d)(?:[ -]?(rc|beta|alpha)[ .-]?(\d*))?(?![\w,]|\.\d)", re.I)
+_VERSION = re.compile(r"(?<![\w.,$])(?<!\$ )(\d{1,3}(?:\.\d{1,2}){2,3}|\d{1,2}\.\d)(?:[ -]?(rc|beta|alpha)[ .-]?(\d*))?(?![\w,]|\.\d| ?%)", re.I)
 
 
 def _version(m: re.Match) -> str:
@@ -113,6 +113,7 @@ def _spoken(text: str, language: str, say: dict[str, str] | None = None) -> str:
         for term, spoken in (say or {}).items():
             text = re.sub(rf"(?<!\w){re.escape(term)}(?!\w)", lambda _, s=spoken: s, text)
         return text
+    text = re.sub(r"(\d)\.(\d{1,2})(?= ?%)", r"\1,\2", text)  # "99.9%"
     text = pronounce(text, say)
     text = speak_prices(speak_large(text))
     text = re.sub(r"\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)\b", lambda m: _hours(int(m[1])) + (f" e {_number(int(m[2]))}" if int(m[2]) else ""), text)

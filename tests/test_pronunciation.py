@@ -18,6 +18,7 @@ from omnivision import voice
     ("BRASIL CAMPEÃO", "BRASIL CAMPEÃO"),
     ("Custa R$ 1.299,90 para 1.299 pessoas", "Custa mil duzentos e noventa e nove reais e noventa centavos para mil duzentos e noventa e nove pessoas"),
     ("OmniVision", "OmniVision"),
+    ("99.9% do tempo", "noventa e nove vírgula nove por cento do tempo"),
 ])
 def test_spoken_form(text, said):
     assert voice._spoken(text, "pt") == said

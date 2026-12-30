@@ -176,6 +176,7 @@ _LEFT = [(role, re.compile(pattern + r" *$")) for role, pattern in (
                     rf"ate|acrescimo|suaves?|pequenas|leves|custa\w*|{_LINK}))*"),
     ("entry", rf"\b(?:entrada|sinal|adiantamento)(?: (?:no|valor|minima|pequena|facilitada|{_LINK}))*"),
     ("remainder", rf"\b(?:restantes?|saldo|resto|falta(?:m|ndo|ria)?)(?: (?:que|falta|pagar|devedor|final|ainda|fica|sao|{_LINK}))*"),
+    ("discount", rf"\b(?:taxa|frete|multa|matricula|instalacao|adesao|seguro|entrega)(?: d[aeo]s? \w+)?(?: (?:custa\w*|sai|fica|{_LINK}))+"),
     ("discount", r"\b(?:caiu|subiu|desceu|(?:baix|abaix|aument|cort|derrub|tir)(?:ou|amos|ei|aram)|reduzi\w+)"),
     ("discount", rf"\b(?:descontos?|cupom|vale compras|abatimento|cashback|economi\w+|poup\w+|bonus|creditos?|abat\w+|frete|entrega|multa|taxas?|juros|"
                  rf"ganh\w+|premios?|vale|acrescimo|adicional|instalacao|matricula|menos|negativo|reembolso)"
@@ -194,11 +195,21 @@ _LEFT = [(role, re.compile(pattern + r" *$")) for role, pattern in (
              rf"(?: (?:sai|fica|custa|{_LINK}))*"),
     ("conditional", r"\b(?<!sem )(?:cupom|codigo promocional|voucher|primeir[oa] (?:compra|pedido|mes|mensalidade|aula|consulta))\b[^¤%]*"),
     ("conditional", rf"\b(?:(?:para|pra|com|usando|n[ao]|se|caso|so) (?:o |a |os |as |seu |sua |voce (?:for|usar|levar|e) )?{_WHO}|"
-                    rf"quem [^,.!?;¤%]{{2,40}}|se [^,.!?;¤%]{{2,60}}|caso [^.!?;¤%]{{2,60}}|{_LATER}|assinantes?|socios?|membros?)"
+                    rf"quem (?![^¤%]*,)[^.!?;¤%]{{2,40}}|se [^,.!?;¤%]{{2,60}}|caso [^.!?;¤%]{{2,60}}|{_LATER}|assinantes?|socios?|membros?)"
                     rf"(?: (?!por\b|sai|fica|custa|paga)\w+){{0,2}}(?: ?,)?(?: (?:o|preco|valor|voce|paga\w*|leva|custa\w*|sai\w*|fica\w*|cai|vai|ser|tem|{_LINK}))*"),
 )]
 # palavras coladas depois do valor
+_IS = r"(?:e|foi|era|sera) (?:so |apenas )?(?:o |a |de )?(?:valor |preco )?(?:d[aeo]s? )?"  # "R$ 50 é o valor da entrada"
 _RIGHT = [(role, re.compile(r"^ *" + pattern)) for role, pattern in (
+    ("denied", r"\? (?:que |claro que )?nao\b"),
+    ("entry", rf"{_IS}(?:entrada|sinal)\b|"
+              r"(?:agora |hoje |na hora |ja )?e (?:o |a )?(?:resto|restante|saldo|outra metade) (?:de|na|no|em|depois|quando|voce|fica|daqui)\b"),
+    ("installment", rf"{_IS}(?:parcela|prestacao|primeira|cada (?:uma|parcela))\b|d[ao] primeira\b"),
+    ("monthly", rf"{_IS}mensalidade\b"),
+    ("discount", rf"{_IS}(?:quanto (?:voce |se )?(?:economiza|poupa|ganha)|desconto|economia|frete|taxa|multa|juros|adesao|matricula|cupom|cashback)\b"),
+    ("minimum", rf"{_IS}(?:lance|minimo|pedido minimo|compra minima)\b"),
+    ("remainder", rf"{_IS}(?:saldo|resto|restante)\b(?! (?:de|na|no|em|depois|quando|voce|fica|daqui)\b)"),
+    ("previous", r"(?:foi|era|eram) (?:o |a )?(?:preco|valor|tabela|quanto)\b"),
     ("entry", r"(?:de|na|como|d[ea]|para a|pra|no ato|no) ?(?:entrada|sinal|ato)\b|(?:para|pra) (?:reservar|garantir|segurar|dar entrada)\b"),
     ("remainder", r"(?:restantes?|de saldo|que faltam?|faltando)\b"),
     ("discount", r"(?:(?:de|em|a|no) )?(?:descontos?|off|cashback|volta|menos|mais barat\w+|economia|abatimento|bonus|creditos?|juros|"
@@ -215,6 +226,10 @@ _RIGHT = [(role, re.compile(r"^ *" + pattern)) for role, pattern in (
     ("conditional", rf"(?:,? ?(?:mas )?(?:so |somente |apenas |exclusiv\w+ )?(?:para|pra|com|usando|n[ao]|se|caso)\b (?:o |a |os |as |seu |"
                     rf"sua |voce (?:for|usar|levar|e) )?{_WHO}\b|,? ?(?:se|caso|desde que) (?!preferir|quiser)\w+)"),
 )]
+# a frase anterior já disse que é parcelado: "Em dez vezes. São R$ 50"
+_AFTER_SPLIT = re.compile(rf"\b(?:x|vezes|parcelas|prestacoes|pagamentos|parcelad\w+|dividid\w+)(?: (?:sem|com|juros|no|cartao|iguais|fixas))* ?[.!;:]"
+                          rf"(?: (?:sao|sai\w*|fica\w*|cada|uma|parcela|{_LINK}))* *$")
+_FOR_A_WHILE = re.compile(r"^ (?:(?:so )?por|n[oa]s|durante(?: os)?|pelos)(?: primeir[oa]s)? \w+ (?:primeir[oa]s )?(?:mes(?:es)?|dias?|semanas?|anos?)\b")
 # da primeira quantia para a segunda: "de A por B"; "A, agora B"; "A, quer dizer, B"
 _FROM = re.compile(rf"\bde(?: {_ONLY})* *$")
 _TO = re.compile(rf"^(?: por mes| cada| a vista)?(?: ,)?(?: (?:agora|hoje|e|cai|caiu|baixou|passou|foi|vai|saiu|sai|fica|leve|leva|"
@@ -258,9 +273,11 @@ def mentions(text: str) -> list[Mention]:
         if not role and m[1] != "¤" and (i and re.fullmatch(r" *[-/:] *", left) or left.endswith("$ - ") or re.match(r" *(?:[-/:] *\d|h\b|horas?\b)", s[m.end():])
                                          or not money and _NOUN.match(right)):
             role = "other"  # telefone, data, hora, "por dois meses", "12 parcelas"
-        role = role or next((r for r, p in _LEFT if p.search(near)), "")
+        role = role or next((r for r, p in _LEFT if p.search(near)), "") or "installment" * bool(_AFTER_SPLIT.search(left))
         if role in ("", "previous", "unit"):
-            role = next((r for r, p in _RIGHT if p.search(after)), role)
+            role = next((r for r, p in _RIGHT if p.search(right if r == "denied" else after)), role)
+            if not role and _FOR_A_WHILE.search(s[m.end():]):
+                role = "conditional"  # preço promocional por alguns meses
         if not role and not money and not _PRICED.search(near):
             role = "other"
         if not role and not (_PRICED.search(near) or _PRICE_AFTER.match(after) or not re.search(r"\w{3}", near)):
@@ -297,12 +314,12 @@ def assess(value: str, heard: str, written: str = "") -> dict:
     for w in mentions(value):
         same = [m for m in said if m.value == w.value and (m.role == "percent") == (w.role == "percent")]
         roles = {m.role for m in same}
-        expected = ({m.role for m in told if m.value == w.value} | {w.role}) - {"price", "other"}
+        expected = ({m.role for m in told if m.value == w.value} | {w.role}) - {"price", "other", "unclear"}
         plain = w.role in ("percent", "other") or not w.money  # "30 dias", "10%": basta o número estar lá
         if not same:
             prices = [m for m in said if m.role == "price" and m.money]
             now = ("conflitante" if prices else "ausente", "", prices)
-        elif plain or roles & expected or "price" in roles and not expected & {"previous", "denied", "discount"}:
+        elif plain or roles & expected or "price" in roles and not expected:
             now = ("confirmada", "", same)
         elif "price" in roles:
             now = ("ambigua", "preço vigente", same)

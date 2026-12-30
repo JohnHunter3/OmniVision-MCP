@@ -191,7 +191,8 @@ def _mark(c: dict, piece: dict, n: int, key: str) -> str:
     s = piece["scenes"][n]
     src = s["source"]
     media = src if src.startswith("color:") else content_id(Path(src)) if Path(src).is_file() else "ausente"
-    return digest([key, c["data"].get(key), media, s.get("in"), s.get("out"), _fill(s["text"], c["data"])])
+    written = [_fill(s[k], c["data"]) for k in ("text", "caption", "title") if s.get(k)]
+    return digest([key, c["data"].get(key), media, s.get("in"), s.get("out"), written, (s.get("says") or {}).get(key)])
 
 
 def _confirmed(c: dict, piece: dict, n: int, key: str, mark: str) -> dict:
@@ -313,12 +314,16 @@ def _state(d: Path, c: dict, piece: dict) -> dict:
     facts = _facts(c, piece) + ([] if blocks else _screen_facts(c, piece, done))
     blocks += [f"revisar: a tela mostra “{f['value']}”, que não está nos dados (cena {f['scene']}); corrija ou confirme com confirm_fact"
                for f in facts if f["situation"] == "conflitante" and f.get("origin") == "tela"]
-    status = "bloqueada" if blocks else "pronta" if done else "desatualizada" if built else "pendente"
     approval = c["approvals"].get(pid)
+    # uma pessoa aprovou esta mesma peça antes de existir a leitura de papéis: a dúvida fica à vista, mas não desfaz a aprovação
+    old = bool(approval and "rules" not in approval and approval["fingerprint"] == fp and done and all(b.startswith("revisar:") for b in blocks))
+    notes, blocks = (blocks, []) if old else ([], blocks)
+    status = "bloqueada" if blocks else "pronta" if done else "desatualizada" if built else "pendente"
     valid = status == "pronta" and approval and approval["fingerprint"] == fp
     return {"id": pid, "kind": piece["kind"], "status": status, "fingerprint": fp, "quality": level,
             "data": sorted(_keys([piece, _required(c, piece)]) | {k for s in piece.get("scenes", []) for k in _scene_keys(s)}),
             "sources": [Path(s).name for s in _sources(piece)], "blocks": blocks, "pending": pending, "facts": facts,
+            **({"review_notes": notes} if notes else {}),
             "technical": done["validation"] if done and not blocks else None,
             "approval": ({k: approval[k] for k in ("by", "simulated", "at")} if valid else None),
             "approval_status": "aprovada" if valid else "invalidada" if approval else "aguardando"}
@@ -352,7 +357,8 @@ def _screen_facts(c: dict, piece: dict, done: dict | None) -> list[dict]:
                 continue
             key = f"tela:{value}"
             told = _confirmed(c, piece, n, key, _mark(c, piece, n, key))
-            sure = value.split(",")[0] not in whole  # centavos pequenos somem na leitura: "R$ 49" de "R$ 49,90"
+            # leitura partida não é conflito: "R$ 49" (centavos pequenos) ou "e noventa centavos" (legenda em dois blocos)
+            sure = value.split(",")[0] not in whole and not (value.startswith("0,") and any(k.endswith(value[1:]) for k in known))
             rows.append(base | {"key": key, "value": f"R$ {value}", "situation": "confirmada_manualmente" if told and told["valid"] else
                                 "conflitante" if sure else "nao_verificada"} | ({"confirmation": told} if told else {}))
         for m in offers.mentions(_fill(scene.get("title", ""), c["data"])):
@@ -641,7 +647,7 @@ def approve_piece(campaign: str, piece: str, by: str, note: str = "", simulated:
         if state["status"] != "pronta":
             raise OmniError(f"Só se aprova peça pronta; {piece} está {state['status']}.")
         c["approvals"][piece] = {"fingerprint": state["fingerprint"], "by": by.strip(), "note": note,
-                                 "simulated": simulated, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+                                 "simulated": simulated, "rules": 1, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     projects.log_event(campaign, "peça aprovada", piece=piece, simulated=simulated)
     return {"piece": piece, "approval_status": "aprovada", "simulated": simulated}
 

@@ -27,7 +27,8 @@ def test_harmless_conversions():
     assert take(name=2026, n="3", x="1,5", items=None, free=object, flag=True) | {"free": 0} == {
         "name": "2026", "n": 3, "x": 1.5, "items": None, "free": 0, "flag": True}
     assert take(n=3.0, x=2) == {"n": 3, "x": 2}
-    for wrong in ({"n": 3.5}, {"n": "3,5"}, {"items": {}}, {"flag": "sim"}, {"name": True}):
+    assert [take(flag=v)["flag"] for v in (1, 0, "true", "false")] == [True, False, True, False]
+    for wrong in ({"n": 3.5}, {"n": "3,5"}, {"items": {}}, {"flag": "sim"}, {"flag": 2}, {"name": True}):
         with pytest.raises(OmniError):
             take(**wrong)
 

@@ -236,6 +236,8 @@ def _typed(operation: str, name: str, value, hint):
                 return number if float in kinds else int(number)
     if type(value) is float and int in kinds and value.is_integer():
         return int(value)
+    if bool in kinds and value in (0, 1, "0", "1", "true", "false", "True", "False"):
+        return value in (1, "1", "true", "True")
     wanted = " ou ".join(KINDS[k] for k in KINDS if k in kinds)
     got = "nada (null)" if value is None else KINDS.get(type(value), type(value).__name__)
     raise OmniError(f"{operation}: {name} deve ser {wanted}; veio {got}.")
