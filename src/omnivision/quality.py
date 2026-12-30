@@ -516,4 +516,8 @@ def fidelity(reference: str, distorted: str) -> dict:
                   check=False).stderr.decode(errors="replace")
         if m := re.search(r"VMAF score: ([\d.]+)", res):
             out["vmaf"] = round(float(m.group(1)), 2)
+        else:  # muitos FFmpeg de distribuição vêm sem libvmaf: diga isso em vez de sumir com o campo
+            out["vmaf"] = None
+            out["vmaf_note"] = ("este FFmpeg não tem libvmaf; use SSIM e PSNR"
+                                if "No such filter" in res else "o VMAF não pôde ser calculado neste arquivo")
     return out
