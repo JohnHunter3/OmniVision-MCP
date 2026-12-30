@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from . import projects, timeline as T
+from .brl import speak_prices
 from .audio import analyze_audio, detect_speech, export_dir, loudness
 from .core import OmniError, config, digest, heavy_slot, report, run, safe_output, safe_path, tool
 from .media import get_metadata
@@ -83,15 +84,7 @@ def _spoken(text: str, language: str) -> str:
     """Escreve por extenso o que o sintetizador costuma ler errado em português (ele troca e engole algarismos)."""
     if language != "pt":
         return text
-
-    def money(m: re.Match) -> str:
-        reais, cents = int(m[1].replace(".", "")), int(m[2] or 0)
-        out = f"{_number(reais)} {'real' if reais == 1 else 'reais'}" if reais or not cents else ""
-        if cents:
-            out += (" e " if out else "") + f"{_number(cents)} {'centavo' if cents == 1 else 'centavos'}"
-        return out
-
-    text = re.sub(r"R\$\s?(\d{1,3}(?:\.\d{3})+|\d{1,9})(?:,(\d\d))?(?!\d)", money, text)
+    text = speak_prices(text)
     text = re.sub(r"\b([01]?\d|2[0-3])(?:h|:)([0-5]\d)\b", lambda m: _hours(int(m[1])) + (f" e {_number(int(m[2]))}" if int(m[2]) else ""), text)
     text = re.sub(r"\b([01]?\d|2[0-3])h\b", lambda m: _hours(int(m[1])), text)
     text = re.sub(r"(\d)\s?%", r"\1 por cento", text)
@@ -190,7 +183,7 @@ def narrate(text: str, voice: str = "F1", language: str = "pt", speed: float = 1
     if not lines or len(text) > 20000:
         raise OmniError("O texto deve ter entre 1 e 20.000 caracteres.")
     import sherpa_onnx as so
-    name = f"narracao_{voice}_{digest([text, voice, language, speed, pause, steps, enhance] + [style] * bool(style))[:8]}.wav"
+    name = f"narracao_{voice}_{digest(['brl-v1', text, voice, language, speed, pause, steps, enhance] + [style] * bool(style))[:8]}.wav"
     out = projects.out_file(project, "editable", name) if project else config().exports_dir / "narracao" / name
     blocks, chunks, at = [], [], 0.0
     with heavy_slot(), _lock:
@@ -206,9 +199,11 @@ def narrate(text: str, voice: str = "F1", language: str = "pt", speed: float = 1
                 cfg.sid, cfg.speed, cfg.num_steps = VOICES[voice], speed, steps
                 cfg.extra = {"lang": language, "seed": str(seed)}
                 y = np.array(tts.generate(_spoken(line, language), cfg).samples, np.float32)
-                if not len(y):
+                if not len(y) or not np.isfinite(y).all():
                     raise OmniError(f"O sintetizador não gerou áudio para: {line[:60]}")
                 loud = np.flatnonzero(np.abs(y) > max(np.abs(y).max() * 0.01, 1e-4))
+                if not loud.size:
+                    raise OmniError(f"O sintetizador gerou apenas silêncio em: {line[:60]}")
                 return y[max(0, loud[0] - sr // 25):loud[-1] + sr // 12], sr
 
             chosen = {}

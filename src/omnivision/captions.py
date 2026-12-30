@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
 from html import escape
 from pathlib import Path
 
+from .ass_fit import line_width
+from .brl import protect_prices
 from .core import SUB_EXT, OmniError, safe_path
 
 STYLES = ("clean", "karaoke", "highlight", "pop", "box")
@@ -17,7 +20,7 @@ DEFAULT = {"style": "highlight", "font": "Roboto", "size": 1.0, "color": "#FFFFF
            "outline": "#000000", "position": 0.70, "density": "normal", "uppercase": False, "bold": True,
            "fade_ms": 80}
 DENSITY = {"low": (14, 1), "normal": (18, 2), "high": (24, 2)}  # caracteres por linha (9:16), linhas
-CONNECT = {"o", "a", "os", "as", "um", "uma", "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas", "e",
+CONNECT = {"r$", "o", "a", "os", "as", "um", "uma", "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas", "e",
            "ou", "que", "com", "por", "para", "pra", "se", "ao", "à", "seu", "sua", "meu", "minha", "não", "the", "of", "to"}
 
 
@@ -142,7 +145,11 @@ def to_ass(words: list[dict], width: int, height: int, style: dict | None = None
     base, accent = _ass_color(s["color"])[:2] + _ass_color(s["color"])[4:] + "&", ""
     accent = _ass_color(s["accent"])[:2] + _ass_color(s["accent"])[4:] + "&"
     for b in group(words, width / height, s["density"]):
-        fit = _fit(b, size, width - 2 * margin)
+        edges = [0, *b["lines"], len(b["words"])]
+        rows = [" ".join(word(w) for w in b["words"][i:j]) for i, j in zip(edges, edges[1:])]
+        pad = round(size * .28) if box else outline
+        span = line_width(rows, s["font"], s["bold"], 1.18 if s["style"] == "pop" else 1.0)
+        fit = max(1, min(size, int((width - 2 * (margin + pad)) / span)))
         pos = rf"{{\an5\pos({x},{y})\fs{fit}\fad({s['fade_ms']},{s['fade_ms'] // 2})}}"
         nopop = rf"{{\an5\pos({x},{y})\fs{fit}}}"
         ws = b["words"]
@@ -181,7 +188,14 @@ def to_ass(words: list[dict], width: int, height: int, style: dict | None = None
         color = o.get("color", s["color"])
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(color)):
             raise OmniError("Cor de título deve ser #RRGGBB.")
-        lines = _wrap(t["text"].upper() if o.get("uppercase") else t["text"], max(6, int((width - 2 * margin) / (fs * 0.56))))
+        value = t["text"].upper() if o.get("uppercase") else t["text"]
+        lines = _wrap(protect_prices(value), max(6, int((width - 2 * margin) / (max(fs, 1) * 0.56))))
+        scale = 1.04 if o.get("animation") == "pop" else 1.0
+        room = width - 2 * (margin + outline)
+        span = line_width(lines, s["font"], s["bold"], scale)
+        fs = max(1, min(fs, int(room / span)))
+        inset = margin + outline + math.ceil(span * fs / 2)
+        tx = min(width - inset, max(inset, tx))
         anim = {"rise": rf"\move({tx},{ty + fs},{tx},{ty},0,280)", "none": rf"\pos({tx},{ty})",
                 "pop": rf"\pos({tx},{ty})\fscx70\fscy70\t(0,180,\fscx104\fscy104)\t(180,260,\fscx100\fscy100)"}.get(
                     o.get("animation", "rise"), rf"\pos({tx},{ty})")
@@ -191,17 +205,11 @@ def to_ass(words: list[dict], width: int, height: int, style: dict | None = None
     return "\n".join(head) + "\n"
 
 
-def _fit(b: dict, size: int, room: int) -> int:
-    """Reduz a fonte só do bloco cuja linha mais longa não caberia na largura útil."""
-    edges = [0, *b["lines"], len(b["words"])]
-    longest = max(len(" ".join(w["w"] for w in b["words"][i:j])) for i, j in zip(edges, edges[1:]))
-    return max(12, min(size, int(room / max(1, longest) / 0.56)))
-
-
 def _wrap(text: str, width: int) -> list[str]:
     import textwrap
-    text = re.sub(r"(\$|€|£) +(?=\d)", "\\1\xa0", text)  # moeda e valor não se separam (textwrap não quebra em NBSP)
-    return [x.replace("\xa0", " ") for part in text.split("\n") for x in (textwrap.wrap(part, width) or [""])]
+    text = protect_prices(re.sub(r"(\$|€|£) +(?=\d)", "\\1\xa0", text))  # moeda e valor não se separam
+    return [x.replace("\xa0", " ") for part in text.split("\n")
+            for x in (textwrap.wrap(part, width, break_long_words=False, break_on_hyphens=False) or [""])]
 
 
 # ----------------------------------------------------------------------------- outros formatos
