@@ -13,6 +13,7 @@ import numpy as np
 from . import projects
 from .core import OmniError, config, ffmpeg_input, heavy_slot, report, run, safe_path, tool
 from .media import get_metadata, iter_frames
+from .presentation import black_margins, pause_plan
 from .timeline import duration, layout, validate
 
 WEIGHT = {"alta": 25, "media": 10, "baixa": 3}
@@ -28,6 +29,8 @@ def _scan_video(p: Path, meta: dict) -> list[dict]:
     """Tela preta, congelamento, blocos de compressão e instabilidade numa única leitura."""
     out, prev, still, dark = [], None, None, None
     blocks, last = [], 0.0
+    scanned = padded = 0
+    combined = 0.0
     fps = min(12.0, meta["video"].get("fps_avg") or 12.0)
 
     def close(kind: str, a: float | None, b: float, minimum: float) -> None:
@@ -41,6 +44,10 @@ def _scan_video(p: Path, meta: dict) -> list[dict]:
 
     for t, f in iter_frames(p, 480, fps=fps):
         g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+        scanned += 1
+        if (fraction := black_margins(g)) >= .40:
+            padded += 1
+            combined += fraction
         if g.mean() < 8 and np.percentile(g, 99) < 24:
             dark = t if dark is None else dark
         else:
@@ -56,6 +63,10 @@ def _scan_video(p: Path, meta: dict) -> list[dict]:
     end = meta["duration_s"]
     close("black_frames", dark, end, 0.08)
     close("frozen", still, end, 1.5)
+    if padded >= 3 and padded >= .7 * scanned:
+        avg = combined / padded
+        out.append(_issue("portrait_bars", "media", f"Faixas pretas ocupam cerca de {avg:.0%} da altura. Revise a composição vertical antes de recortar.",
+                          "artistic", mean_bar_fraction=round(avg, 3), frame_share=round(padded / scanned, 3)))
     for q in (0.2, 0.5, 0.8):  # blocos 8x8: energia nas bordas da grade contra o resto, em resolução original
         from .media import load_frame
         g = cv2.cvtColor(load_frame(str(p), end * q, 0 or 4096)[0], cv2.COLOR_BGR2GRAY).astype(np.float32)
@@ -84,6 +95,10 @@ def _audio_issues(p: str, target: float | None) -> list[dict]:
     corr = (a.get("stereo") or {}).get("correlation")
     if corr is not None and corr < -0.2:
         out.append(_issue("phase", "alta", f"cancelamento de fase em mono (correlação {corr})", correlation=corr))
+    if plan := pause_plan(a.get("duration_s", 0), a.get("silences", [])):
+        out.append(_issue("pause_budget", "media",
+                          f"Pausas longas somam {plan['long_pauses_s']:.1f} s. Confira os cortes sugeridos na fonte e preserve o tempo de leitura.",
+                          "artistic", **plan))
     for s in a.get("silences", []):
         if s["end"] - s["start"] > 1.5:
             out.append(_issue("silence", "baixa", f"silêncio de {s['start']:.1f} a {s['end']:.1f} s", "artistic", start=s["start"], end=s["end"]))

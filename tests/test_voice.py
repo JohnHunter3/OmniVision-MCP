@@ -46,7 +46,7 @@ def test_narration_rejects_bad_parameters():
 
 def test_money_and_hours_are_spelled_out():
     s = voice._spoken("Só R$ 1.499,90 ou 50% às 18h30, até 9h. R$ 200,00", "pt")
-    assert s == "Só 1499 reais e 90 centavos ou 50 por cento às 18 horas e 30, até 9 horas. 200 reais"
+    assert s == "Só mil quatrocentos e noventa e nove reais e noventa centavos ou 50 por cento às 18 horas e 30, até 9 horas. duzentos reais"
 
 
 @needs_voice

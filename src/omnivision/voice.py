@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from . import projects, timeline as T
+from .brl import speak_prices
 from .audio import analyze_audio, detect_speech, export_dir, loudness
 from .core import OmniError, config, digest, heavy_slot, report, run, safe_output, safe_path, tool
 from .media import get_metadata
@@ -50,10 +51,8 @@ def _spoken(text: str, language: str) -> str:
     """Escreve por extenso o que o sintetizador costuma ler errado em português."""
     if language != "pt":
         return text
-    text = re.sub(r"R\$\s?([\d.]+),00\b", r"\1 reais", text)
-    text = re.sub(r"R\$\s?([\d.]+),(\d\d)\b", r"\1 reais e \2 centavos", text)
-    text = re.sub(r"R\$\s?([\d.]+)", r"\1 reais", text)
-    text = re.sub(r"(\d)\.(\d{3})\b", r"\1\2", text)
+    text = speak_prices(text)
+    text = re.sub(r"(?<=\d)\.(?=\d{3}\b)", "", text)
     text = re.sub(r"(\d)\s?%", r"\1 por cento", text)
     text = re.sub(r"\b(\d{1,2})h(\d\d)\b", r"\1 horas e \2", text)
     return re.sub(r"\b(\d{1,2})h\b", r"\1 horas", text)
@@ -109,15 +108,17 @@ def narrate(text: str, voice: str = "F1", language: str = "pt", speed: float = 1
             cfg = so.GenerationConfig()
             cfg.sid, cfg.speed, cfg.num_steps, cfg.extra = VOICES[voice], speed, steps, {"lang": language}
             y = np.array(tts.generate(_spoken(line, language), cfg).samples, np.float32)
-            if not len(y):
+            if not len(y) or not np.isfinite(y).all():
                 raise OmniError(f"O sintetizador não gerou áudio para: {line[:60]}")
             loud = np.flatnonzero(np.abs(y) > max(np.abs(y).max() * 0.01, 1e-4))
+            if not loud.size:
+                raise OmniError(f"O sintetizador gerou apenas silêncio na frase {i + 1}.")
             y = y[max(0, loud[0] - sr // 25):loud[-1] + sr // 12]
             blocks.append({"text": line, "start": round(at, 3), "end": round(at + len(y) / sr, 3), "words": _word_times(line, at, y, sr)})
             gap = pause * (1.0 if line[-1] in ".!?…" else 0.5) if i < len(lines) - 1 else 0
             chunks += [y, np.zeros(int(gap * sr), np.float32)]
             at += (len(y) + int(gap * sr)) / sr
-    name = f"narracao_{voice}_{digest([text, voice, language, speed, pause, steps, enhance])[:8]}.wav"
+    name = f"narracao_{voice}_{digest(['brl-v1', text, voice, language, speed, pause, steps, enhance])[:8]}.wav"
     out = projects.out_file(project, "editable", name) if project else config().exports_dir / "narracao" / name
     if enhance:
         raw = _write(out.with_name(f".{out.stem}_raw.wav"), np.concatenate(chunks), sr)
