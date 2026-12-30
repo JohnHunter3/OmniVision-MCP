@@ -14,7 +14,8 @@ from .media import IMAGE_EXT, get_metadata
 from .timeline import fitted, layout
 
 SEQUENCE_ID, FIRST_CLIP_ID = 3, 4
-BLUR = 30  # box_blur, em % (100 = 10% da largura). O avfilter.gblur não lê decimais quando o sistema está em pt_BR
+BLACK = "color:#000000"
+BLUR, DIM = 1.0, 0.8  # box_blur e não avfilter.gblur, que não lê decimais quando o sistema está em pt_BR
 
 
 def _element(parent: ET.Element, tag: str, properties: dict, **attributes: object) -> ET.Element:
@@ -39,7 +40,9 @@ def to_kdenlive(tl: dict, target: Path) -> None:
                                 "kdenlive:playlistid": "black_track", "set.test_audio": 0},
              id="black_track", **{"in": 0, "out": total - 1})
 
-    sources = [c["src"] for c in [*tl["video"], *tl["overlays"], *tl["audio"]]]
+    mixing = any(p["overlap"] for p in lay)
+    bars = mixing and any(c["fit"] == "contain" for c in tl["video"])  # sem fundo próprio, o clipe anterior apareceria nas barras
+    sources = [c["src"] for c in [*tl["video"], *tl["overlays"], *tl["audio"]]] + [BLACK] * bars
     ids = {src: FIRST_CLIP_ID + n for n, src in enumerate(dict.fromkeys(sources))}
 
     def facts(src: str) -> tuple[bool, bool, int]:
@@ -48,6 +51,10 @@ def to_kdenlive(tl: dict, target: Path) -> None:
             return True, False, total
         meta = get_metadata(src)
         return bool(meta.get("video")), bool(meta.get("audio_tracks")), max(1, round(meta.get("duration_s", 0) * fps))
+
+    def untagged(src: str) -> bool:
+        v = {} if Path(src).suffix.lower() in IMAGE_EXT else get_metadata(src).get("video") or {}
+        return bool(v) and v.get("color_space") in (None, "", "unknown")
 
     info = {src: facts(src) for src in ids}
     made: list[str] = []
@@ -69,6 +76,8 @@ def to_kdenlive(tl: dict, target: Path) -> None:
             props |= {"mlt_service": "timewarp", "resource": f"{speed}:{src}", "warp_speed": speed, "warp_resource": src}
         else:
             props |= {"mlt_service": "avformat-novalidate", "resource": src, "seekable": 1}
+        if not src.startswith("color:") and untagged(src):
+            props["force_colorspace"] = 601  # sem etiqueta de cor, o render lê 601 e o MLT suporia 709 em HD
         if only:
             props |= {"set.test_audio": int(only == "video"), "set.test_image": int(only == "audio")}
         made.append(name)
@@ -83,12 +92,10 @@ def to_kdenlive(tl: dict, target: Path) -> None:
     # cada trilha: lista de (início, chain, entrada, saída, id do clipe, filtros)
     main_video: list[list[tuple]] = [[], []]
     main_audio: list[list[tuple]] = [[], []]
-    fades: list[tuple[int, int, int]] = []  # (início, fim, trilha que entra)
-    backdrop: list[tuple] = []  # fundo desfocado dos clipes com fit="blur", numa trilha própria embaixo
-    mixing = any(p["overlap"] for p in lay)
+    backdrop: list[list[tuple]] = [[], []]  # fundo desfocado (blur) ou preto (contain) logo abaixo de cada trilha principal
 
-    def filled(c: dict, focus: list[float]) -> dict | None:
-        """Transformação que preenche o quadro como o render (fit="cover"). None quando a proporção já é a mesma."""
+    def filled(c: dict, focus: list[float]) -> tuple[int, int, int, int] | None:
+        """Retângulo que preenche o quadro como o render (fit="cover"). None quando a proporção já é a mesma."""
         v = {} if c["src"].startswith("color:") else get_metadata(c["src"]).get("video") or {}
         if not v.get("width") or not v.get("height"):
             return None
@@ -96,8 +103,19 @@ def to_kdenlive(tl: dict, target: Path) -> None:
         w, h = round(v["width"] * scale), round(v["height"] * scale)
         if abs(w - width) <= 1 and abs(h - height) <= 1:
             return None
-        return {"mlt_service": "qtblend", "kdenlive_id": "qtblend", "compositing": 0, "distort": 0,
-                "rect": f"{round((width - w) * focus[0])} {round((height - h) * focus[1])} {w} {h} 1"}
+        return round((width - w) * focus[0]), round((height - h) * focus[1]), w, h
+
+    def placed(rect: tuple[int, int, int, int] | None, first: int, last: int, fade_in: int, fade_out: int) -> list[dict]:
+        """Transformação do clipe; a dissolução é a opacidade da trilha de cima subindo ou descendo."""
+        if not rect and not fade_in and not fade_out:
+            return []
+        box = " ".join(map(str, rect or (0, 0, width, height)))
+        keys = f"{box} 1"
+        if fade_in or fade_out:
+            n = last - first
+            points = ({0: 0, fade_in: 1} if fade_in else {0: 1}) | ({n - fade_out + 1: 1, n + 1: 0} if fade_out else {})
+            keys = ";".join(f"{k}={box} {v}" for k, v in sorted(points.items()))
+        return [{"mlt_service": "qtblend", "kdenlive_id": "qtblend", "compositing": 0, "distort": 0, "rect": keys, "in": first, "out": last}]
 
     for i, (c, pos) in enumerate(zip(tl["video"], lay)):
         k = i % 2 if mixing else 0  # sem transição, uma trilha só
@@ -105,13 +123,20 @@ def to_kdenlive(tl: dict, target: Path) -> None:
         first = round(c["in"] / c["speed"] * fps)
         last = first + pos["frames"] - 1
         if info[src][0]:
-            fill = filled(c, c["focus"]) if c["fit"] == "cover" else None
-            main_video[k].append((pos["start"], chain(src, c["speed"], "video"), first, last, ids[src], [fill] if fill else []))
+            tail = lay[i + 1]["overlap"] if i + 1 < len(lay) else 0
+            fade = (pos["overlap"], tail) if k == 1 else (0, 0)  # só a trilha de cima precisa mudar de opacidade
+            main_video[k].append((pos["start"], chain(src, c["speed"], "video"), first, last, ids[src],
+                                  placed(filled(c, c["focus"]) if c["fit"] == "cover" else None, first, last, *fade)))
             if c["fit"] == "blur" and (behind := filled(c, [0.5, 0.5])):
-                tail = lay[i + 1]["overlap"] if i + 1 < len(lay) else 0  # uma trilha só: não pode haver sobreposição
-                backdrop.append((pos["start"], chain(src, c["speed"], "video"), first, last - tail, ids[src],
-                                 [{"mlt_service": "box_blur", "kdenlive_id": "box_blur", "hradius": BLUR, "vradius": BLUR}, behind,
-                                  {"mlt_service": "brightness", "kdenlive_id": "brightness", "level": 0.8}]))
+                # o render desfoca 48 px do quadro final; aqui o filtro age na mídia, em % (100 = 10% da largura dela)
+                soft = round(BLUR * 48 / behind[2] * 1000)
+                backdrop[k].append((pos["start"], chain(src, c["speed"], "video"), first, last, ids[src],
+                                    [{"mlt_service": "box_blur", "kdenlive_id": "box_blur", "hradius": soft, "vradius": soft},
+                                     *placed(behind, first, last, *fade),
+                                     {"mlt_service": "brightness", "kdenlive_id": "brightness", "level": DIM}]))
+            elif c["fit"] == "contain" and bars:
+                size = pos["frames"] - 1
+                backdrop[k].append((pos["start"], chain(BLACK, 1.0, "video"), 0, size, ids[BLACK], placed(None, 0, size, *fade)))
         if info[src][1] and not c["mute"]:
             filters = [level(c["gain_db"])] if c["gain_db"] else []
             if pos["overlap"]:
@@ -121,8 +146,6 @@ def to_kdenlive(tl: dict, target: Path) -> None:
                 filters.append({"mlt_service": "volume", "kdenlive_id": "fadeout", "gain": 1, "end": 0,
                                 "in": last - lay[i + 1]["overlap"] + 1, "out": last})
             main_audio[k].append((pos["start"], chain(src, c["speed"], "audio"), first, last, ids[src], filters))
-        if pos["overlap"]:
-            fades.append((pos["start"], pos["start"] + pos["overlap"] - 1, k))
 
     def lanes(items: list[dict], kind: str) -> list[list[tuple]]:
         """Distribui camadas e sons em trilhas sem sobreposição."""
@@ -149,8 +172,8 @@ def to_kdenlive(tl: dict, target: Path) -> None:
     sounds = lanes([c for c in tl["audio"] if info[c["src"]][1]], "audio")
     layers = lanes([c for c in tl["overlays"] if info[c["src"]][0]], "video")
     audio_tracks = sounds + [t for t in main_audio[::-1] if t] or [[]]
-    below = [backdrop] if backdrop else []
-    video_tracks = [*below, main_video[0], *([main_video[1]] if main_video[1] else []), *layers]
+    main_tracks = [t for k in (0, 1) for t in (backdrop[k], main_video[k]) if t]
+    video_tracks = [*main_tracks, *layers]
     tracks = [("audio", t) for t in audio_tracks] + [("video", t) for t in video_tracks]
 
     for n, (kind, entries) in enumerate(tracks):
@@ -189,10 +212,6 @@ def to_kdenlive(tl: dict, target: Path) -> None:
         else:
             extra = {"mlt_service": "qtblend", "compositing": 0, "distort": 0, "rotate_center": 0}
         _element(sequence, "transition", common | extra)
-    for first, last, incoming in fades:  # dissolução entre as duas trilhas principais, visível e editável
-        base = n_audio + 1 + len(below)
-        _element(sequence, "transition", {"a_track": base, "b_track": base + 1, "mlt_service": "luma",
-                                          "kdenlive_id": "luma", "reverse": int(incoming == 0)}, **{"in": first, "out": last})
 
     bin_list = _element(root, "playlist", {
         "kdenlive:folder.-1.2": "Sequences", "kdenlive:docproperties.version": "1.1", "kdenlive:docproperties.uuid": seq,

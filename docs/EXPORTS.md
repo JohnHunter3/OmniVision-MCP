@@ -25,7 +25,7 @@ música, marcador, clipe mudo e velocidade 2x.
 | Recurso | otio | edl | mlt / kdenlive / pacote | blender | davinci |
 |---|---|---|---|---|---|
 | Cortes e duração | editável | editável, só vídeo principal | editável | editável | editável |
-| Transição | editável, sempre como dissolução (nome do tipo mantido) | dissolução `D` | luma (dissolução) | `CROSS` | dissolução |
+| Transição | editável, sempre como dissolução (nome do tipo mantido) | dissolução `D` | `mlt`: luma; kdenlive e pacote: opacidade animada na transformação do clipe (sempre dissolução) | `CROSS` | dissolução |
 | Velocidade | `LinearTimeWarp` | linha `M2` | incorporada no produtor `timewarp` | **fora**: o clipe toca a 1x e o script avisa | `LinearTimeWarp` (importação não testada) |
 | Sobreposição | faixa própria, sem posição, tamanho nem opacidade | fora | posição, tamanho e opacidade; mantém a proporção em vez de cortar | posição, tamanho, opacidade e corte | faixa própria, sem posição, tamanho nem opacidade |
 | Música e efeitos | faixas, sem ganho, fades, pan, loop ou ducking | fora | faixas com ganho; sem fades, pan, loop ou ducking | faixas com ganho e pan | como no otio |
@@ -40,6 +40,8 @@ música, marcador, clipe mudo e velocidade 2x.
 
 Numa máquina sem tela, rode o `melt` com `DISPLAY=:0 QT_QPA_PLATFORM=offscreen`: sem isso o MLT desliga as transformações e grava uma
 imagem errada sem acusar erro.
+
+No Kdenlive, o tom do fundo desfocado e o meio da dissolução com `blur` ou `contain` são aproximados.
 
 Forma circular e fade de sobreposição ficam só no render. Para legendas ao lado de qualquer formato, peça também
 `srt`, `vtt` ou `ass`.

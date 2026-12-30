@@ -156,6 +156,35 @@ def test_kdenlive_keeps_the_framing_of_the_render(isolated, tmp_path, monkeypatc
     assert bool(media.load_frame(str(out), .5, 270)[0][10].max() < 30) is (fit == "contain")  # só o contain tem barra
 
 
+@pytest.mark.skipif(not shutil.which("melt"), reason="melt ausente")
+@pytest.mark.parametrize("fit", ["cover", "blur", "contain"])
+def test_kdenlive_really_dissolves_both_ways(isolated, tmp_path, monkeypatch, fit):
+    """O clipe novo entrava de uma vez: a mistura ficava numa trilha que a composição não mostrava."""
+    from omnivision import kdenlive, render, timeline
+    clips = []
+    for name, color in (("a", "red"), ("b", "blue"), ("c", "yellow")):
+        ff("-f", "lavfi", "-i", f"color={color}:s=640x360:r=30:d=3,format=yuv420p", "-colorspace", "bt709", tmp_path / f"{name}.mp4")
+        clips.append({"src": str(tmp_path / f"{name}.mp4"), "in": 0.5, "out": 2, "fit": fit} |
+                     ({"transition": {"type": "dissolve", "duration": .5}} if clips else {}))
+    tl = timeline.validate({"width": 270, "height": 480, "fps": 30, "video": clips})
+    project, out = tmp_path / "p.kdenlive", tmp_path / "k.mp4"
+    kdenlive.to_kdenlive(tl, project)
+    headless(monkeypatch)
+    monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
+    subprocess.run(["melt", str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "crf=10", "an=1"],
+                   check=True, capture_output=True, timeout=120)
+    ours = render.render(tl, core.config().exports_dir / f"fusao_{fit}.mp4", force_cpu=True)["path"]
+    look = lambda p, t, y=240: media.load_frame(str(p), t, 270)[0].astype(int)[y, 135]
+    for t in (.5, 1.8, 3.0):  # corpo de cada clipe
+        assert abs(look(ours, t) - look(out, t)).max() < 26, t
+        assert abs(look(ours, t, 20) - look(out, t, 20)).max() < 60, t  # o tom do fundo desfocado é aproximado
+    for t, before, after in ((1.25, .5, 1.8), (2.25, 1.8, 3.0)):  # meio das dissoluções, uma em cada sentido
+        mixed = look(out, t)
+        assert abs(mixed - look(out, before)).max() > 40 and abs(mixed - look(out, after)).max() > 40, t
+        if fit == "cover":  # com fundo próprio são duas camadas mudando de opacidade, e a mistura é só parecida
+            assert abs(look(ours, t) - mixed).max() < 26, t
+
+
 @pytest.mark.skipif(not capabilities.blender_path(), reason="Blender ausente")
 def test_blend_reopens_with_media_markers_and_render_colors(exported, tmp_path_factory):
     d = tmp_path_factory.mktemp("blend")
