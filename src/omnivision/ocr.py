@@ -110,6 +110,9 @@ def _same(a: dict, b: dict) -> bool:
     return SequenceMatcher(None, x, y).ratio() >= (0.8 if near else 0.95)
 
 
+ADAPTIVE_LIMIT_S = 900.0  # acima disso, comparar 10 quadros por segundo custaria mais que ajuda
+
+
 def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 120,
                           start: float = 0.0, end: float | None = None) -> dict:
     p = safe_path(path)
@@ -127,27 +130,42 @@ def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 12
         times = {round(float(t), 3) for t in np.arange(start, stop, step)}
         times |= {s["key_time"] for s in scenes}
         times = sorted(times)[: max_frames + len(scenes)]
+        if stop - start > step:
+            times.append(round(max(times[-1], stop - 0.15), 3))  # sem isto o texto do fim parecia sumir antes da hora
         tracks: list[dict] = []
         previous_small, previous_items, read = None, [], 0
+        # Entre as amostras, 10 quadros por segundo passam só por uma comparação barata. Se a cena está parada e algo pequeno
+        # muda (um aviso que pisca), aquele quadro também é lido. Em cena agitada nada muda em relação à amostragem comum.
+        adaptive = stop - start <= ADAPTIVE_LIMIT_S
+        extra, spare = 0, max(6, len(times) // 3)
+        last_small, calm = None, 0
         wanted = iter(times)
         target = next(wanted, None)
         with heavy_slot():
             # uma decodificação só; OCR apenas quando a imagem muda
             # o ffmpeg descarta os quadros intermediários antes de escalar/copiar
             shortest = min((s["duration"] for s in scenes), default=step)
-            every = max(0.1, min(step, shortest / 2) * 0.95)
+            every = 0.1 if adaptive else max(0.1, min(step, shortest / 2) * 0.95)
             for t, frame in iter_frames(p, 960, start, end, every=every):
-                if target is None:
+                if target is None and not adaptive:
                     break
-                if t + 1e-3 < target:
+                due = target is not None and t + 1e-3 >= target
+                if not due and not adaptive:
                     continue
                 while target is not None and target <= t + 1e-3:
                     target = next(wanted, None)
                 current_job.get().check()
                 small = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (160, 160))
-                if previous_small is not None and (cv2.absdiff(small, previous_small) > 40).mean() < 0.002:
+                changed = 1.0 if previous_small is None else float((cv2.absdiff(small, previous_small) > 40).mean())
+                moved = 1.0 if last_small is None else float((cv2.absdiff(small, last_small) > 12).mean())
+                steady, last_small = calm >= 3, small
+                calm = calm + 1 if moved < 0.002 else 0
+                if changed < 0.002:
                     items = previous_items
+                elif not due and not (steady and changed < 0.25 and extra < spare):
+                    continue
                 else:
+                    extra += not due
                     items = read_image(frame, fast=True)
                     read += 1
                     previous_small, previous_items = small, items
@@ -166,9 +184,10 @@ def extract_text_timeline(path: str, interval: float = 1.0, max_frames: int = 12
             tr["tags"] = tags_for(tr["text"])
         return {"texts": tracks, "frames_read": read, "frames_sampled": len(times),
                 "time_precision_s": round(step, 3),
-                "note": "Início/fim têm a precisão do intervalo de amostragem."}
+                "extra_reads": extra,
+                "note": "Início/fim têm a precisão do intervalo de amostragem; em cena parada, de 0,1 s."}
 
-    params = {"i": interval, "max": max_frames, "s": start, "e": end, "latin": latin_model() is not None}
+    params = {"v": 2, "i": interval, "max": max_frames, "s": start, "e": end, "latin": latin_model() is not None}
     return cached(p, "ocr", params, compute)[0]
 
 
