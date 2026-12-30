@@ -323,7 +323,7 @@ def _problems(c: dict, piece: dict) -> tuple[list[str], list[str]]:
         heard = None if src.startswith("color:") else c["heard"].get(content_id(Path(src)))
         if heard is not None:
             a, b = float(scene.get("in", 0)), float(scene.get("out", "inf"))
-            if "says" not in scene and (cut := _cut_numbers(heard, a, b)):
+            if _scene_keys(scene) and "says" not in scene and (cut := _cut_numbers(heard, a, b)):
                 blocks.append(f"revisar: o corte em {Path(src).name} parte a fala de “{' '.join(cut)}”; ajuste in/out ou "
                               "confirme em says")
             heard = _in_scene(heard, a, b)

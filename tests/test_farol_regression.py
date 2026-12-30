@@ -146,3 +146,9 @@ def test_quick_mode_says_what_it_did_not_read(monkeypatch):
 def test_large_amounts_are_read_with_the_currency_last(text, said):
     from omnivision import voice
     assert voice._spoken(text, "pt") == said
+
+
+def test_cut_number_does_not_block_speech_without_data(tmp_path):
+    c, piece = _speech_piece(tmp_path, [{"start": 1.8, "end": 2.6, "w": "2026"}], "R$ 49,90", **{"in": 0, "out": 2.2})
+    piece["scenes"][0]["text"] = "Depoimento da cliente"
+    assert campaign._problems(c, piece)[0] == []
