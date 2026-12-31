@@ -251,3 +251,11 @@ def test_screen_value_is_compared(isolated):
     assert look(None) == []
     c["confirmations"] = {"p/0/tela:59,90": {"mark": campaign._mark(c, piece, 0, "tela:59,90"), "by": "Ana", "note": "", "at": ""}}
     assert look(seen("59,90"))[0] == "confirmada_manualmente"
+
+
+def test_slang_amounts_are_read():
+    from omnivision.offers import assess, normal
+    for said, value in (("Corte de cabelo, cinquentão.", "R$ 50"), ("Banho e tosa, oitentinha, fechou.", "R$ 80"), ("Manicure e pedicure, trintão.", "R$ 30"),
+                        ("O jogo de toalha tá cinquentinha e sete reais.", "R$ 57"), ("Sai por vintão no Pix.", "R$ 20")):
+        assert assess(value, said)["situation"] == "confirmada", said
+    assert "¤" not in normal("vinte pães, quinze minutos e dezena de ovos")
