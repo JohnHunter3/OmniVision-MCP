@@ -76,8 +76,8 @@ def talking(text: str, name: str) -> tuple[str, dict]:
         n = voice.narrate(text, voice="M1", pause=.7)
         loop = sources()[0]
         ff("-stream_loop", -1, "-i", loop, "-i", n["path"], "-t", n["duration_s"], "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", "-b:a", "192k", f)
-        info.write_text(json.dumps(n))
-    return str(f), json.loads(info.read_text())
+        info.write_text(json.dumps(n), encoding="utf-8")
+    return str(f), json.loads(info.read_text(encoding="utf-8"))
 
 
 SPEECH = ("Organizar as finanças começa com um plano simples. Primeiro, anote todos os gastos do mês. "
@@ -88,7 +88,7 @@ def s01():
     """Reel real com fala, música e legendas"""
     for path in ([REAL[0]] if REAL else []) + [spoken_reel()]:
         name = Path(path).name
-        probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path], capture_output=True, text=True).stdout)
+        probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path], capture_output=True, text=True, encoding="utf-8").stdout)
         a = analyze.analyze(path, "standard", "analise tudo")
         r = a["results"]
         v = next(s for s in probe["streams"] if s["codec_type"] == "video")
@@ -393,6 +393,6 @@ if __name__ == "__main__":
         report.append({"scenario": i, "title": fn.__doc__, "seconds": round(time.monotonic() - t0, 1), "passed": all(c["ok"] for c in CHECKS), "checks": CHECKS})
         print(f"   {'PASSOU' if report[-1]['passed'] else 'NÃO PASSOU'} em {report[-1]['seconds']} s")
     f = OUT / f"validacao_{'_'.join(map(str, pick))}.json"
-    f.write_text(json.dumps({"kernel": os.uname().release, "scenarios": report}, ensure_ascii=False, indent=1, default=str))
+    f.write_text(json.dumps({"kernel": os.uname().release, "scenarios": report}, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     print(f"\n{sum(r['passed'] for r in report)}/{len(report)} cenários. Relatório: {f}")
     sys.exit(0 if all(r["passed"] for r in report) else 1)

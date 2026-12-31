@@ -64,7 +64,7 @@ def test_bad_brief_and_tampered_plan_are_refused(base):
     plan = _plan(base)
     plan["tracks"]["pad"] = [[0, 1, 500, 90]]
     bad = Path(base["plan"]).with_name("ruim.json")
-    bad.write_text(json.dumps(plan))
+    bad.write_text(json.dumps(plan), encoding="utf-8")
     with pytest.raises(OmniError, match="inválido"):
         ms.music_version(parent=str(bad), edits=[{"op": "mute", "role": "pad"}])
 
@@ -75,8 +75,8 @@ def test_listening_sheet_is_blind_level_matched_and_blank(base):
     out = ms.music_listening_sheet(base["plan"], other["plan"])
     folder = Path(out["folder"])
     assert out["level_match"]["ok"] and out["human_listening"] == "pendente"
-    sheet = (folder / "FICHA.md").read_text()
+    sheet = (folder / "FICHA.md").read_text(encoding="utf-8")
     assert "| Espaço para voz | | |" in sheet and base["id"] not in sheet and other["id"] not in sheet
-    assert {v["id"] for v in json.loads((folder / "gabarito.json").read_text()).values()} == {base["id"], other["id"]}
+    assert {v["id"] for v in json.loads((folder / "gabarito.json").read_text(encoding="utf-8")).values()} == {base["id"], other["id"]}
     with pytest.raises(OmniError, match="iguais"):
         ms.music_listening_sheet(base["plan"], base["plan"])

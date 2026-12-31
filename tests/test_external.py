@@ -50,7 +50,7 @@ def test_argumentos_e_operacoes_invalidos():
 
 def test_inspect_nao_aceita_entidades(isolated, tmp_path):
     bad = tmp_path / "x.ntp"
-    bad.write_text('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>')
+    bad.write_text('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>', encoding="utf-8")
     with pytest.raises(OmniError, match="entidades"):
         external.inspect_natron(str(bad))
 

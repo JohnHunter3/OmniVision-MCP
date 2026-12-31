@@ -296,7 +296,7 @@ def find_highlights(path: str, markers: list | str | None = None, terms: list[st
         saved: list[dict] = []
         if store and store.is_file():
             try:
-                saved = json.loads(store.read_text())["rejected"]
+                saved = json.loads(store.read_text(encoding="utf-8"))["rejected"]
             except (ValueError, KeyError) as exc:
                 raise OmniError("highlights.json do projeto está ilegível; nada foi alterado.") from exc
         saved = [r for r in saved if not (r["sha"] == sha and r["id"] in (restore or []))]

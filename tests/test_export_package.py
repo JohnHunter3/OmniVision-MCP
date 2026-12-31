@@ -24,7 +24,7 @@ def test_packaged_project_renders_after_being_moved(isolated, tmp_path):
     shutil.rmtree(originals)
     shutil.rmtree(package.parent)
     project_file = moved / package.name
-    assert str(tmp_path / "Meus") not in project_file.read_text()
+    assert str(tmp_path / "Meus") not in project_file.read_text(encoding="utf-8")
     out = tmp_path / "saida.mp4"
     subprocess.run(["melt", str(project_file), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
                    check=True, capture_output=True, timeout=300)

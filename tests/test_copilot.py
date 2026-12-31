@@ -50,7 +50,7 @@ def clips(tmp_path_factory, isolated):
                "-pix_fmt", "yuv420p", part)
             parts.append(part)
         lst = d / f"{name}.txt"
-        lst.write_text("".join(f"file '{p}'\n" for p in parts))
+        lst.write_text("".join(f"file '{p}'\n" for p in parts), encoding="utf-8")
         out = d / f"{name}.mp4"
         tone = ["-f", "lavfi", "-i", "sine=f=330:r=48000", "-shortest", "-c:a", "aac"] if audio else []
         ff("-f", "concat", "-safe", "0", "-i", lst, *tone, "-c:v", "copy", out)

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from omnivision import capabilities, music_studio as ms, ops
+from omnivision import capabilities, host, music_studio as ms, ops
 from omnivision.core import OmniError, config
 
 PORTABLE = ["list_genres", "genre_profile", "generate_midi"]
@@ -14,6 +14,8 @@ VALID = '{"ok": {"with_recipe": {"x": {"bpm": 90, "mode": "menor", "roles": ["pa
 
 @pytest.fixture
 def studio(tmp_path, monkeypatch):
+    if host.WINDOWS:
+        pytest.skip("o lançador do SONORA é um script de shell: a integração é só para Linux e macOS")
     """Estúdios vazios, em caminho com espaço e acento; REAPER 'presente'. Devolve um criador de lançador falso do SONORA."""
     sonora, production = tmp_path / "Meu SONÓRA", tmp_path / "Produção"
     cfg = config()
@@ -25,7 +27,7 @@ def studio(tmp_path, monkeypatch):
     def launcher(script: str, executable: bool = True):
         sonora.mkdir(exist_ok=True)
         f = sonora / "sonora"
-        f.write_text("#!/bin/sh\n" + script)
+        f.write_text("#!/bin/sh\n" + script, encoding="utf-8")
         f.chmod(0o755 if executable else 0o644)
         return f
 
@@ -40,7 +42,7 @@ def state(value):
 
 def test_fake_studio_file_does_not_make_creation_available(studio):
     (config().music_studio_dir / "_tools").mkdir(parents=True)
-    (config().music_studio_dir / "_tools/studio.py").write_text("")
+    (config().music_studio_dir / "_tools/studio.py").write_text("", encoding="utf-8")
     caps = capabilities.get_capabilities()["capabilities"]
     assert state(caps["creation"]["music"]) == "partial" and "SONORA" in caps["creation"]["music"]["reason"]
     assert state(caps["analysis"]["music"]) != "unavailable"
@@ -49,10 +51,10 @@ def test_fake_studio_file_does_not_make_creation_available(studio):
 def test_stale_proof_never_certifies_and_reaper_never_downgrades_analysis(studio):
     analysis = capabilities.get_capabilities()["capabilities"]["analysis"]["music"]
     for ok in (True, False):  # formato antigo, sem a assinatura do ambiente
-        capabilities._file().write_text(json.dumps({"reaper": {"ok": ok, "detail": "velho", "at": "2026-01-01 00:00"}}))
+        capabilities._file().write_text(json.dumps({"reaper": {"ok": ok, "detail": "velho", "at": "2026-01-01 00:00"}}), encoding="utf-8")
         caps = capabilities.get_capabilities()["capabilities"]
         assert state(caps["creation"]["music"]) == "partial" and caps["analysis"]["music"] == analysis
-    capabilities._file().write_text("{corrompido")
+    capabilities._file().write_text("{corrompido", encoding="utf-8")
     assert capabilities.get_capabilities()["capabilities"]
 
 
@@ -271,8 +273,8 @@ def test_proof_expires_with_permission_and_launcher_loss(studio):
 
 
 def test_without_ffprobe_analysis_is_not_announced(studio, monkeypatch):
-    real = ms.shutil.which
-    monkeypatch.setattr(ms.shutil, "which", lambda n, *a, **k: None if n == "ffprobe" else real(n, *a, **k))
+    real = host.find_program
+    monkeypatch.setattr(host, "find_program", lambda n: None if n == "ffprobe" else real(n))
     detail = capabilities.get_capabilities(details=True)["operations"]
     assert detail["analyze_music"]["missing"] == ["ffprobe"]
     with pytest.raises(OmniError) as err:
@@ -283,7 +285,7 @@ def test_without_ffprobe_analysis_is_not_announced(studio, monkeypatch):
 def test_sonora_without_its_fixed_studio_is_unavailable(studio, monkeypatch, tmp_path):
     studio("exit 0\n")
     (config().sonora_dir / "core/sonora").mkdir(parents=True)
-    (config().sonora_dir / "core/sonora/reaper.py").write_text("")
+    (config().sonora_dir / "core/sonora/reaper.py").write_text("", encoding="utf-8")
     monkeypatch.setenv("HOME", str(tmp_path / "casa vazia"))
     detail = capabilities.get_capabilities(details=True)["operations"]
     assert detail["search_instruments"]["status"] == "unavailable" and "Production" in detail["search_instruments"]["fix"]

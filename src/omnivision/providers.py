@@ -54,7 +54,7 @@ def _missing(p: Provider) -> list[str]:
         out.append("pacote Python sherpa-onnx")
     if not models.path_of("tts-supertonic"):
         out.append("modelo tts-supertonic (omnivision models install tts-supertonic)")
-    if not shutil.which("ffmpeg"):
+    if not host.find_program("ffmpeg"):
         out.append("ffmpeg")
     return out
 
@@ -80,7 +80,7 @@ def _tested_file() -> Path:
 
 def _tested() -> dict:
     try:
-        data = json.loads(_tested_file().read_text())
+        data = json.loads(_tested_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -189,7 +189,7 @@ def generate_asset(text: str, modality: str = "narration", voice: str = "F1", la
     with heavy_slot(), tempfile.TemporaryDirectory(prefix=".gen-", dir=out.parent) as stage:
         staged = Path(stage) / "out.wav"
         job = Path(stage) / "job.json"
-        job.write_text(json.dumps(request | {"out": str(staged)}))
+        job.write_text(json.dumps(request | {"out": str(staged)}), encoding="utf-8")
         done = core.run(_command(job), timeout=timeout_s, env=env)
         data = _response(done.stdout)
         info = _validate(staged, data["duration_s"])

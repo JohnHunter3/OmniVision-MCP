@@ -214,7 +214,7 @@ def _replace(project: str, tl: dict, i: int, wanted: str | None, verb_target: st
 
 def _state(project: str) -> dict:
     f = folder(project) / "copilot.json"
-    return json.loads(f.read_text()) if f.is_file() else {"pending": {}, "parents": {}}
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {"pending": {}, "parents": {}}
 
 
 def _store(project: str, state: dict) -> None:

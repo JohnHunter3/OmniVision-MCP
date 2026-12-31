@@ -192,7 +192,7 @@ def main() -> int:
         print(f"{name:16} expected {'/'.join(r['expected'])}  got {r['got']} ({r['share']:.0%}, {r['stability']})  "
               f"{'ok' if r['ok'] else 'MISS'}")
     if args.out:
-        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1))
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0
 
 

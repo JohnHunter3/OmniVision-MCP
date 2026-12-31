@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -164,6 +165,17 @@ def peak_ram_mb() -> int:
     return peak // (1024**2 if MACOS else 1024)  # o macOS informa bytes; o Linux, KB
 
 
+def load_1m() -> float:
+    """Carga média do último minuto. No Windows o psutil a estima, e as primeiras leituras são zero."""
+    return psutil.getloadavg()[0]
+
+
+def exclusive_port(sock: socket.socket) -> None:
+    """No Windows, sem isto, outro programa pode abrir a mesma porta e receber o que era do painel."""
+    if sys.platform == "win32":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+
+
 def utf8_output() -> None:
     """Terminais do Windows em português usam cp1252, que não tem todos os símbolos das mensagens."""
     for stream in (sys.stdout, sys.stderr):
@@ -184,6 +196,7 @@ _PLACES = {
     "krita": ("Krita*/bin/krita.exe", "krita.app/Contents/MacOS/krita"),
     "kdenlive": ("kdenlive/bin/kdenlive.exe", "kdenlive.app/Contents/MacOS/kdenlive"),
     "melt": ("kdenlive/bin/melt.exe", "kdenlive.app/Contents/MacOS/melt"),
+    "espeak-ng": ("eSpeak NG/espeak-ng.exe", ""),
     "magick": ("ImageMagick*/magick.exe", ""),
     "davinci-resolve": ("Blackmagic Design/DaVinci Resolve/Resolve.exe", "DaVinci Resolve/DaVinci Resolve.app/Contents/MacOS/Resolve"),
 }
@@ -192,12 +205,22 @@ _INSTALL = {
               "whisper-cli": "Arch: yay -S whisper.cpp  |  compile https://github.com/ggml-org/whisper.cpp (sem ele não há transcrição)"},
     "Windows": {"ffmpeg": "winget install Gyan.FFmpeg", "ffprobe": "vem com o ffmpeg",
                 "whisper-cli": "baixe whisper-bin-x64.zip em https://github.com/ggml-org/whisper.cpp/releases, extraia e ponha a pasta no PATH"},
-    "macOS": {"ffmpeg": "brew install ffmpeg", "ffprobe": "vem com o ffmpeg", "whisper-cli": "brew install whisper-cpp"},
+    "macOS": {"ffmpeg": "brew install ffmpeg-full", "ffprobe": "vem com o ffmpeg", "whisper-cli": "brew install whisper-cpp"},
 }
 
 
 def _numbers(path: Path) -> list[int]:
     return [int(x) for x in re.findall(r"\d+", str(path))]
+
+
+@functools.lru_cache(maxsize=8)
+def _is_mlt(path: str) -> bool:
+    """Existe outro programa chamado `melt`; só serve o do MLT."""
+    try:
+        r = subprocess.run([path, "-version"], stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return b"mlt" in (r.stdout + r.stderr).lower()
 
 
 def find_program(name: str) -> str | None:
@@ -208,7 +231,11 @@ def find_program(name: str) -> str | None:
         if name == "davinci-resolve":
             return next((p for p in ("/opt/resolve/bin/resolve",) if Path(p).is_file()), None)
         return shutil.which(name)
-    if on_path := shutil.which(name):
+    if MACOS and name in ("ffmpeg", "ffprobe"):  # o `ffmpeg` comum do Homebrew vem sem legendas nem rubberband; o completo fica fora do PATH
+        for prefix in ("/opt/homebrew", "/usr/local"):
+            if (full := Path(prefix, "opt/ffmpeg-full/bin", name)).is_file():
+                return str(full)
+    if (on_path := shutil.which(name)) and (name != "melt" or _is_mlt(on_path)):
         return on_path
     pattern = _PLACES.get(name, ("", ""))[0 if WINDOWS else 1]
     roots = [Path(p) for v in ("PROGRAMFILES", "PROGRAMFILES(X86)") if (p := os.environ.get(v))] if WINDOWS else [
@@ -219,6 +246,23 @@ def find_program(name: str) -> str | None:
 
 def install_hint(name: str) -> str:
     return _INSTALL[NAME].get(name, "")
+
+
+# --------------------------------------------------------------------------------- imagens
+def read_image(path: str | Path, flags: int = 1) -> Any:  # 1 = cv2.IMREAD_COLOR
+    """Como cv2.imread, mas aceita acento no caminho: no Windows o OpenCV não abre esses arquivos."""
+    import cv2
+    import numpy as np
+    data = np.fromfile(path, np.uint8) if Path(path).is_file() else np.empty(0, np.uint8)
+    return cv2.imdecode(data, flags) if data.size else None
+
+
+def write_image(path: str | Path, image: Any) -> None:
+    import cv2
+    ok, data = cv2.imencode(Path(path).suffix, image)
+    if not ok:
+        raise OSError(f"não foi possível gravar a imagem: {path}")
+    data.tofile(path)
 
 
 # ----------------------------------------------------------------------------------- links

@@ -63,14 +63,14 @@ def test_cancelled_event_stays_out_after_resume(dev):
 def test_markers_from_file_and_chapters_survive_the_limit(dev, tmp_path):
     path, _ = dev
     notes = tmp_path / "marcas.txt"
-    notes.write_text("00:01:26 chefe\n191.0, fim de fase\n# comentário\n999 fora\n")
+    notes.write_text("00:01:26 chefe\n191.0, fim de fase\n# comentário\n999 fora\n", encoding="utf-8")
     r = highlights.find_highlights(path, markers=str(notes), max_clips=2, order="relevance")
     assert [h["manual"] for h in r["highlights"]] == [True, True]
     assert any("além do fim" in x for x in r["skipped"]) and any("max_clips" in x for x in r["skipped"])
     meta = tmp_path / "cap.txt"
     meta.write_text(";FFMETADATA1\n" + "".join(
         f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={a}\nEND={b}\ntitle={n}\n" for a, b, n in
-        ((0, 86000, "Start"), (86000, 200000, "marca"))))
+        ((0, 86000, "Start"), (86000, 200000, "marca"))), encoding="utf-8")
     chaptered = tmp_path / "cap.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-i", str(meta), "-map_metadata", "1", "-map_chapters", "1",
                     "-c", "copy", str(chaptered)], check=True)

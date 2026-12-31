@@ -10,12 +10,13 @@ import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import numpy as np
 import pytest
 
-from omnivision import capabilities, core, media, projects, workflow
+from omnivision import capabilities, core, host, media, projects, workflow
 
 FRAMES = 54  # 1 s + 2 s a 2x - 0,2 s de transição, a 30 fps
 
@@ -56,7 +57,7 @@ def exported(isolated, tmp_path_factory):
 
 
 def local(ref) -> Path:
-    return Path(unquote(urlparse(ref.target_url).path))
+    return Path(url2pathname(urlparse(ref.target_url).path))
 
 
 @pytest.mark.parametrize("fmt", ["otio", "davinci"])
@@ -113,7 +114,7 @@ def tone(path: str, hz: int, length: float) -> float:
     return float(np.abs(np.fft.rfft(y))[round(hz * len(y) / 8000)] / len(y))
 
 
-@pytest.mark.skipif(not shutil.which("melt"), reason="melt ausente")
+@pytest.mark.skipif(not host.find_program("melt"), reason="melt ausente")
 @pytest.mark.parametrize("fmt", ["mlt", "kdenlive", "pacote"])
 def test_melt_renders_overlay_mute_and_duration(exported, fmt, tmp_path_factory, monkeypatch):
     project = Path(exported[fmt])
@@ -126,7 +127,7 @@ def test_melt_renders_overlay_mute_and_duration(exported, fmt, tmp_path_factory,
     out = tmp_path_factory.mktemp("melt") / f"{fmt}.mp4"
     headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")  # decimais com vírgula já esconderam a sobreposição
-    subprocess.run(["melt", str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
+    subprocess.run([host.find_program("melt"), str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
                    check=True, capture_output=True, timeout=300)
     meta = media.get_metadata(str(out))
     assert meta["duration_s"] == pytest.approx(FRAMES / 30, abs=.05) and meta["audio_tracks"]
@@ -136,7 +137,7 @@ def test_melt_renders_overlay_mute_and_duration(exported, fmt, tmp_path_factory,
     assert tone(str(out), 440, .6) < tone(str(out), 220, .6) / 5  # o clipe mudo continua mudo
 
 
-@pytest.mark.skipif(not shutil.which("melt"), reason="melt ausente")
+@pytest.mark.skipif(not host.find_program("melt"), reason="melt ausente")
 @pytest.mark.parametrize("fit,focus", [("cover", [0, .5]), ("cover", [1, .5]), ("blur", [.5, .5]), ("contain", [.5, .5])])
 def test_kdenlive_keeps_the_framing_of_the_render(isolated, tmp_path, monkeypatch, fit, focus):
     """Antes, cover e blur saíam do Kdenlive com barras pretas no lugar da imagem."""
@@ -149,14 +150,14 @@ def test_kdenlive_keeps_the_framing_of_the_render(isolated, tmp_path, monkeypatc
     kdenlive.to_kdenlive(tl, project)
     headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
-    subprocess.run(["melt", str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "an=1"],
+    subprocess.run([host.find_program("melt"), str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "an=1"],
                    check=True, capture_output=True, timeout=120)
     ours = render.render(tl, core.config().exports_dir / f"quadro_{fit}_{focus[0]}.mp4", force_cpu=True)["path"]
     assert quality.fidelity(ours, str(out))["ssim"] > .95
     assert bool(media.load_frame(str(out), .5, 270)[0][10].max() < 30) is (fit == "contain")  # só o contain tem barra
 
 
-@pytest.mark.skipif(not shutil.which("melt"), reason="melt ausente")
+@pytest.mark.skipif(not host.find_program("melt"), reason="melt ausente")
 @pytest.mark.parametrize("fit", ["cover", "blur", "contain"])
 def test_kdenlive_really_dissolves_both_ways(isolated, tmp_path, monkeypatch, fit):
     """O clipe novo entrava de uma vez: a mistura ficava numa trilha que a composição não mostrava."""
@@ -171,7 +172,7 @@ def test_kdenlive_really_dissolves_both_ways(isolated, tmp_path, monkeypatch, fi
     kdenlive.to_kdenlive(tl, project)
     headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
-    subprocess.run(["melt", str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "crf=10", "an=1"],
+    subprocess.run([host.find_program("melt"), str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "crf=10", "an=1"],
                    check=True, capture_output=True, timeout=120)
     ours = render.render(tl, core.config().exports_dir / f"fusao_{fit}.mp4", force_cpu=True)["path"]
     look = lambda p, t, y=240: media.load_frame(str(p), t, 270)[0].astype(int)[y, 135]
@@ -208,7 +209,7 @@ bpy.ops.render.render(write_still=True)
 ''', encoding="utf-8")
     subprocess.run([capabilities.blender_path(), "-b", "--factory-startup", exported["blender"], "--python-exit-code", "3",
                     "-P", str(script)], check=True, capture_output=True, timeout=180)
-    data = json.loads((d / "d.json").read_text())
+    data = json.loads((d / "d.json").read_text(encoding="utf-8"))
     assert data["end"] == FRAMES and data["markers"] == [["gancho", 16]] and not data["missing"]
     assert data["channels"] == [2, 3, 4, 5, 6, 6, 6, 8]
     frame = media.load_frame(str(d / "f.png"), 0, 320)[0].astype(int)[..., ::-1]

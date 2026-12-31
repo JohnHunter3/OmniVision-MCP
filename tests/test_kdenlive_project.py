@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from omnivision import media, projects, workflow
+from omnivision import host, media, projects, workflow
 
 
 @pytest.fixture
@@ -44,10 +44,10 @@ def check_render(out: Path) -> None:
     assert media.audio_samples(out, 8000).std() > 0.01
 
 
-@pytest.mark.skipif(not shutil.which("melt"), reason="melt ausente")
+@pytest.mark.skipif(not host.find_program("melt"), reason="melt ausente")
 def test_melt_renders_it(exported, tmp_path):
     out = tmp_path / "melt.mp4"
-    subprocess.run(["melt", str(exported), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
+    subprocess.run([host.find_program("melt"), str(exported), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
                    check=True, capture_output=True, timeout=300)
     check_render(out)
 
@@ -58,7 +58,7 @@ def test_kdenlive_loads_and_renders_it(exported, tmp_path):
     env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "c"), "XDG_DATA_HOME": str(home / "d"),
                         "XDG_CACHE_HOME": str(home / "k"), "QT_QPA_PLATFORM": "offscreen", "DISPLAY": ":0"}  # MLT 7.30 exige um DISPLAY
     home.mkdir()
-    run = subprocess.run(["kdenlive", "--render", str(exported), str(out)], env=env, capture_output=True, text=True, timeout=240)
+    run = subprocess.run(["kdenlive", "--render", str(exported), str(out)], env=env, capture_output=True, text=True, timeout=240, encoding="utf-8")
     assert out.is_file(), run.stderr[-1500:]
     check_render(out)
 
@@ -80,7 +80,7 @@ def test_kdenlive_accepts_overlay_music_speed_and_the_package(isolated, tmp_path
     home.mkdir()
     env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "c"), "XDG_DATA_HOME": str(home / "d"),
                         "XDG_CACHE_HOME": str(home / "k"), "QT_QPA_PLATFORM": "offscreen", "DISPLAY": ":0"}  # MLT 7.30 exige um DISPLAY
-    run = subprocess.run(["kdenlive", "--render", str(package), str(out)], env=env, capture_output=True, text=True, timeout=240)
+    run = subprocess.run(["kdenlive", "--render", str(package), str(out)], env=env, capture_output=True, text=True, timeout=240, encoding="utf-8")
     assert out.is_file(), run.stderr[-1500:]
     meta = media.get_metadata(str(out))
     assert meta["duration_s"] == pytest.approx(4.0, abs=0.15) and meta["audio_tracks"]

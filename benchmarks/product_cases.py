@@ -95,7 +95,7 @@ def video_with_text(out: Path, seconds: float, texts: list[tuple[str, float, flo
 
 def silences(path: Path, min_s: float = 0.8) -> list[float]:
     log = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(path), "-af", f"silencedetect=n=-40dB:d={min_s}",
-                          "-f", "null", "-"], capture_output=True, text=True, check=True).stderr
+                          "-f", "null", "-"], capture_output=True, text=True, check=True, encoding="utf-8").stderr
     return [float(x) for x in re.findall(r"silence_duration: ([\d.]+)", log)]
 
 

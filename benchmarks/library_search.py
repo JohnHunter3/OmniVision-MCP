@@ -48,7 +48,7 @@ def make(folder: Path, name: str, color: tuple, screen: str, speech: str) -> Non
     from PIL import Image, ImageDraw, ImageFont
 
     img = Image.fromarray(np.full((360, 640, 3), color[::-1], np.uint8))
-    font = ImageFont.truetype(subprocess.check_output(["fc-match", "-f", "%{file}", "sans:bold"], text=True), 40)
+    font = ImageFont.truetype(subprocess.check_output(["fc-match", "-f", "%{file}", "sans:bold"], text=True, encoding="utf-8"), 40)
     ImageDraw.Draw(img).text((320, 180), screen, font=font, anchor="mm", fill="white", stroke_width=2, stroke_fill="black")
     img.save(folder / f"{name}.png")
     wav = folder / f"{name}.wav"

@@ -27,6 +27,15 @@ def _first_line(cmd: list[str]) -> str:
     return out.splitlines()[0] if out else ""
 
 
+FILTERS = {"ass": "legendas", "rubberband": "mudar tom e velocidade do áudio", "zscale": "vídeo HDR"}
+
+
+def missing_filters(listing: str) -> list[str]:
+    """Funções que o ffmpeg instalado não oferece, a partir da saída de `ffmpeg -filters`."""
+    have = {parts[1] for line in listing.splitlines() if len(parts := line.split()) > 2}
+    return [f"{use} ({name})" for name, use in FILTERS.items() if name not in have]
+
+
 def doctor() -> int:
     from . import models
     from .integrations import providers
@@ -42,10 +51,15 @@ def doctor() -> int:
         if required and not found:
             print(f"        correção: {host.install_hint(name)}")
     print(f"  Python {sys.version.split()[0]} (mínimo 3.13)")
-    if shutil.which("ffmpeg"):
-        version = _first_line(["ffmpeg", "-version"])
+    if ffmpeg := host.find_program("ffmpeg"):
+        version = _first_line([ffmpeg, "-version"])
         print(f"  {version.split(' Copyright')[0]}")
-        encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20).stdout
+        listing = lambda what: subprocess.run([ffmpeg, "-hide_banner", what], capture_output=True, text=True, encoding="utf-8",
+                                              errors="replace", timeout=20).stdout
+        encoders = listing("-encoders")
+        if gaps := missing_filters(listing("-filters")):
+            ok = False
+            print(f"  [FALTA] este ffmpeg não tem: {', '.join(gaps)}\n        correção: {host.install_hint('ffmpeg')}")
         print(f"  NVENC no ffmpeg: {'sim' if 'h264_nvenc' in encoders else 'não (render usa CPU)'}")
     free = shutil.disk_usage(config().data_dir).free / 1024**3
     print(f"  disco livre: {free:.1f} GB (mínimo para gravar: {config().min_free_disk_gb} GB)")
@@ -71,7 +85,7 @@ def doctor() -> int:
             print(f"  integração {client}: {'registrado' if r.returncode == 0 else 'não registrado'}")
     desk = host.user_config("Claude") / "claude_desktop_config.json"
     if desk.is_file():
-        has = "omnivision" in json.loads(desk.read_text()).get("mcpServers", {})
+        has = "omnivision" in json.loads(desk.read_text(encoding="utf-8")).get("mcpServers", {})
         print(f"  integração Claude Desktop: {'registrado' if has else 'não registrado'}")
     print(f"  provedores externos ativos: {[p['name'] for p in providers() if p['enabled']]}")
     return 0 if ok else 1

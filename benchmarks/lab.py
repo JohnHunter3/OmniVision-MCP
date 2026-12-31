@@ -24,6 +24,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import psutil
+
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = 1
 TIERS = ("quick", "module", "full")
@@ -93,7 +95,7 @@ def parse_output(stdout: str, out_file: Path) -> dict:
 
 def _text(*command: str) -> str:
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=30, check=True).stdout.strip()
+        return subprocess.run(command, capture_output=True, text=True, timeout=30, check=True, encoding="utf-8").stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""  # não inventa o que não deu para medir
 
@@ -106,16 +108,16 @@ def _digest(files) -> str:
 
 
 def environment(models: Path) -> dict:
-    mem = re.search(r"MemTotal:\s+(\d+)", Path("/proc/meminfo").read_text(encoding="utf-8"))
-    cpu = re.search(r"model name\s*:\s*(.+)", Path("/proc/cpuinfo").read_text(encoding="utf-8"))
-    version = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "src/omnivision/__init__.py").read_text())
+    info = Path("/proc/cpuinfo")
+    cpu = re.search(r"model name\s*:\s*(.+)", info.read_text(encoding="utf-8")) if info.is_file() else None
+    version = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "src/omnivision/__init__.py").read_text(encoding="utf-8"))
     ffmpeg = _text("ffmpeg", "-version").splitlines()
     return {
         "version": version[1] if version else "",
         "sha": _text("git", "-C", str(ROOT), "rev-parse", "HEAD"),
         "dirty": bool(_text("git", "-C", str(ROOT), "status", "--porcelain", "--", "src", "benchmarks")),
         "source_sha256": _digest([*(ROOT / "src").rglob("*.py"), *(ROOT / "benchmarks").glob("*.py")]),
-        "hardware": {"cpu": cpu[1] if cpu else "", "threads": os.cpu_count(), "ram_gb": round(int(mem[1]) / 2**20) if mem else None,
+        "hardware": {"cpu": cpu[1] if cpu else "", "threads": os.cpu_count(), "ram_gb": round(psutil.virtual_memory().total / 2**30),
                      "gpu": _text("nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader")},
         "software": {"python": platform.python_version(), "kernel": platform.release(), "ffmpeg": ffmpeg[0] if ffmpeg else ""},
         "models": {str(f.relative_to(models)): f.stat().st_size for f in sorted(models.rglob("*")) if f.is_file()} if models.is_dir() else {},
@@ -137,7 +139,7 @@ def run_case(script: Path, args: list[str], work: Path, models: Path, timeout: i
                         "OMNIVISION_STUDIO_DIR": str(work / "studio"), "OMNIVISION_ALLOWED_DIRS": str(work)}
     command = [sys.executable, str(script), *[a.replace("{out}", str(out)) for a in args]]
     began = time.monotonic()
-    with (work / "stdout").open("w") as so, (work / "stderr").open("w") as se:
+    with (work / "stdout").open("w", encoding="utf-8") as so, (work / "stderr").open("w", encoding="utf-8") as se:
         proc = subprocess.Popen(command, cwd=ROOT, env=env, stdout=so, stderr=se, start_new_session=True)
         while True:
             pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
@@ -149,7 +151,7 @@ def run_case(script: Path, args: list[str], work: Path, models: Path, timeout: i
                 break
             time.sleep(0.05)
         proc.returncode = os.waitstatus_to_exitcode(status)
-    stdout, stderr = (work / "stdout").read_text(errors="replace"), (work / "stderr").read_text(errors="replace")
+    stdout, stderr = (work / "stdout").read_text(errors="replace", encoding="utf-8"), (work / "stderr").read_text(errors="replace", encoding="utf-8")
     result = {"exit": proc.returncode, "seconds": round(time.monotonic() - began, 2),
               "cpu_seconds": round(usage.ru_utime + usage.ru_stime, 2), "peak_ram_mb": round(usage.ru_maxrss / 1024),
               "metrics": {}, "output_sha256": hashlib.sha256(stdout.encode()).hexdigest()}

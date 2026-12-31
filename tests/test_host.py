@@ -1,5 +1,6 @@
 """A camada de sistema operacional: um lugar só, e o mesmo comportamento em qualquer sistema."""
 
+import ast
 import re
 import subprocess
 import sys
@@ -129,3 +130,45 @@ def test_newest_program_outside_the_path_is_found(monkeypatch, tmp_path, windows
 
 def test_every_system_explains_how_to_install_what_is_required():
     assert all(host._INSTALL[s].get(p) for s in ("Linux", "Windows", "macOS") for p in ("ffmpeg", "ffprobe", "whisper-cli"))
+
+
+def test_doctor_reports_an_ffmpeg_without_captions():
+    from omnivision.cli import missing_filters
+    listing = " .. ass               V->V       Render ASS subtitles.\n T. rubberband        A->A       Apply time-stretching.\n"
+    assert missing_filters(listing) == ["vídeo HDR (zscale)"]
+    assert len(missing_filters("")) == 3
+
+
+def test_text_files_always_name_their_encoding():
+    """O verificador do ruff só enxerga o que tem tipo conhecido; sem encoding, o Windows usa cp1252."""
+    loose = []
+    for f in SRC.rglob("*.py"):
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            name = getattr(n.func, "attr", "") if isinstance(n, ast.Call) else ""
+            if name in ("read_text", "write_text") and not any(k.arg == "encoding" for k in n.keywords) \
+                    and len(n.args) < (1 if name == "read_text" else 2):
+                loose.append(f"{f.name}:{n.lineno}")
+    assert loose == []
+
+
+def test_image_with_accents_in_the_path(tmp_path):
+    import numpy as np
+    path = tmp_path / "mídia com espaço" / "ação.png"
+    path.parent.mkdir()
+    image = np.random.default_rng(1).integers(0, 255, (20, 30, 3), np.uint8)
+    host.write_image(path, image)
+    assert (host.read_image(path) == image).all()
+    assert host.read_image(tmp_path / "ausente.png") is None
+
+
+def test_windows_user_folder_does_not_leave_in_a_package(monkeypatch):
+    from omnivision import review
+    for text in (r"C:\Users\Fulano\vídeos\a.mp4", r"~\AppData\Local\a.mp4", r"\\servidor\pasta\a.mp4"):
+        assert "a.mp4" not in review.LOCAL.sub("<caminho>", f"veja {text}")
+
+
+def test_another_program_called_melt_is_not_taken_for_mlt(monkeypatch):
+    monkeypatch.setattr(host, "LINUX", False)
+    monkeypatch.setattr(host, "_PLACES", {})
+    monkeypatch.setattr(host.shutil, "which", lambda n: sys.executable)
+    assert host.find_program("melt") is None and host.find_program("inkscape") == sys.executable

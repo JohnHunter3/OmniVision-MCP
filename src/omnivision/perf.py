@@ -67,7 +67,7 @@ def system_status() -> dict:
     disk = shutil.disk_usage(cfg.data_dir)
     return {
         "cpu": {"cores": os.cpu_count(), "percent": psutil.cpu_percent(0.2),
-                "load_1m": round(os.getloadavg()[0], 2), "temp_c": cpu_temperature()},
+                "load_1m": round(host.load_1m(), 2), "temp_c": cpu_temperature()},
         "ram": {"total_mb": vm.total >> 20, "available_mb": host.ram_available_mb(),
                 "swap_used_mb": psutil.swap_memory().used >> 20},
         "gpu": (gpu_info() or {}) | {"temp_c": gpu_temperature(), "usable_now": gpu_usable()},

@@ -11,8 +11,10 @@ from pathlib import Path
 import pytest
 
 from omnivision import extensions as ext
-from omnivision import ops, projects, review
+from omnivision import host, ops, projects, review
 from omnivision.core import OmniError, config, reset_config
+
+runs = pytest.mark.skipif(not host.EXTENSION_LIMITS, reason="extensões só rodam onde há limite de memória e de arquivo")
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "extension_hello"
 
@@ -42,10 +44,10 @@ def make(tmp_path: Path, code: str = "", name: str = "src", **change) -> Path:
     if code:
         (d / "main.py").write_text("import json, os, sys, time\nfrom pathlib import Path\n"
                                    "r = json.loads(Path(sys.argv[1]).read_text())\n"
-                                   "out, resp = Path(r['output_dir']), Path(r['response'])\n" + code)
+                                   "out, resp = Path(r['output_dir']), Path(r['response'])\n" + code, encoding="utf-8")
     if change:
-        m = json.loads((d / "extension.json").read_text()) | change
-        (d / "extension.json").write_text(json.dumps(m))
+        m = json.loads((d / "extension.json").read_text(encoding="utf-8")) | change
+        (d / "extension.json").write_text(json.dumps(m), encoding="utf-8")
     return d
 
 
@@ -54,6 +56,7 @@ def call(**params):
                                      "params": {"title": "Olá mundo"} | params})
 
 
+@runs
 def test_example_lifecycle_update_and_rollback(home, tmp_path):
     ext.install(str(EXAMPLE))
     assert ops.run("list_extensions", {})["extensions"][0]["enabled"] is False
@@ -71,7 +74,7 @@ def test_example_lifecycle_update_and_rollback(home, tmp_path):
     ext.enable("hello", "1.0.0")
     assert call()["version"] == "1.0.0"
     main = ext.root() / "hello" / "1.0.0" / "main.py"
-    main.write_text(main.read_text() + "\n# alterado\n")
+    main.write_text(main.read_text(encoding="utf-8") + "\n# alterado\n", encoding="utf-8")
     with pytest.raises(OmniError, match="mudou desde a habilitação"):
         call()
     ext.remove("hello")
@@ -105,6 +108,7 @@ def test_symlink_in_extension_is_refused(home, tmp_path):
 OK = "resp.write_text(json.dumps({'alerts': [], 'lines': 1, 'report': %s}))\n"
 
 
+@runs
 @pytest.mark.parametrize("code,match", [
     ("resp.write_text('nada')\n", "não é JSON"),
     ("", "ausente"),
@@ -127,11 +131,12 @@ def test_hostile_runs_publish_nothing(home, tmp_path, monkeypatch, code, match):
     assert not list((config().cache_dir / "extensions").glob("tmp*"))
 
 
+@runs
 def test_typed_and_authorised_inputs(home, tmp_path):
     d = make(tmp_path)
-    m = json.loads((d / "extension.json").read_text())
+    m = json.loads((d / "extension.json").read_text(encoding="utf-8"))
     m["operations"]["title_check"]["inputs"]["media"] = {"type": "path", "required": False}
-    (d / "extension.json").write_text(json.dumps(m))
+    (d / "extension.json").write_text(json.dumps(m), encoding="utf-8")
     ext.install(str(d))
     ext.enable("hello")
     for bad, match in (({"width": "10"}, "integer"), ({"width": True}, "integer"), ({"extra": 1}, "inválidos"),

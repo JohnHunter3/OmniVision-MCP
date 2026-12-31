@@ -9,15 +9,14 @@ import json
 import math
 import os
 import re
-import shutil
 import tempfile
 import time
 from pathlib import Path
 from typing import Callable
 
-from . import projects, theory
+from . import host, projects, theory
 from .bridges import composer
-from .core import OmniError, config, current_job, heavy_slot, log, report, run, safe_output, safe_path
+from .core import OmniError, config, current_job, heavy_slot, local_path, log, report, run, safe_output, safe_path
 
 BRIDGE = Path(__file__).parent / "bridges/sonora_bridge.py"
 MODES = ("maior", "menor", "menor harmonica", "dorico", "frigio", "lidio", "mixolidio", "penta menor", "penta maior", "blues")
@@ -107,7 +106,7 @@ def available() -> bool:
 def missing(operation: str) -> list[str]:
     """Componentes ausentes para uma operação musical."""
     from . import capabilities, models
-    have = {"sonora": available, "reaper": lambda: bool(capabilities.program("reaper")), "ffmpeg": lambda: bool(shutil.which("ffmpeg")), "ffprobe": lambda: bool(shutil.which("ffprobe")),
+    have = {"sonora": available, "reaper": lambda: bool(capabilities.program("reaper")), "ffmpeg": lambda: bool(host.find_program("ffmpeg")), "ffprobe": lambda: bool(host.find_program("ffprobe")),
             "librosa": lambda: importlib.util.find_spec("librosa") is not None, "audio-tagger": lambda: models.path_of("audio-tagger") is not None}
     return [n for n in NEEDS.get(operation, ()) if not have[n]()]
 
@@ -132,7 +131,7 @@ def _ask(action: str, timeout: int = 300, heavy: bool = False, **spec) -> dict:
     config().cache_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=config().cache_dir) as d:
         ask, answer = Path(d) / "ask.json", Path(d) / "answer.json"
-        ask.write_text(json.dumps({"action": action, **spec}, ensure_ascii=False, default=str))
+        ask.write_text(json.dumps({"action": action, **spec}, ensure_ascii=False, default=str), encoding="utf-8")
         cmd = [str(_launcher()), "python", str(BRIDGE), str(ask), str(answer)]
         env = os.environ | {"OMNIVISION_MUSIC_STUDIO_DIR": str(config().music_studio_dir)}
         try:
@@ -144,7 +143,7 @@ def _ask(action: str, timeout: int = 300, heavy: bool = False, **spec) -> dict:
             current_job.get().check()  # cancelamento e prazo do pedido continuam sendo o que são
             raise StudioError(str(exc)) from exc  # só o estúdio travou
         try:
-            out = json.loads(answer.read_text())
+            out = json.loads(answer.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             out = None
         envelope = isinstance(out, dict) and ("ok" in out) != ("error" in out)
@@ -386,7 +385,7 @@ def _load_plan(path: str) -> dict:
     """Plano de uma versão anterior. É dado vindo de arquivo: tudo o que vira nota ou pasta é conferido."""
     p = safe_path(path, {".json"})
     try:
-        plan = json.loads(p.read_text())
+        plan = json.loads(p.read_text(encoding="utf-8"))
         _music_brief(plan["brief"])
         ok = (plan["schema"] == 1 and 40 <= plan["bpm"] <= 240 and 4 <= plan["bars"] <= 256 and set(plan["tracks"]) <= set(ROLES)
               and isinstance(plan["id"], str) and set(plan["timbres"]) <= set(ROLES)
@@ -587,7 +586,7 @@ def music_version(brief: dict | None = None, parent: str = "", edits: list[dict]
              "origin": "Notas geradas pelo compositor do OmniVision e som sintetizado em código: sem amostras, gravações ou vozes.",
              "not_interpreted": [k for k in ("intention", "references") if plan["brief"][k]], "notice": midi_preview.NOTICE}
     manifest = folder / "plan.json"
-    manifest.write_text(json.dumps(plan, ensure_ascii=False, indent=1))
+    manifest.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
     if project:
         projects.log_event(project, "music", title=base, plan=str(manifest))
     return {"id": plan["id"], "parent": parent_id, "plan": str(manifest), "midi": str(midi), "preview": str(preview), "stems": stems,
@@ -624,7 +623,7 @@ def music_listening_sheet(version_a: str, version_b: str, project: str = "") -> 
     pair = []
     for path in (version_a, version_b):
         plan = _load_plan(path)
-        wav = safe_path(Path(path).expanduser().resolve().parent / "previa.wav", {".wav"})
+        wav = safe_path(local_path(path).resolve().parent / "previa.wav", {".wav"})
         lufs = audio.loudness(str(wav)).get("integrated_lufs")
         if lufs is None:
             raise OmniError("Prévia sem volume mensurável.")
@@ -645,10 +644,10 @@ def music_listening_sheet(version_a: str, version_b: str, project: str = "") -> 
         key[label] = {"id": ident, "plan": path}
         measured[label] = audio.loudness(str(out))["integrated_lufs"]
     difference = round(abs(measured["A"] - measured["B"]), 2)
-    (folder / "gabarito.json").write_text(json.dumps(key, ensure_ascii=False, indent=1))
-    (folder / "FICHA.md").write_text(FICHA)
+    (folder / "gabarito.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
+    (folder / "FICHA.md").write_text(FICHA, encoding="utf-8")
     technical = {"level_match": {"ok": difference <= CRITERIA["max_loudness_difference_lu"], "integrated_lufs": measured, "difference_lu": difference},
                  "not_evaluated": NOT_EVALUATED}
-    (folder / "tecnico.json").write_text(json.dumps(technical, ensure_ascii=False, indent=1))
+    (folder / "tecnico.json").write_text(json.dumps(technical, ensure_ascii=False, indent=1), encoding="utf-8")
     return {"folder": str(folder), "a": str(folder / "A.wav"), "b": str(folder / "B.wav"), "sheet": str(folder / "FICHA.md"), **technical,
             "human_listening": "pendente"}

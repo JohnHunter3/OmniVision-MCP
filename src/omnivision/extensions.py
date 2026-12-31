@@ -25,7 +25,8 @@ import time
 from pathlib import Path
 
 from . import host
-from .core import IMAGE_EXT, MEDIA_EXT, OmniError, config, file_lock, run, safe_output, safe_path, write_atomic
+from .core import (IMAGE_EXT, MEDIA_EXT, OmniError, config, file_lock, local_path, run, safe_output, safe_path,
+                   write_atomic)
 
 MANIFEST = 1
 API = 1  # contrato request.json/response.json; mudança incompatível sobe este número
@@ -145,7 +146,7 @@ def _hash(folder: Path) -> str:
 
 def _state() -> dict:
     try:
-        s = json.loads((root() / "state.json").read_text())
+        s = json.loads((root() / "state.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as exc:
@@ -163,7 +164,7 @@ def _installed(ext: str) -> list[str]:
 
 def install(source: str) -> dict:
     """Copia a extensão para a área do usuário. Não habilita e não substitui uma versão instalada."""
-    src = Path(source).expanduser().resolve()
+    src = local_path(source).resolve()
     if not src.is_dir():
         raise OmniError(f"Pasta de extensão não encontrada: {source}")
     files, m = _files(src), load_manifest(src)

@@ -14,6 +14,6 @@ def test_many_processes_open_a_brand_new_database(tmp_path):
     for round_ in range(5):
         env = os.environ | {"XDG_DATA_HOME": str(tmp_path / str(round_))}
         go = str(time.time() + 1.5)
-        procs = [subprocess.Popen([sys.executable, "-c", CODE, go], env=env, stderr=subprocess.PIPE, text=True) for _ in range(8)]
+        procs = [subprocess.Popen([sys.executable, "-c", CODE, go], env=env, stderr=subprocess.PIPE, text=True, encoding="utf-8") for _ in range(8)]
         errors = [p.communicate(timeout=60)[1].strip().splitlines()[-1:] for p in procs]
         assert [p.returncode for p in procs] == [0] * 8, errors

@@ -266,7 +266,7 @@ def extract_frame(path: str, time_s: float, max_width: int = 960, out_dir: Path 
 
 def load_frame(path: str, time_s: float, max_width: int = 960) -> tuple[np.ndarray, float]:
     info = extract_frame(path, time_s, max_width)
-    img = cv2.imread(info["path"])
+    img = host.read_image(info["path"])
     if img is None:
         raise OmniError("Quadro em cache ilegível; rode 'omnivision cache clean'.")
     return img, info["time_s"]

@@ -30,7 +30,7 @@ REF = re.compile(r"media://([0-9a-f]{32})(\.[a-z0-9]{1,5})")
 ENTRY = re.compile(r"(package|project|brief|review)\.json|versions/v\d{3,6}\.json|media/[0-9a-f]{32}\.[a-z0-9]{1,5}"
                    r"|preview\.mp4")
 # caminho absoluto ou ~/ em texto livre: corta daí até o fim, porque nomes com espaço não têm fim reconhecível
-LOCAL = re.compile(r"(?:file://|~[\w.-]*/|(?<![\w/.])/(?=[^/\s][^/\n]*/)|(?<!\w)[A-Za-z]:\\|\\\\).*", re.S)
+LOCAL = re.compile(r"(?:file://|~[\w.-]*[\\/]|(?<![\w/.])/(?=[^/\s][^/\n]*/)|(?<!\w)[A-Za-z]:\\|\\\\).*", re.S)
 MAX_JSON = 2 * 1024**2
 MAX_JSON_TOTAL = 16 * 1024**2  # somados: cada MB de JSON ocupa dezenas de MB depois de lido
 MAX_ENTRIES = 500

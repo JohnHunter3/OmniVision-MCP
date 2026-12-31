@@ -321,7 +321,7 @@ def render(tl: dict, out: str | Path, quality: str = "final", mode: str = "", pr
         progress(0.62, "áudio")
         audio = mix_audio(tl, t / "mix.wav")
         progress(0.75, "montagem")
-        (t / "list.txt").write_text("".join(f"file '{f}'\n" for f in files))
+        (t / "list.txt").write_text("".join(f"file '{f}'\n" for f in files), encoding="utf-8")
         inputs = ["-f", "concat", "-safe", "0", "-i", str(t / "list.txt"), "-i", str(t / "mix.wav")]
         graph, last = [], "0:v:0"
         for i, o in enumerate(tl["overlays"]):

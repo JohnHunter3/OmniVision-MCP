@@ -18,7 +18,7 @@ def test_ollama_must_be_really_local(url, ok):
 
 def test_write_atomic_leaves_no_temporary_file_on_failure(tmp_path, monkeypatch):
     target = tmp_path / "x.json"
-    target.write_text("antes")
+    target.write_text("antes", encoding="utf-8")
 
     def boom(*_):
         raise OSError("disco cheio")
@@ -26,7 +26,7 @@ def test_write_atomic_leaves_no_temporary_file_on_failure(tmp_path, monkeypatch)
     monkeypatch.setattr(os, "replace", boom)
     with pytest.raises(OSError):
         core.write_atomic(target, "depois")
-    assert target.read_text() == "antes" and list(tmp_path.iterdir()) == [target]
+    assert target.read_text(encoding="utf-8") == "antes" and list(tmp_path.iterdir()) == [target]
 
 
 def test_cache_is_trimmed_to_the_limit(isolated, monkeypatch):

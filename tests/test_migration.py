@@ -30,6 +30,7 @@ print(json.dumps(projects.load_timeline("Legado 1.1")))
 """
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a versão 2.0 nunca rodou no Windows: não há projeto antigo a migrar")
 def test_project_from_2_0_survives_the_current_code(tmp_path, isolated):
     archive = subprocess.run(["git", "-C", str(ROOT), "archive", OLD, "src"], capture_output=True)
     if archive.returncode:
@@ -41,7 +42,7 @@ def test_project_from_2_0_survives_the_current_code(tmp_path, isolated):
                     "sine=f=330:d=3", "-shortest", "-pix_fmt", "yuv420p", str(video)], check=True)
     old_src = str(tmp_path / "old/src")
     made = subprocess.run([sys.executable, "-c", CREATE, str(video), old_src], capture_output=True, text=True,
-                          env=os.environ | {"PYTHONPATH": old_src}, cwd=tmp_path)
+                          env=os.environ | {"PYTHONPATH": old_src}, cwd=tmp_path, encoding="utf-8")
     assert made.returncode == 0, made.stderr
     old_timeline = json.loads(made.stdout.strip().splitlines()[-1])
     name = "Legado 1.1"

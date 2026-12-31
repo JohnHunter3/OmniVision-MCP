@@ -15,7 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .core import AUDIO_EXT, IMAGE_EXT, VIDEO_EXT, OmniError, config, content_id, digest, heavy_slot, log, report
+from .core import (AUDIO_EXT, IMAGE_EXT, VIDEO_EXT, OmniError, config, content_id, digest, heavy_slot, local_path,
+                   log, report)
 from .media import get_metadata, load_frame
 from .memory import fold
 from .store import db, dumps
@@ -90,12 +91,12 @@ def _describe(p: Path, kind: str) -> tuple[dict, list[str], np.ndarray | None]:
 
 def index_folder(folder: str, tags: list[str] | None = None, max_files: int = 2000) -> dict:
     """Indexa uma pasta (com subpastas). Arquivos inalterados são pulados; os apagados saem do índice."""
-    root = Path(folder).expanduser().resolve()
+    root = local_path(folder).resolve()
     if not root.is_dir():
         raise OmniError(f"Pasta não encontrada: {folder}")
     if not any(root.is_relative_to(d) for d in _roots()) or any(root.is_relative_to(d.resolve()) for d in config().denied_dirs):
         raise OmniError(f"Pasta fora dos diretórios autorizados: {root}")
-    if root in (Path.home().resolve(), Path("/")):
+    if root in (Path.home().resolve(), Path(root.anchor)):
         raise OmniError("Escolha uma pasta específica, não a pasta pessoal inteira.")
     denied = [d.resolve() for d in config().denied_dirs]
     found: list[Path] = []
@@ -108,7 +109,7 @@ def index_folder(folder: str, tags: list[str] | None = None, max_files: int = 20
     truncated, found = len(found) > max_files, found[:max_files]
     with db() as con:
         known = {r["path"]: r for r in con.execute("SELECT path, size, mtime FROM assets WHERE substr(path,1,?)=?",
-                                                   (len(str(root)) + 1, str(root) + "/"))}
+                                                   (len(str(root)) + 1, str(root) + os.sep))}
     new = same = failed = 0
     for i, p in enumerate(found):
         report(i / len(found), p.name)
@@ -199,7 +200,7 @@ def find_duplicates() -> dict:
 
 
 def tag_asset(path: str, tags: list[str]) -> dict:
-    key = str(Path(path).expanduser().resolve())
+    key = str(local_path(path).resolve())
     with db() as con:
         r = con.execute("SELECT tags FROM assets WHERE path=?", (key,)).fetchone()
         if not r:
@@ -212,11 +213,11 @@ def tag_asset(path: str, tags: list[str]) -> dict:
 
 def forget_folder(folder: str) -> dict:
     """Tira uma pasta do índice (os arquivos continuam no lugar)."""
-    root = str(Path(folder).expanduser().resolve())
+    root = str(local_path(folder).resolve())
     with _db() as con:
-        n = con.execute("DELETE FROM assets WHERE substr(path,1,?)=?", (len(root) + 1, root + "/")).rowcount
-        con.execute("DELETE FROM assets_fts WHERE substr(path,1,?)=?", (len(root) + 1, root + "/"))
-        con.execute("DELETE FROM rights WHERE scope=? OR substr(scope,1,?)=?", (root, len(root) + 1, root + "/"))
+        n = con.execute("DELETE FROM assets WHERE substr(path,1,?)=?", (len(root) + 1, root + os.sep)).rowcount
+        con.execute("DELETE FROM assets_fts WHERE substr(path,1,?)=?", (len(root) + 1, root + os.sep))
+        con.execute("DELETE FROM rights WHERE scope=? OR substr(scope,1,?)=?", (root, len(root) + 1, root + os.sep))
         _prune(con)
     return {"folder": root, "removed_from_index": n}
 
@@ -290,7 +291,7 @@ def _sync(shas: set[str]) -> int:
             signature = digest([(f.name, f.stat().st_mtime_ns) for f in files])
             if state.get(sha) == signature:
                 continue
-            found = dict.fromkeys(s for f in files for s in _segments(json.loads(f.read_text()), f.name))
+            found = dict.fromkeys(s for f in files for s in _segments(json.loads(f.read_text(encoding="utf-8")), f.name))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             log().warning("acervo: análise ilegível de %s: %s", sha, exc)
             continue
@@ -321,7 +322,7 @@ def index_content(folder: str = "", extract: list[str] | None = None, max_files:
     wanted = list(extract or [])
     if bad := [m for m in wanted if m not in EXTRACT]:
         raise OmniError(f"extract aceita: {', '.join(EXTRACT)} (recebido: {', '.join(map(str, bad))})")
-    root = str(Path(folder).expanduser().resolve()) + "/" if folder else ""
+    root = str(local_path(folder).resolve()) + os.sep if folder else ""
     with _db() as con:
         rows = [r for r in con.execute("SELECT * FROM assets ORDER BY path") if r["path"].startswith(root)]
     unique = {r["sha"]: r for r in rows if _state(r) == "ok"}
@@ -354,7 +355,7 @@ def declare_rights(path: str, uses: list[str], license: str = "", note: str = ""
             datetime.date.fromisoformat(expires)
         except ValueError as exc:
             raise OmniError("expires deve ser uma data AAAA-MM-DD.") from exc
-    target = Path(path).expanduser().resolve()
+    target = local_path(path).resolve()
     if not target.exists() or not any(target.is_relative_to(d) for d in _roots()):
         raise OmniError(f"Caminho inexistente ou fora dos diretórios autorizados: {path}")
     with _db() as con:
@@ -397,7 +398,7 @@ def search_content(query: str, kind: str = "", modalities: list[str] | None = No
     mods = set(modalities or MODALITIES)
     if mods - set(MODALITIES):
         raise OmniError(f"modalities aceita: {', '.join(MODALITIES)}")
-    root = str(Path(folder).expanduser().resolve()) + "/" if folder else ""
+    root = str(local_path(folder).resolve()) + os.sep if folder else ""
     with _db() as con:
         rows = [r for r in con.execute("SELECT * FROM assets ORDER BY path")
                 if r["path"].startswith(root) and (not kind or r["kind"] == kind)]

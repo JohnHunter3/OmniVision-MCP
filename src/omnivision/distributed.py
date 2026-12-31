@@ -161,7 +161,7 @@ def check_spec(spec: dict) -> None:
 
 def execute(folder: Path) -> None:
     """Corpo do worker: confere a tarefa e as entradas, gera o trecho em `out/` e declara o hash dele."""
-    lease = json.loads((folder / "task.json").read_text())
+    lease = json.loads((folder / "task.json").read_text(encoding="utf-8"))
     out = folder / "out"
     done, stop = {"attempt": lease["attempt"]}, threading.Event()
 
@@ -366,7 +366,7 @@ class Coordinator:
 
     def _deliver(self, w: Worker) -> None:
         lease, path = w.lease, w.folder / "out/result.json"
-        answer = json.loads(path.read_text()) if path.is_file() else {"error": "O worker terminou sem responder."}
+        answer = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"error": "O worker terminou sem responder."}
         if "error" in answer:
             self.events.append((lease["id"], w.name, answer["error"]))
             self.fail(lease["id"], lease["attempt"], answer["error"])

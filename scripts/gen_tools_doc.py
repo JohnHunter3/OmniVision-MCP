@@ -15,6 +15,6 @@ for group, ops in REGISTRY.items():
                            if p.kind not in (p.VAR_KEYWORD, p.VAR_POSITIONAL))
         doc = " ".join((inspect.getdoc(fn) or "").split("\n\n")[0].split())
         lines.append(f"- `{name}({params})`" + (f": {doc}" if doc else ""))
-head = DOC.read_text().split(MARK)[0].rstrip()
-DOC.write_text(head + "\n\n" + "\n".join(lines) + "\n")
+head = DOC.read_text(encoding="utf-8").split(MARK)[0].rstrip()
+DOC.write_text(head + "\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
 print(len(FLAT), "operações")

@@ -60,7 +60,7 @@ def test_dependencies_conflict_approval_and_package(tmp_path, clip):
     shutil.copytree(out["path"], moved)
     check = campaign.verify_campaign_package(str(moved))
     assert check["ok"], check["problems"]
-    manifest = json.loads((moved / "manifesto.json").read_text())
+    manifest = json.loads((moved / "manifesto.json").read_text(encoding="utf-8"))
     assert {p["id"]: p["approval_status"] for p in manifest["pieces"]} == {
         "oferta": "invalidada", "marca": "aprovada", "guia": "aguardando"}
     assert not any(str(Path.home()).encode() in f.read_bytes() for f in moved.rglob("*") if f.is_file())

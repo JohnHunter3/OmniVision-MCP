@@ -112,7 +112,7 @@ def test_text_is_escaped_and_unsafe_svg_rejected(tmp_path, photo):
     for i, bad in enumerate(("<script/>", '<image href="http://exemplo.invalid/a.png"/>', '<image href="/etc/passwd"/>',
                              '<rect style="fill:url(http://exemplo.invalid/x)"/>')):
         p = tmp_path / f"{i}.svg"
-        p.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">{bad}</svg>')
+        p.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">{bad}</svg>', encoding="utf-8")
         with pytest.raises(OmniError):
             design.validate_design(str(p))
     for kwargs in ({"font": "Fonte Inexistente"}, {"layout": "xyz"}, {"image": "http://exemplo.invalid/a.png"},

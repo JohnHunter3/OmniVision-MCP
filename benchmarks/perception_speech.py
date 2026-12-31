@@ -92,7 +92,7 @@ def main() -> int:
                 got = transcribe.transcribe(str(out), args.language)
                 row["seconds"] += time.monotonic() - started
                 row["audio_s"] += float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-                                                        str(out)], capture_output=True, text=True, check=True).stdout)
+                                                        str(out)], capture_output=True, text=True, check=True, encoding="utf-8").stdout)
                 row["languages"].append(got["language"])
                 if expected:
                     said = figures(got["text"])
@@ -127,7 +127,7 @@ def main() -> int:
               f"languages {row['languages']}  start error {row['median_start_error_s']}  {row['seconds_per_audio_minute']} s/min")
     print("invented on no speech:", invented)
     if args.out:
-        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1))
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0
 
 

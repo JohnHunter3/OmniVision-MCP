@@ -105,7 +105,7 @@ def _measure(path: str, markers: list) -> dict:
             "'peak_rss_mb':kb(resource.RUSAGE_SELF),'peak_ffmpeg_rss_mb':kb(resource.RUSAGE_CHILDREN)}))")
     with tempfile.TemporaryDirectory(prefix="omni-hl-cache-") as cache:  # sem cache: mede a análise de verdade
         out = subprocess.run([sys.executable, "-c", code, path, json.dumps(markers)], capture_output=True, text=True,
-                             check=True, env=os.environ | {"XDG_CACHE_HOME": cache})
+                             check=True, env=os.environ | {"XDG_CACHE_HOME": cache}, encoding="utf-8")
     return json.loads(out.stdout.splitlines()[-1])
 
 

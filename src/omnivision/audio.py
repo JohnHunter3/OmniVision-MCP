@@ -8,7 +8,6 @@ import shutil
 from functools import lru_cache
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 from . import host
@@ -334,7 +333,7 @@ def render_audio_image(path: str, kind: str = "spectrogram") -> dict:
         out = art / f"{kind}.png"
         run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *ffmpeg_input(p), "-filter_complex",
              f"[0:a:0]{filters[kind]}", "-frames:v", "1", "-update", "1", str(out)])
-        img = cv2.imread(str(out))
+        img = host.read_image(out)
         if img is None:
             raise OmniError("Falha ao gerar imagem de áudio.")
         return {"path": str(out), "width": img.shape[1], "height": img.shape[0]}
@@ -400,7 +399,7 @@ def report_markdown(path: str) -> dict:
     lines += [f"- {k}: {v}" for k, v in a["spectrum_energy_pct"].items()]
     lines += ["", "## Problemas", *([f"- {i}" for i in a["issues"]] or ["- nenhum detectado"])]
     out = export_dir(p) / "audio_report.md"
-    out.write_text("\n".join(lines) + "\n")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return {"path": str(out)}
 
 

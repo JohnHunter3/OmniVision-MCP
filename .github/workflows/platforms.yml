@@ -26,17 +26,20 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: FFmpeg (Windows)
+      - name: Programs the tests use (Windows)
         if: runner.os == 'Windows'
-        run: choco install ffmpeg --no-progress -y
-      - name: FFmpeg (macOS)
+        run: choco install ffmpeg inkscape espeak-ng --no-progress -y
+      - name: Programs the tests use (macOS)
         if: runner.os == 'macOS'
-        run: brew install --quiet ffmpeg
+        run: |
+          brew install --quiet ffmpeg-full espeak-ng mlt
+          brew install --quiet --cask inkscape
+          echo "$(brew --prefix)/opt/ffmpeg-full/bin" >> "$GITHUB_PATH"  # os testes chamam o ffmpeg pelo nome
       - run: pip install -e ".[dev]"
       - name: What this machine has
         run: |
-          ffmpeg -hide_banner -version
           omnivision capabilities
+          omnivision doctor || true  # sem whisper-cli nem modelos aqui; serve para mostrar o que ele diz
       - name: Operating system layer
         run: pytest -q tests/test_host.py tests/test_worker_slot.py
       - name: Whole suite (tests whose models or programs are absent are skipped)

@@ -47,7 +47,7 @@ def _signature(name: str) -> list:
 
 def _stored() -> dict:
     try:
-        data = json.loads(_file().read_text())
+        data = json.loads(_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return {k: v for k, v in data.items() if isinstance(v, dict) and "ok" in v} if isinstance(data, dict) else {}
@@ -71,9 +71,9 @@ def program(name: str) -> str | None:
 
 # ------------------------------------------------------------------------------ testes reais
 def _t_ffmpeg(d: Path) -> str:
-    run([shutil.which("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x120:d=0.5:r=10", "-f", "lavfi", "-i", "sine=d=0.5",
+    run([host.find_program("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x120:d=0.5:r=10", "-f", "lavfi", "-i", "sine=d=0.5",
          "-c:v", "libx264", "-c:a", "aac", str(d / "a.mp4")], timeout=60)
-    n = run([shutil.which("ffprobe"), "-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames",
+    n = run([host.find_program("ffprobe"), "-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames",
              "-of", "csv=p=0", str(d / "a.mp4")]).stdout.decode().strip().strip(",")
     if n != "5":
         raise OmniError(f"esperava 5 quadros, leu {n}")
@@ -81,27 +81,27 @@ def _t_ffmpeg(d: Path) -> str:
 
 
 def _t_nvenc(d: Path) -> str:
-    run([shutil.which("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:d=0.5:r=10", "-c:v", "h264_nvenc", str(d / "n.mp4")], timeout=60)
+    run([host.find_program("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:d=0.5:r=10", "-c:v", "h264_nvenc", str(d / "n.mp4")], timeout=60)
     return "codificou em h264_nvenc"
 
 
 def _t_blender(d: Path) -> str:
     out = d / "b.json"
-    (d / "b.py").write_text("import bpy,json,sys\njson.dump({'v':bpy.app.version_string,'o':len(bpy.data.objects)},open(sys.argv[-1],'w'))\n")
+    (d / "b.py").write_text("import bpy,json,sys\njson.dump({'v':bpy.app.version_string,'o':len(bpy.data.objects)},open(sys.argv[-1],'w'))\n", encoding="utf-8")
     run([blender_path(), "-b", "--factory-startup", "--python-exit-code", "3", "-P", str(d / "b.py"), "--", str(out)], timeout=90)
-    return "executou script em " + json.loads(out.read_text())["v"]
+    return "executou script em " + json.loads(out.read_text(encoding="utf-8"))["v"]
 
 
 def _t_melt(d: Path) -> str:
-    run([shutil.which("melt"), "color:red", "out=9", "-consumer", f"avformat:{d / 'm.mp4'}", "vcodec=libx264", "an=1"], timeout=60)
+    run([host.find_program("melt"), "color:red", "out=9", "-consumer", f"avformat:{d / 'm.mp4'}", "vcodec=libx264", "an=1"], timeout=60)
     if not (d / "m.mp4").stat().st_size:
         raise OmniError("render vazio")
     return "renderizou 10 quadros"
 
 
 def _t_inkscape(d: Path) -> str:
-    (d / "i.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="red"/></svg>')
-    run([shutil.which("inkscape"), str(d / "i.svg"), "-o", str(d / "i.png")], timeout=60)
+    (d / "i.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="red"/></svg>', encoding="utf-8")
+    run([host.find_program("inkscape"), str(d / "i.svg"), "-o", str(d / "i.png")], timeout=60)
     return "converteu SVG em PNG" if (d / "i.png").stat().st_size else ""
 
 
@@ -133,7 +133,7 @@ def _t_db(_: Path) -> str:
 def _t_reaper(d: Path) -> str:
     from .music_studio import inspect_reaper
     f = d / "teste.rpp"
-    f.write_text('<REAPER_PROJECT 0.1 "7.0" 0\n  TEMPO 120 4 4\n  <TRACK\n    NAME Teste\n  >\n>\n')
+    f.write_text('<REAPER_PROJECT 0.1 "7.0" 0\n  TEMPO 120 4 4\n  <TRACK\n    NAME Teste\n  >\n>\n', encoding="utf-8")
     names = [t["nome"] for t in inspect_reaper(str(f))["tracks"]]
     if "Teste" not in names:
         raise OmniError(f"faixa não encontrada: {names}")
@@ -163,7 +163,7 @@ def _t_remotion(_: Path) -> str:
 
 def _t_natron(d: Path) -> str:
     from .external import compose_natron
-    run([shutil.which("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1", str(d / "f.png")], timeout=30)
+    run([host.find_program("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1", str(d / "f.png")], timeout=30)
     r = compose_natron(str(d / "f.png"), duration=0.1, fmt="png")
     made = [Path(str(v)) for v in (r.get("path"), r.get("project_file"), r.get("ntp")) if v]
     for p in made:
@@ -173,7 +173,7 @@ def _t_natron(d: Path) -> str:
 
 def _t_version(name: str, *args: str):
     def test(_: Path) -> str:
-        r = run([shutil.which(name), *args], timeout=30, check=False)
+        r = run([host.find_program(name), *args], timeout=30, check=False)
         return ((r.stdout or r.stderr).decode(errors="replace").strip().splitlines() or ["respondeu"])[0][:80]
     return test
 

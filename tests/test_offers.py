@@ -207,7 +207,7 @@ def test_approval_given_before_the_rule_is_kept_with_the_doubt_in_sight(recorded
     fp = campaign._fingerprint(c, c["pieces"][0], "preview")
     done = d / "pieces" / "p" / fp
     done.mkdir(parents=True)
-    (done / "done.json").write_text(json.dumps({"kind": "video", "validation": {"ok": True}, "seconds": 1}))
+    (done / "done.json").write_text(json.dumps({"kind": "video", "validation": {"ok": True}, "seconds": 1}), encoding="utf-8")
     with campaign._edit(name) as (_, c):
         c["built"]["p"] = {"fingerprint": fp, "quality": "preview"}
     state = lambda: campaign.campaign_status(name)["pieces"][0]

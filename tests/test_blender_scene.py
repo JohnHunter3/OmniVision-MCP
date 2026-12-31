@@ -8,7 +8,9 @@ import cv2
 import numpy as np
 import pytest
 
-from omnivision import blender_scene as bs
+from where import SYSTEM_FILE
+
+from omnivision import blender_scene as bs, host
 from omnivision.capabilities import blender_path
 from omnivision.core import OmniError
 
@@ -20,11 +22,11 @@ SIZE = [270, 480]
 def assets(tmp_path_factory, isolated):
     d = tmp_path_factory.mktemp("cena 3d")
     (d / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">'
-                                '<path fill="#22c1c3" d="M50 5 L95 90 L5 90 Z"/></svg>')
-    (d / "tri.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n")
+                                '<path fill="#22c1c3" d="M50 5 L95 90 L5 90 Z"/></svg>', encoding="utf-8")
+    (d / "tri.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n", encoding="utf-8")
     img = np.zeros((16, 16, 3), np.uint8)
     img[::2] = (40, 180, 240)
-    cv2.imwrite(str(d / "tex.png"), img)
+    host.write_image(d / "tex.png", img)
     return d
 
 
@@ -72,9 +74,9 @@ def built(assets):
 
 def in_blender(blend, code):
     script = Path(blend).with_suffix(".probe.py")
-    script.write_text("import bpy, json\nsc = bpy.context.scene\n" + code + "\nprint('PROBE', json.dumps(out))")
+    script.write_text("import bpy, json\nsc = bpy.context.scene\n" + code + "\nprint('PROBE', json.dumps(out))", encoding="utf-8")
     r = subprocess.run([blender_path(), "-b", blend, "--python-exit-code", "3", "-P", str(script)],
-                       capture_output=True, text=True, timeout=90, check=True)
+                       capture_output=True, text=True, timeout=90, check=True, encoding="utf-8")
     return json.loads(next(line for line in r.stdout.splitlines() if line.startswith("PROBE"))[6:])
 
 
@@ -89,7 +91,7 @@ def test_cena_reabre_com_recursos(built):
     assert info["armatures"] == [{"name": "braco", "bones": 3}]
     assert {"anel", "braco"} <= {a["object"] for a in info["animation"]}
     assert built["warnings"] == []
-    assert cv2.imread(built["preview"]).std() > 10
+    assert host.read_image(built["preview"]).std() > 10
 
 
 @needs_blender
@@ -135,7 +137,7 @@ def test_exporta_glb_reaberto(built):
 @needs_blender
 def test_motion_graphics_com_alfa(isolated):
     r = bs.create_motion_graphics("lower_third", "Ana Conceição", "Direção", duration=0.5, size=(270, 480), transparent=True)
-    png = cv2.imread(r["preview"], cv2.IMREAD_UNCHANGED)
+    png = host.read_image(r["preview"], cv2.IMREAD_UNCHANGED)
     assert png.shape[2] == 4 and png[..., 3].min() == 0 and png[..., 3].max() == 255
     video = bs.render_blender(r["blend"], fmt="webm_alpha", samples=4)
     raw = subprocess.run(["ffmpeg", "-v", "error", "-c:v", "libvpx-vp9", "-i", video["output"], "-vf", "alphaextract",
@@ -150,7 +152,7 @@ def test_contador_anima_e_projeto(isolated):
     projects.create_project("Teste 3D")
     r = bs.create_motion_graphics("counter", "R$ 98,5", duration=1, size=(270, 480), project="Teste 3D")
     assert Path(r["blend"]).parent.name == "editable" and Path(r["preview"]).parent.name == "previews"
-    shots = [cv2.imread(bs.render_blender(r["blend"], still=f, samples=2)["output"]).astype(int) for f in (6, 30)]
+    shots = [host.read_image(bs.render_blender(r["blend"], still=f, samples=2)["output"]).astype(int) for f in (6, 30)]
     assert np.abs(shots[0] - shots[1]).mean() > 0.3
 
 
@@ -170,7 +172,7 @@ def test_specs_de_motion_sao_validas(kind, assets):
     ({"objects": [{"type": "cube", "location": [1, 2]}]}, "location"),
     ({"objects": [{"type": "cube"}], "particles": [{"emitter": "cube1", "count": 10**6}]}, "particles[0].count"),
     ({"materials": {"m": {"base_color": "vermelho"}}}, "base_color"),
-    ({"objects": [{"type": "import", "path": "/etc/passwd"}]}, "autorizados"),
+    ({"objects": [{"type": "import", "path": SYSTEM_FILE}]}, "autorizados"),
     ({"world": {"hdri": "https://exemplo.invalido/a.hdr"}}, "URL"),
 ])
 def test_erros_de_validacao(spec, trecho, isolated):
@@ -180,7 +182,7 @@ def test_erros_de_validacao(spec, trecho, isolated):
 
 
 def test_modelo_que_aponta_para_fora(assets):
-    (assets / "mau.gltf").write_text(json.dumps({"asset": {"version": "2.0"}, "buffers": [{"uri": "../../segredo.bin"}]}))
+    (assets / "mau.gltf").write_text(json.dumps({"asset": {"version": "2.0"}, "buffers": [{"uri": "../../segredo.bin"}]}), encoding="utf-8")
     with pytest.raises(OmniError, match="fora da própria pasta"):
         bs.validate_spec({"objects": [{"type": "import", "path": str(assets / "mau.gltf")}]})
     with pytest.raises(OmniError, match="kind"):

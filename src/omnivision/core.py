@@ -75,7 +75,7 @@ class Config:
         cfg = Config()
         path = Path(path or os.environ.get("OMNIVISION_CONFIG")
                     or host.app_dir("config") / "config.toml")
-        data: dict[str, Any] = tomllib.loads(path.read_text()) if path.is_file() else {}
+        data: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
         for f in fields(cfg):
             value = os.environ.get("OMNIVISION_" + f.name.upper(), data.get(f.name))
             if value is None:
@@ -123,6 +123,13 @@ def log() -> logging.Logger:
 
 
 # --------------------------------------------------------------------------- segurança
+def local_path(path: str | os.PathLike) -> Path:
+    """Todo caminho escrito pelo usuário passa por aqui antes de qualquer acesso ao disco."""
+    if host.is_network_path(str(path)):
+        raise OmniError("Somente arquivos deste computador são aceitos (pastas de rede não são permitidas).")
+    return Path(path).expanduser()
+
+
 def safe_path(path: str | os.PathLike, kinds: set[str] | None = None) -> Path:
     """Resolve o caminho (inclusive links) e aplica as regras de acesso."""
     cfg = config()
@@ -130,9 +137,7 @@ def safe_path(path: str | os.PathLike, kinds: set[str] | None = None) -> Path:
         raise OmniError("Caminho vazio ou inválido.")
     if "://" in str(path):
         raise OmniError("Somente arquivos locais são aceitos (URLs não são permitidas).")
-    if host.is_network_path(str(path)):
-        raise OmniError("Somente arquivos deste computador são aceitos (pastas de rede não são permitidas).")
-    p = Path(path).expanduser()
+    p = local_path(path)
     try:
         p = p.resolve(strict=True)
     except OSError as exc:
@@ -156,7 +161,7 @@ def safe_path(path: str | os.PathLike, kinds: set[str] | None = None) -> Path:
 def safe_output(path: Path) -> Path:
     """Saídas só em pastas próprias do OmniVision; nunca sobre uma mídia do usuário."""
     cfg = config()
-    p = Path(path).expanduser().resolve()
+    p = local_path(path).resolve()
     if not any(p.is_relative_to(d.resolve()) for d in (cfg.studio_dir, cfg.data_dir, cfg.cache_dir)):
         raise OmniError(f"Saída fora das pastas do OmniVision: {p}")
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -371,7 +376,7 @@ def cached(path: Path, op: str, params: dict, compute: Callable[[Path], Any],
     with file_lock(base / f"{key}.lock"):
         if out.is_file():
             try:
-                return json.loads(out.read_text()), True
+                return json.loads(out.read_text(encoding="utf-8")), True
             except ValueError:
                 out.unlink()
         art.mkdir(exist_ok=True)
@@ -402,7 +407,7 @@ def _clean_segments(everything: bool) -> None:
     if not root.is_dir():
         return
     limit = 0 if everything else config().cache_limit_gb * 0.4 * 1024**3
-    with (config().cache_dir / "heavy.lock").open("a") as fh:
+    with (config().cache_dir / "heavy.lock").open("a", encoding="utf-8") as fh:
         if not host.try_lock(fh):  # nunca apaga durante um render
             return
         try:
@@ -432,7 +437,7 @@ def cache_clean(everything: bool = False, limit_gb: float | None = None) -> dict
             break
         busy = False
         for lock in d.glob("*.lock"):
-            with lock.open("a") as fh:
+            with lock.open("a", encoding="utf-8") as fh:
                 if host.try_lock(fh):
                     host.unlock(fh)
                 else:

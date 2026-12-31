@@ -55,7 +55,7 @@ def export_edit(path: str, fmt: str, segments: list[list[float]] | None = None) 
                       f"{_tc(rec, fps)} {_tc(rec + b - a, fps)}", f"* FROM CLIP NAME: {name}", ""]
             rec += b - a
         target = out / "cuts.edl"
-        target.write_text("\n".join(lines))
+        target.write_text("\n".join(lines), encoding="utf-8")
     elif fmt == "mlt":
         rate = round(fps * 1000)
         entries = "\n".join(f'    <entry producer="src" in="{int(round(a * fps))}" '
@@ -70,10 +70,10 @@ def export_edit(path: str, fmt: str, segments: list[list[float]] | None = None) 
 {entries}
   </playlist>
 </mlt>
-""")
+""", encoding="utf-8")
     elif fmt == "markers_csv":
         target = out / "markers.csv"
-        with target.open("w", newline="") as fh:
+        with target.open("w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["start_s", "end_s", "type", "text"])
             for e in data["events"]:
@@ -88,7 +88,7 @@ def export_edit(path: str, fmt: str, segments: list[list[float]] | None = None) 
             lines.append(f'ffmpeg -nostdin -ss {a:.3f} -t {b - a:.3f} -i {shlex.quote(str(p))} '
                          f'-c:v libx264 -crf 18 -preset medium -c:a aac -b:a 192k "$out/clip_{i:03d}.mp4"')
         target = out / "cut_clips.sh"
-        target.write_text("\n".join(lines) + "\n")
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
         os.chmod(target, 0o700)
     elif fmt == "blender_script":
         target = out / "blender_vse.py"
@@ -115,12 +115,12 @@ for i, (a, b) in enumerate(SEGMENTS):
         strip.frame_final_end = frame + round((b - a) * FPS)
     frame += round((b - a) * FPS)
 scene.frame_end = max(1, frame - 1)
-""")
+""", encoding="utf-8")
     elif fmt == "cuts_json":
         target = out / "cuts.json"  # também serve como props para Remotion
         target.write_text(json.dumps({"source": str(p), "fps": fps, "segments": [
             {"from": round(a * fps), "durationInFrames": max(1, round((b - a) * fps)), "start_s": a,
-             "end_s": b} for a, b in scenes], "beats_s": (res.get("music") or {}).get("beats_s", [])}, indent=1))
+             "end_s": b} for a, b in scenes], "beats_s": (res.get("music") or {}).get("beats_s", [])}, indent=1), encoding="utf-8")
     else:
         summary = az.summarize(data)
         ref = {"source": name, "pacing": summary.get("visual"), "music": summary.get("music"),
@@ -128,7 +128,7 @@ scene.frame_end = max(1, frame - 1)
                "color": [f["palette"][:4] for f in (res.get("colors") or {}).get("frames", [])],
                "quality": summary.get("quality"), "sounds": summary.get("audio")}
         target = out / "style_reference.json"
-        target.write_text(json.dumps(ref, ensure_ascii=False, indent=1))
+        target.write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
     return {"format": fmt, "path": str(target), "segments": len(scenes),
             "note": "Arquivo derivado; o original não foi alterado."}
 

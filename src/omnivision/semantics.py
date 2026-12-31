@@ -12,6 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import host
 from .audio import export_dir
 from .core import OmniError, cached, config, heavy_slot, safe_output, safe_path
 from .media import get_metadata, iter_frames, load_frame
@@ -218,7 +219,8 @@ JOINTS = ("nariz", "olho_e", "olho_d", "orelha_e", "orelha_d", "ombro_e", "ombro
 
 def faces_in(img: np.ndarray, threshold: float = 0.7) -> list[dict]:
     h, w = img.shape[:2]
-    det = cv2.FaceDetectorYN.create(str(require("face-yunet")), "", (w, h), threshold)
+    det = cv2.FaceDetectorYN.create("onnx", np.fromfile(require("face-yunet"), np.uint8), np.empty(0, np.uint8),
+                                    (w, h), threshold)  # pelos bytes: no Windows o OpenCV não abre caminho com acento
     _, found = det.detect(img)
     out = []
     for f in found if found is not None else []:
@@ -346,7 +348,7 @@ def segment_subject(path: str, time_s: float = 0.0, max_width: int = 1920) -> di
     if not len(xs):
         raise OmniError("Nenhum assunto destacado nesse quadro.")
     out = safe_output(export_dir(p) / f"recorte_{ts:.2f}s.png")
-    cv2.imwrite(str(out), np.dstack([img, np.uint8(m * 255)]))
+    host.write_image(out, np.dstack([img, np.uint8(m * 255)]))
     h, w = m.shape
     box = [xs.min() / w, ys.min() / h, (xs.max() - xs.min()) / w, (ys.max() - ys.min()) / h]
     return {"path": str(out), "time_s": ts, "bbox": [round(float(v), 3) for v in box], "area": round(float((m > 0.5).mean()), 3)}

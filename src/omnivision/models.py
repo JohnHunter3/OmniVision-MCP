@@ -125,7 +125,7 @@ def _download(name: str, url: str, size_mb: int, progress) -> Path:
     headers, have = {}, part.stat().st_size if part.is_file() else 0
     if have:
         try:
-            saved = json.loads(meta.read_text())
+            saved = json.loads(meta.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             saved = {}
         if saved.get("url") == url and saved.get("validator"):
@@ -148,7 +148,7 @@ def _download(name: str, url: str, size_mb: int, progress) -> Path:
             else:
                 if have:
                     progress(f"Não é possível retomar {name} (o servidor não continua ou o arquivo mudou): baixando do início.")
-                meta.write_text(json.dumps({"url": url, "validator": resp.headers.get("ETag") or resp.headers.get("Last-Modified")}))
+                meta.write_text(json.dumps({"url": url, "validator": resp.headers.get("ETag") or resp.headers.get("Last-Modified")}), encoding="utf-8")
             with part.open("ab" if resumed else "wb") as out:
                 while chunk := resp.read(1 << 20):
                     out.write(chunk)
@@ -174,7 +174,7 @@ def install(name: str, progress=lambda msg: None) -> Path:
                 while chunk := fh.read(1 << 20):
                     sha.update(chunk)
             pin = config().models_dir / f"{name}.sha256"
-            expected_sha = SHA256.get(name) or (pin.read_text().split()[0] if pin.is_file() else None)
+            expected_sha = SHA256.get(name) or (pin.read_text(encoding="utf-8").split()[0] if pin.is_file() else None)
             if expected_sha and expected_sha != sha.hexdigest():
                 part.unlink()  # corrompido: a próxima tentativa começa limpa
                 raise OmniError(f"Checksum de {name} difere do registrado; abortado.")
@@ -185,7 +185,7 @@ def install(name: str, progress=lambda msg: None) -> Path:
                 (Path(tmp) / "x" / filename).rename(target)
             else:
                 part.rename(target)
-            pin.write_text(sha.hexdigest() + f"  {filename}\n")
+            pin.write_text(sha.hexdigest() + f"  {filename}\n", encoding="utf-8")
             part.unlink(missing_ok=True)
             (part.parent / f"{name}.json").unlink(missing_ok=True)
             if not any(part.parent.iterdir()):

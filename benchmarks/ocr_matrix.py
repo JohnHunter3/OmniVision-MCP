@@ -16,7 +16,7 @@ from pathlib import Path
 
 from omnivision import ocr
 
-FONT = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:bold"], capture_output=True, text=True).stdout
+FONT = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:bold"], capture_output=True, text=True, encoding="utf-8").stdout
 FLAT, MOVING = "color=c=0x204060:s={s}:r=30:d=6", "gradients=s={s}:r=30:d=6:speed=0.15:seed=7:n=6"
 V, H = "720x1280", "1280x720"
 # nome: (tamanho, fundo, [(texto, início, fim, opções do drawtext)], filtro final)
