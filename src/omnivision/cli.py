@@ -19,10 +19,6 @@ def _print(obj) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=2))
 
 
-FIX = {"ffmpeg": "sudo pacman -S ffmpeg  |  sudo apt install ffmpeg", "ffprobe": "vem com o ffmpeg",
-       "whisper-cli": "Arch: yay -S whisper.cpp  |  compile https://github.com/ggml-org/whisper.cpp (sem ele não há transcrição)"}
-
-
 def _first_line(cmd: list[str]) -> str:
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20).stdout
@@ -40,11 +36,11 @@ def doctor() -> int:
     for name, required in (("ffmpeg", True), ("ffprobe", True), ("whisper-cli", True),
                            ("nvidia-smi", False), ("ollama", False), ("gh", False), ("claude", False),
                            ("codex", False), ("blender", False), ("melt", False)):
-        found = shutil.which(name)
+        found = host.find_program(name)
         ok &= bool(found) or not required
         print(f"  [{'ok' if found else 'FALTA' if required else '--'}] {name}: {found or 'não encontrado'}")
         if required and not found:
-            print(f"        correção: {FIX[name]}")
+            print(f"        correção: {host.install_hint(name)}")
     print(f"  Python {sys.version.split()[0]} (mínimo 3.13)")
     if shutil.which("ffmpeg"):
         version = _first_line(["ffmpeg", "-version"])

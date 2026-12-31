@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -29,9 +28,7 @@ def _file() -> Path:
 
 
 def blender_path() -> str | None:
-    version = lambda p: [int(x) for x in re.findall(r"\d+", p.parent.name)]
-    found = sorted(Path("/opt").glob("blender-*/blender"), key=version, reverse=True)
-    return str(found[0]) if found else shutil.which("blender")
+    return host.find_program("blender")
 
 
 def _signature(name: str) -> list:
@@ -69,9 +66,7 @@ def program(name: str) -> str | None:
             if (base / "app" / FLATPAKS[name]).is_dir():
                 return f"flatpak:{FLATPAKS[name]}"
         return None
-    if name == "davinci-resolve":
-        return next((p for p in ("/opt/resolve/bin/resolve",) if Path(p).is_file()), None)
-    return shutil.which(name)
+    return host.find_program(name)
 
 
 # ------------------------------------------------------------------------------ testes reais

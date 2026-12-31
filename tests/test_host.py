@@ -109,3 +109,23 @@ def test_extensions_do_not_run_without_limits(isolated):
     from omnivision.extensions import run_extension
     with pytest.raises(OmniError, match="Extensões ainda não rodam"):
         run_extension("hello", "greet")
+
+
+@pytest.mark.parametrize("windows, wanted", [(True, "Blender Foundation/Blender 5.10/blender.exe"), (False, None)])
+def test_newest_program_outside_the_path_is_found(monkeypatch, tmp_path, windows, wanted):
+    for v in ("4.2", "5.3", "5.10"):
+        exe = tmp_path / f"Blender Foundation/Blender {v}/blender.exe"
+        exe.parent.mkdir(parents=True)
+        exe.touch()
+    monkeypatch.setattr(host, "LINUX", False)
+    monkeypatch.setattr(host, "WINDOWS", windows)
+    monkeypatch.setattr(host.shutil, "which", lambda n: None)
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path))
+    monkeypatch.delenv("PROGRAMFILES(X86)", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "ninguem")
+    found = host.find_program("blender")
+    assert found == str(tmp_path / wanted) if windows else not found or found.startswith("/Applications")
+
+
+def test_every_system_explains_how_to_install_what_is_required():
+    assert all(host._INSTALL[s].get(p) for s in ("Linux", "Windows", "macOS") for p in ("ffmpeg", "ffprobe", "whisper-cli"))

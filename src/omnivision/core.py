@@ -222,7 +222,7 @@ def run(cmd: list[str], timeout: float | None = None, check: bool = True,
 
 
 def tool(name: str) -> str:
-    found = shutil.which(name)
+    found = host.find_program(name)
     if not found:
         raise OmniError(f"Dependência ausente: {name}. Rode 'omnivision doctor'.")
     return found

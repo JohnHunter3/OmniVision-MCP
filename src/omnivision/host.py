@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -172,6 +173,52 @@ def utf8_output() -> None:
 
 def can_open_browser() -> bool:
     return WINDOWS or MACOS or bool(shutil.which("xdg-open"))
+
+
+# ------------------------------------------------------------------------------- programas
+# Programas com instalador próprio não entram no PATH do Windows nem no do macOS.
+_PLACES = {
+    "blender": ("Blender Foundation/Blender*/blender.exe", "Blender.app/Contents/MacOS/Blender"),
+    "reaper": ("REAPER*/reaper.exe", "REAPER.app/Contents/MacOS/REAPER"),
+    "inkscape": ("Inkscape/bin/inkscape.exe", "Inkscape.app/Contents/MacOS/inkscape"),
+    "krita": ("Krita*/bin/krita.exe", "krita.app/Contents/MacOS/krita"),
+    "kdenlive": ("kdenlive/bin/kdenlive.exe", "kdenlive.app/Contents/MacOS/kdenlive"),
+    "melt": ("kdenlive/bin/melt.exe", "kdenlive.app/Contents/MacOS/melt"),
+    "magick": ("ImageMagick*/magick.exe", ""),
+    "davinci-resolve": ("Blackmagic Design/DaVinci Resolve/Resolve.exe", "DaVinci Resolve/DaVinci Resolve.app/Contents/MacOS/Resolve"),
+}
+_INSTALL = {
+    "Linux": {"ffmpeg": "sudo pacman -S ffmpeg  |  sudo apt install ffmpeg", "ffprobe": "vem com o ffmpeg",
+              "whisper-cli": "Arch: yay -S whisper.cpp  |  compile https://github.com/ggml-org/whisper.cpp (sem ele não há transcrição)"},
+    "Windows": {"ffmpeg": "winget install Gyan.FFmpeg", "ffprobe": "vem com o ffmpeg",
+                "whisper-cli": "baixe whisper-bin-x64.zip em https://github.com/ggml-org/whisper.cpp/releases, extraia e ponha a pasta no PATH"},
+    "macOS": {"ffmpeg": "brew install ffmpeg", "ffprobe": "vem com o ffmpeg", "whisper-cli": "brew install whisper-cpp"},
+}
+
+
+def _numbers(path: Path) -> list[int]:
+    return [int(x) for x in re.findall(r"\d+", str(path))]
+
+
+def find_program(name: str) -> str | None:
+    """Executável no PATH ou na pasta padrão do instalador; entre várias versões, a mais nova."""
+    if LINUX:
+        if name == "blender" and (found := sorted(Path("/opt").glob("blender-*/blender"), key=_numbers)):
+            return str(found[-1])
+        if name == "davinci-resolve":
+            return next((p for p in ("/opt/resolve/bin/resolve",) if Path(p).is_file()), None)
+        return shutil.which(name)
+    if on_path := shutil.which(name):
+        return on_path
+    pattern = _PLACES.get(name, ("", ""))[0 if WINDOWS else 1]
+    roots = [Path(p) for v in ("PROGRAMFILES", "PROGRAMFILES(X86)") if (p := os.environ.get(v))] if WINDOWS else [
+        Path("/Applications"), Path.home() / "Applications"]
+    hits = [p for r in roots if pattern and r.is_dir() for p in r.glob(pattern) if p.is_file()]
+    return str(max(hits, key=_numbers)) if hits else None
+
+
+def install_hint(name: str) -> str:
+    return _INSTALL[NAME].get(name, "")
 
 
 # ----------------------------------------------------------------------------------- links
