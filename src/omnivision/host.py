@@ -204,7 +204,7 @@ _INSTALL = {
     "Linux": {"ffmpeg": "sudo pacman -S ffmpeg  |  sudo apt install ffmpeg", "ffprobe": "vem com o ffmpeg",
               "whisper-cli": "Arch: yay -S whisper.cpp  |  compile https://github.com/ggml-org/whisper.cpp (sem ele não há transcrição)"},
     "Windows": {"ffmpeg": "winget install Gyan.FFmpeg", "ffprobe": "vem com o ffmpeg",
-                "whisper-cli": "baixe whisper-bin-x64.zip em https://github.com/ggml-org/whisper.cpp/releases, extraia e ponha a pasta no PATH"},
+                "whisper-cli": "baixe https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip, extraia e ponha a pasta Release no PATH (sem ele não há transcrição)"},
     "macOS": {"ffmpeg": "brew install ffmpeg-full", "ffprobe": "vem com o ffmpeg", "whisper-cli": "brew install whisper-cpp"},
 }
 

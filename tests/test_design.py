@@ -153,8 +153,8 @@ def test_variations_and_storyboard_in_project():
              for i, f in enumerate(["close", "plano médio", "detalhe", "plano aberto"])]
     s = design.storyboard_sheet({"title": "Vídeo", "shots": shots}, project="Peças de Teste")
     assert s["shots"] == 4 and s["validation"]["ok"], s["validation"]["issues"]
-    assert "/Projects/pecas-de-teste/editable/" in s["path"] and Path(s["png"]).is_file()
+    assert "/Projects/pecas-de-teste/editable/" in Path(s["path"]).as_posix() and Path(s["png"]).is_file()
     from omnivision import memory
     memory.learn_preference("color.palette", ["#102030", "#FFFFFF", "#FF8800"], project="Peças de Teste")
     own = design.create_design("square", title="Com preferências", project="Peças de Teste")
-    assert own["palette"]["bg"] == "#102030" and "/exports/" in own["png"]
+    assert own["palette"]["bg"] == "#102030" and "/exports/" in Path(own["png"]).as_posix()

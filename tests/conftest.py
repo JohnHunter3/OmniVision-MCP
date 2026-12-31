@@ -11,10 +11,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 def isolated(tmp_path_factory):
     """Cache e exportações isolados; modelos reais são reaproveitados via link."""
     root = tmp_path_factory.mktemp("omni")
-    real = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "omnivision/models"
+    from omnivision import host
+    real = host.app_dir("data") / "models"
     (root / "data/omnivision").mkdir(parents=True)
     if real.is_dir():
-        (root / "data/omnivision/models").symlink_to(real)
+        host.link(root / "data/omnivision/models", real)
     os.environ["XDG_CACHE_HOME"] = str(root / "cache")
     os.environ["XDG_DATA_HOME"] = str(root / "data")
     # cada processo de teste compila o numba na sua pasta (persistente, para não recompilar a cada execução)
