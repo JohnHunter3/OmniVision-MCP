@@ -77,13 +77,14 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
 
     def compute(art: Path) -> dict:
         empty = {"language": None, "segments": [], "text": "", "model": model.name}
-        begin, stop = start, end
+        begin, stop, voiced = start, end, False
         if path_of("silero-vad") and not force:
             speech = audio.detect_speech(str(p))
             if not any(s["end"] > start and (end is None or s["start"] < end) for s in speech["segments"]):
                 # evita alucinação do Whisper em silêncio/música
                 return empty | {"note": "Nenhuma fala detectada (VAD); transcrição não executada."}
             begin, stop = _speech_span(speech["segments"], start, end)
+            voiced = True
         wav = art / "audio.wav"
         cut = ["-ss", f"{begin:.3f}"] + (["-t", f"{stop - begin:.3f}"] if stop is not None else [])
         run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *cut, *ffmpeg_input(p), "-vn", "-map",
@@ -125,6 +126,11 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
                 other, _ = execute(home)
                 if certainty(other) >= certainty(data):
                     data = other
+            if lang == "auto" and voiced and not certainty(data):
+                # há voz e nada foi transcrito: idioma errado. Tenta os outros e fica com a versão mais segura
+                tried = {data.get("result", {}).get("language"), home}
+                others = [execute(code)[0] for code in ("pt", "en", "es") if code not in tried]
+                data = max([data, *others], key=certainty)
         wav.unlink()
         segments = []
         for s in data.get("transcription", []):
