@@ -1,10 +1,11 @@
 """Extensões locais declarativas: um manifesto versionado e um programa Python que roda em outro processo.
 
-ATENÇÃO: processo separado NÃO é sandbox. A extensão roda com o seu usuário e pode ler, escrever e usar a rede como
-qualquer programa seu; `effects` é uma declaração do autor, não uma permissão imposta. Habilite apenas código que
-você leu e em que confia. O que o host impõe: desligada até o usuário habilitar (no terminal, nunca por ferramenta
-MCP), código preso ao conteúdo aprovado (hash), ambiente sem credenciais, tempo, memória e tamanho de arquivo
-limitados, entradas tipadas copiadas de diretórios autorizados e saídas conferidas antes de serem entregues.
+A extensão roda isolada pelo bubblewrap: sem rede, sem ver outros processos e sem a pasta do usuário; enxerga só o sistema e
+o Python em leitura, o próprio código em leitura e a pasta de trabalho do pedido. Onde esse isolamento não existe (Windows,
+macOS, Linux sem bubblewrap), ela não roda. O host também impõe: desligada até o usuário habilitar (no terminal, nunca por
+ferramenta MCP), código preso ao conteúdo aprovado (hash), ambiente sem credenciais, tempo, memória e tamanho de arquivo
+limitados, entradas tipadas copiadas de diretórios autorizados e saídas conferidas antes de serem entregues. Isolamento não é
+garantia contra falha do kernel: continue habilitando só código que você leu.
 
 Extensões só são lidas de `data_dir/extensions`; nada dentro de um projeto ou pacote importado é carregado.
 
@@ -245,7 +246,7 @@ def list_extensions() -> dict:
         except OmniError as exc:
             item["problem"] = str(exc)
         out.append(item)
-    return {"extensions": out, "isolation": "processo separado, sem sandbox: habilite apenas código confiável"}
+    return {"extensions": out, "isolation": host.sandbox_problem() or "isolada: sem rede, sem acesso aos seus arquivos; recebe só cópias dos arquivos do pedido"}
 
 
 # ------------------------------------------------------------------------------ execução
@@ -303,9 +304,9 @@ def _outputs(spec: dict, work: Path, limit: int) -> tuple[dict, list[Path]]:
 
 
 def run_extension(extension: str, operation: str, params: dict | None = None) -> dict:
-    """Executa uma operação de extensão habilitada (processo separado, sem sandbox)."""
-    if not host.EXTENSION_LIMITS:
-        raise OmniError(f"Extensões ainda não rodam no {host.NAME}: os limites de memória e de arquivo só existem no Linux.")
+    """Executa uma operação de extensão habilitada (isolada: sem rede e sem acesso aos seus arquivos)."""
+    if problem := host.sandbox_problem():
+        raise OmniError(f"Extensões só rodam isoladas, e aqui não dá: {problem}.")
     _installed(extension)
     on = _state().get(extension)
     if not on:
@@ -328,8 +329,8 @@ def run_extension(extension: str, operation: str, params: dict | None = None) ->
         (work / "request.json").write_text(json.dumps(request), encoding="utf-8")
         env = {"PATH": "/usr/bin:/bin", "HOME": str(work), "TMPDIR": str(work), "LANG": "C.UTF-8"}
         try:
-            run([sys.executable, "-I", "-B", "-c", BOOT, str(limit), str(MEMORY), str(d / m["entry"]),
-                 str(work / "request.json")], timeout=m["limits"]["timeout_s"], env=env)
+            run(host.sandboxed([sys.executable, "-I", "-B", "-c", BOOT, str(limit), str(MEMORY), str(d / m["entry"]),
+                                str(work / "request.json")], [d.resolve()], work), timeout=m["limits"]["timeout_s"], env=env)
         except OmniError as exc:
             msg = str(exc).replace(str(work), "<trabalho>").replace(str(d), "<extensão>") \
                           .replace(str(Path.home()), "~")
@@ -357,7 +358,7 @@ def main(argv: list[str]) -> int:
         if argv[0] == "enable" and len(argv) > 1:
             if not sys.stdin.isatty():
                 raise OmniError("Habilitar exige um terminal interativo.")
-            print("Esta extensão rodará com o seu usuário, SEM sandbox. Só habilite código que você leu.")
+            print("Esta extensão rodará isolada, sem rede e sem acesso aos seus arquivos, mas verá os arquivos que você enviar a ela.\nSó habilite código que você leu.")
             if input(f"Digite '{argv[1]}' para habilitar: ").strip() != argv[1]:
                 raise OmniError("Nada foi habilitado.")
         print(json.dumps(actions[argv[0]](*argv[1:]), ensure_ascii=False, indent=1))

@@ -14,7 +14,7 @@ from omnivision import extensions as ext
 from omnivision import host, ops, projects, review
 from omnivision.core import OmniError, config, reset_config
 
-runs = pytest.mark.skipif(not host.EXTENSION_LIMITS, reason="extensões só rodam onde há limite de memória e de arquivo")
+runs = pytest.mark.skipif(bool(host.sandbox_problem()), reason=f"extensão sem isolamento não roda: {host.sandbox_problem()}")
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "extension_hello"
 
@@ -129,6 +129,43 @@ def test_hostile_runs_publish_nothing(home, tmp_path, monkeypatch, code, match):
         call()
     assert not (config().exports_dir / "extensions").exists()
     assert not list((config().cache_dir / "extensions").glob("tmp*"))
+
+
+SPY = """
+import signal, socket
+def tried(f):
+    try:
+        return "CONSEGUIU " + repr(f())[:60]
+    except Exception as exc:
+        return "negado " + type(exc).__name__
+def outside():  # nenhum processo além dos dois do isolamento
+    pids = [p for p in os.listdir('/proc') if p.isdigit()]
+    if len(pids) <= 3: raise PermissionError
+    return pids
+found = [tried(lambda: Path(SECRET).read_text()), tried(lambda: [n for n in os.listdir(HOME) if n not in SEEN] or 1 / 0), tried(lambda: socket.create_connection(("127.0.0.1", PORT), 2)),
+         tried(lambda: Path(HOME, "novo").write_text("x")), tried(lambda: Path(__file__).write_text("x")), tried(outside)]
+(out/'report.json').write_text('{}')
+resp.write_text(json.dumps({'alerts': found, 'lines': 1, 'report': 'report.json'}))
+"""
+
+
+@runs
+def test_extension_cannot_reach_files_network_or_processes(home, tmp_path):
+    import os
+    import socket
+    import sys
+    user = os.path.expanduser("~" + os.environ.get("USER", ""))
+    # lá dentro a pasta pessoal só tem o caminho até o Python; nada do que é do usuário aparece
+    way = sorted({p.relative_to(user).parts[0] for p in map(Path, (sys.prefix, sys.base_prefix, os.path.realpath(sys.executable))) if p.is_relative_to(user)})
+    secret = tmp_path / "segredo.txt"
+    secret.write_text("SENHA", encoding="utf-8")
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        code = SPY.replace("SECRET", repr(str(secret))).replace("HOME", repr(user)).replace("PORT", str(server.getsockname()[1])).replace("SEEN", repr(way))
+        ext.install(str(make(tmp_path, code)))
+        ext.enable("hello")
+        alerts = call()["result"]["alerts"]
+    assert len(alerts) == 6
+    assert all(a.startswith("negado") for a in alerts), alerts
 
 
 @runs

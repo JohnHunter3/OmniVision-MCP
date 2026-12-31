@@ -105,10 +105,10 @@ def test_network_folder_is_refused_before_it_is_opened(isolated, monkeypatch):
             safe_path(path)
 
 
-@pytest.mark.skipif(host.LINUX, reason="no Linux os limites existem")
-def test_extensions_do_not_run_without_limits(isolated):
+def test_extensions_do_not_run_without_isolation(isolated, monkeypatch):
     from omnivision.extensions import run_extension
-    with pytest.raises(OmniError, match="Extensões ainda não rodam"):
+    monkeypatch.setattr(host, "sandbox_problem", lambda: "motivo")
+    with pytest.raises(OmniError, match="só rodam isoladas, e aqui não dá: motivo"):
         run_extension("hello", "greet")
 
 

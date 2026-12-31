@@ -24,8 +24,6 @@ import psutil
 WINDOWS, MACOS, LINUX = sys.platform == "win32", sys.platform == "darwin", sys.platform.startswith("linux")
 NAME = "Windows" if WINDOWS else "macOS" if MACOS else "Linux"
 EXE = ".exe" if WINDOWS else ""
-# O limite de memória e de arquivo das extensões depende do kernel do Linux. Sem ele, extensão não roda.
-EXTENSION_LIMITS = LINUX
 
 
 # --------------------------------------------------------------------------------- pastas
@@ -150,6 +148,45 @@ def command_line(pid: int) -> str:
         return " ".join(psutil.Process(pid).cmdline())
     except (psutil.Error, OSError):
         return ""
+
+
+@functools.lru_cache(maxsize=1)
+def sandbox_problem() -> str:
+    """Vazio quando dá para isolar um programa nesta máquina; senão, o motivo. Sem isolamento, extensão não roda."""
+    if not LINUX:
+        return f"o isolamento de extensões ainda não existe no {NAME}"
+    if not shutil.which("bwrap"):
+        return "falta o bubblewrap, que isola a extensão (Arch: sudo pacman -S bubblewrap  |  Debian/Ubuntu: sudo apt install bubblewrap)"
+    try:
+        r = subprocess.run(sandboxed([sys.executable, "-I", "-c", "print(1)"], [], None), stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return "o bubblewrap não respondeu"
+    return "" if r.returncode == 0 else f"o sistema não deixou o bubblewrap isolar um programa ({r.stderr.decode(errors='replace').strip()[-160:]})"
+
+
+def sandboxed(cmd: list[str], readable: list[Path], writable: Path | None) -> list[str]:
+    """O comando dentro do bubblewrap: sem rede, sem ver outros processos nem a pasta do usuário. Só enxerga o sistema e o
+    Python em leitura, `readable` em leitura e `writable`."""
+    out = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+           "--ro-bind", "/usr", "/usr", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache", "--ro-bind-try", "/etc/localtime", "/etc/localtime"]
+    for name in ("/bin", "/sbin", "/lib", "/lib64"):  # links para /usr nas distribuições atuais; pastas nas antigas
+        p = Path(name)
+        if p.is_symlink():
+            out += ["--symlink", str(p.readlink()), name]
+        elif p.is_dir():
+            out += ["--ro-bind", name, name]
+    # o Python do ambiente virtual é um link para outro, que pode ser link de novo: cada pasta do caminho precisa existir lá dentro
+    exe, python = Path(sys.executable), {Path(sys.prefix), Path(sys.base_prefix)}
+    while exe.is_symlink():
+        exe = Path(os.path.normpath(exe.parent / exe.readlink()))
+        python.add(exe.parents[1])
+    python |= {p.resolve() for p in python}
+    for p in sorted({*python, *readable}, key=lambda p: len(p.parts)):
+        if not p.is_relative_to("/usr"):
+            out += ["--ro-bind", str(p), str(p)]
+    if writable:
+        out += ["--bind", str(writable), str(writable), "--chdir", str(writable)]
+    return [*out, "--remount-ro", "/", "--", *cmd]
 
 
 def ram_available_mb() -> int:
