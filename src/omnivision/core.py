@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import fcntl
 import hashlib
 import functools
 import sys
@@ -12,7 +11,6 @@ import json
 import logging
 import os
 import shutil
-import signal
 import sqlite3
 import subprocess
 import tempfile
@@ -25,7 +23,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Callable
 
-from . import __version__
+from . import __version__, host
 
 SCHEMA = 1
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".mpg", ".mpeg", ".ts",
@@ -40,18 +38,12 @@ class OmniError(Exception):
     """Erro esperado, com mensagem segura para o cliente."""
 
 
-def _xdg(var: str, default: str) -> Path:
-    return Path(os.environ.get(var) or Path.home() / default) / "omnivision"
-
-
 @dataclass
 class Config:
-    cache_dir: Path = field(default_factory=lambda: _xdg("XDG_CACHE_HOME", ".cache"))
-    data_dir: Path = field(default_factory=lambda: _xdg("XDG_DATA_HOME", ".local/share"))
-    allowed_dirs: list[Path] = field(default_factory=lambda: [Path.home(), Path("/tmp")])
-    denied_dirs: list[Path] = field(default_factory=lambda: [
-        Path.home() / p for p in (".ssh", ".gnupg", ".aws", ".config/gh", ".config/gcloud", ".kube", ".docker",
-        ".local/share/keyrings")])
+    cache_dir: Path = field(default_factory=lambda: host.app_dir("cache"))
+    data_dir: Path = field(default_factory=lambda: host.app_dir("data"))
+    allowed_dirs: list[Path] = field(default_factory=lambda: [Path.home(), host.temp_dir()])
+    denied_dirs: list[Path] = field(default_factory=host.private_dirs)
     max_file_gb: float = 20.0
     cache_limit_gb: float = 5.0
     timeout_s: int = 3600
@@ -82,7 +74,7 @@ class Config:
     def load(path: str | os.PathLike | None = None) -> "Config":
         cfg = Config()
         path = Path(path or os.environ.get("OMNIVISION_CONFIG")
-                    or _xdg("XDG_CONFIG_HOME", ".config") / "config.toml")
+                    or host.app_dir("config") / "config.toml")
         data: dict[str, Any] = tomllib.loads(path.read_text()) if path.is_file() else {}
         for f in fields(cfg):
             value = os.environ.get("OMNIVISION_" + f.name.upper(), data.get(f.name))
@@ -138,6 +130,8 @@ def safe_path(path: str | os.PathLike, kinds: set[str] | None = None) -> Path:
         raise OmniError("Caminho vazio ou inválido.")
     if "://" in str(path):
         raise OmniError("Somente arquivos locais são aceitos (URLs não são permitidas).")
+    if host.is_network_path(str(path)):
+        raise OmniError("Somente arquivos deste computador são aceitos (pastas de rede não são permitidas).")
     p = Path(path).expanduser()
     try:
         p = p.resolve(strict=True)
@@ -198,13 +192,6 @@ def report(fraction: float, step: str = "") -> None:
         job.progress(min(1.0, max(0.0, fraction)), step)
 
 
-def kill(proc: subprocess.Popen) -> None:
-    if proc.poll() is None:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, signal.SIGKILL)
-        proc.wait()
-
-
 def run(cmd: list[str], timeout: float | None = None, check: bool = True,
         env: dict | None = None) -> subprocess.CompletedProcess:
     """Executa sem shell, com timeout e cancelamento. stdout/stderr em bytes."""
@@ -213,7 +200,7 @@ def run(cmd: list[str], timeout: float | None = None, check: bool = True,
     limit = time.monotonic() + (timeout or config().timeout_s)
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
-                                start_new_session=True, env=env)
+                                env=env, **host.own_group())
         try:
             while True:
                 try:
@@ -224,7 +211,7 @@ def run(cmd: list[str], timeout: float | None = None, check: bool = True,
                     if time.monotonic() > limit:
                         raise OmniError(f"Timeout executando {Path(cmd[0]).name}.")
         finally:
-            kill(proc)
+            host.kill_tree(proc)
         out.seek(0)
         err.seek(0)
         result = subprocess.CompletedProcess(cmd, proc.returncode, out.read(), err.read())
@@ -303,18 +290,16 @@ def digest(obj: Any) -> str:
 @contextlib.contextmanager
 def file_lock(path: Path):
     """Trava entre processos; liberada pelo kernel se o processo morrer."""
-    with path.open("a") as fh:
+    with path.open("a", encoding="utf-8") as fh:
         while True:
-            try:
-                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if host.try_lock(fh):
                 break
-            except BlockingIOError:
-                current_job.get().check()
-                time.sleep(0.1)
+            current_job.get().check()
+            time.sleep(0.1)
         try:
             yield
         finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
+            host.unlock(fh)
 
 
 def write_atomic(path: Path, data: str | bytes) -> None:
@@ -417,9 +402,10 @@ def _clean_segments(everything: bool) -> None:
     if not root.is_dir():
         return
     limit = 0 if everything else config().cache_limit_gb * 0.4 * 1024**3
-    try:
-        with (config().cache_dir / "heavy.lock").open("a") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)  # nunca apaga durante um render
+    with (config().cache_dir / "heavy.lock").open("a") as fh:
+        if not host.try_lock(fh):  # nunca apaga durante um render
+            return
+        try:
             files = sorted((f for f in root.iterdir() if f.is_file()), key=lambda f: f.stat().st_mtime)
             total = sum(f.stat().st_size for f in files)
             for f in files:
@@ -427,8 +413,8 @@ def _clean_segments(everything: bool) -> None:
                     break
                 total -= f.stat().st_size
                 f.unlink(missing_ok=True)
-    except BlockingIOError:
-        pass
+        finally:
+            host.unlock(fh)
 
 
 def cache_clean(everything: bool = False, limit_gb: float | None = None) -> dict:
@@ -447,10 +433,9 @@ def cache_clean(everything: bool = False, limit_gb: float | None = None) -> dict
         busy = False
         for lock in d.glob("*.lock"):
             with lock.open("a") as fh:
-                try:
-                    fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    fcntl.flock(fh, fcntl.LOCK_UN)
-                except BlockingIOError:
+                if host.try_lock(fh):
+                    host.unlock(fh)
+                else:
                     busy = True
         if busy:
             continue
@@ -477,7 +462,7 @@ def gpu_info() -> dict | None:
         return None
     try:
         r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,memory.free,driver_version",
-                            "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10)
+                            "--format=csv,noheader,nounits"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         name, total, free, driver = [x.strip() for x in r.stdout.splitlines()[0].split(",")]
         return {"name": name, "vram_total_mb": int(total), "vram_free_mb": int(free), "driver": driver}
     except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
@@ -503,13 +488,6 @@ def uses_librosa(fn):
         with heavy_slot():
             return fn(*a, **k)
     return inner
-
-
-def ram_available_mb() -> int:
-    for line in Path("/proc/meminfo").read_text().splitlines():
-        if line.startswith("MemAvailable:"):
-            return int(line.split()[1]) // 1024
-    return 0
 
 
 _heavy_held: contextvars.ContextVar[bool] = contextvars.ContextVar("heavy", default=False)

@@ -36,7 +36,7 @@ def tree_mb() -> float:
         pid = pids.pop()
         pids += children.get(pid, [])
         try:
-            for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
+            for line in Path(f"/proc/{pid}/smaps_rollup").read_text(encoding="utf-8").splitlines():
                 if line.startswith("Pss:"):
                     total += int(line.split()[1])
         except OSError:

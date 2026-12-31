@@ -211,7 +211,7 @@ def frame(path: str) -> str:
 
 
 def ids(svg: str) -> list[str]:
-    return re.findall(r'<text[^>]*\bid="([^"]+)"', Path(svg).read_text())
+    return re.findall(r'<text[^>]*\bid="([^"]+)"', Path(svg).read_text(encoding="utf-8"))
 
 
 def s07():

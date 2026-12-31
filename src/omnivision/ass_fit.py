@@ -5,13 +5,13 @@ import subprocess
 
 from PIL import ImageFont
 
+from . import host
+
 
 @functools.lru_cache(maxsize=24)
 def _face(family: str, bold: bool):
-    pattern = family + (":weight=bold" if bold else ":weight=regular")
     try:
-        path = subprocess.check_output(["fc-match", "-f", "%{file}", "--", pattern], timeout=2, stderr=subprocess.DEVNULL)
-        return ImageFont.truetype(path.decode(), 256)
+        return ImageFont.truetype(host.font_file(family, 700 if bold else 400), 256)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
 

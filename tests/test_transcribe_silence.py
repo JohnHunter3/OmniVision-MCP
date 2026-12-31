@@ -34,7 +34,7 @@ def test_times_are_reported_on_the_original_clock(isolated, tmp_path, monkeypatc
             Path(cmd[-1]).write_bytes(b"wav")
         if "-of" in cmd and "-ojf" in cmd:
             Path(cmd[cmd.index("-of") + 1] + ".json").write_text(json.dumps({"result": {"language": "pt"}, "transcription": [
-                {"text": " olá", "offsets": {"from": 500, "to": 1500}, "tokens": [{"text": " olá", "p": 0.9, "offsets": {"from": 500, "to": 1500}}]}]}))
+                {"text": " olá", "offsets": {"from": 500, "to": 1500}, "tokens": [{"text": " olá", "p": 0.9, "offsets": {"from": 500, "to": 1500}}]}]}), encoding="utf-8")
         return Done()
 
     monkeypatch.setattr(transcribe, "run", fake_run)

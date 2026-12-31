@@ -1,0 +1,111 @@
+"""A camada de sistema operacional: um lugar só, e o mesmo comportamento em qualquer sistema."""
+
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import psutil
+import pytest
+
+from omnivision import host
+from omnivision.core import OmniError, safe_path
+
+SRC = Path(host.__file__).parent
+ONLY_HERE = re.compile(r"\b(?:fcntl|msvcrt|_winapi|killpg|start_new_session|creationflags|symlink_to|pread|getrusage)\b"
+                       r"|^\s*import resource\b|sys\.platform|platform\.system|os\.name\b|/proc/|\bfc-(?:list|match)\b", re.M)
+
+
+def test_no_other_module_deals_with_the_operating_system():
+    found = {f.name: ONLY_HERE.findall(f.read_text(encoding="utf-8")) for f in SRC.glob("*.py") if f.name != "host.py"}
+    assert {k: v for k, v in found.items() if v} == {}
+
+
+def test_lock_excludes_another_process_and_is_released_when_it_dies(tmp_path):
+    path = tmp_path / "x.lock"
+    code = ("import sys,time;from omnivision import host;fh=open(sys.argv[1],'a');"
+            "print(host.try_lock(fh),flush=True);time.sleep(60)")
+    other = subprocess.Popen([sys.executable, "-c", code, str(path)], stdout=subprocess.PIPE, text=True, **host.own_group())
+    try:
+        assert other.stdout.readline().strip() == "True"
+        with open(path, "ab") as fh:
+            assert not host.try_lock(fh)
+            host.kill_tree(other)
+            limit = time.monotonic() + 10
+            while not (got := host.try_lock(fh)) and time.monotonic() < limit:
+                time.sleep(0.05)
+            assert got
+            host.unlock(fh)
+        with open(path, "ab") as again:
+            assert host.try_lock(again)
+    finally:
+        host.kill_tree(other)
+        other.stdout.close()
+
+
+def _running(pid: int) -> bool:
+    try:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+
+
+def test_kill_tree_also_ends_the_children():
+    child = "import time;time.sleep(60)"
+    code = f"import subprocess,sys;p=subprocess.Popen([sys.executable,'-c',{child!r}]);print(p.pid,flush=True);p.wait()"
+    proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, **host.own_group())
+    pid = int(proc.stdout.readline())
+    host.kill_tree(proc)
+    proc.stdout.close()
+    limit = time.monotonic() + 10
+    while _running(pid) and time.monotonic() < limit:
+        time.sleep(0.05)
+    assert not _running(pid)
+
+
+def test_background_process_starts_and_writes_its_log(tmp_path):
+    log = tmp_path / "log"
+    with open(log, "ab") as out:
+        host.start_background([sys.executable, "-c", "print('vivo')"], out)
+    limit = time.monotonic() + 20
+    while b"vivo" not in log.read_bytes() and time.monotonic() < limit:
+        time.sleep(0.05)
+    assert b"vivo" in log.read_bytes()
+
+
+def test_link_to_a_file_and_to_a_folder(tmp_path):
+    (tmp_path / "pasta com espaço").mkdir()
+    (tmp_path / "pasta com espaço/a.txt").write_text("olá", encoding="utf-8")
+    host.link(tmp_path / "atalho", tmp_path / "pasta com espaço")
+    host.link(tmp_path / "b.txt", tmp_path / "pasta com espaço/a.txt")
+    assert (tmp_path / "atalho/a.txt").read_text(encoding="utf-8") == (tmp_path / "b.txt").read_text(encoding="utf-8") == "olá"
+
+
+def test_folders_follow_xdg_and_differ_by_kind(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    assert host.app_dir("data") == tmp_path / "omnivision"
+    for k in ("CACHE", "DATA", "CONFIG"):
+        monkeypatch.delenv(f"XDG_{k}_HOME", raising=False)
+    assert host.app_dir("cache") != host.app_dir("data")
+    assert all(host.app_dir(k).is_relative_to(Path.home()) for k in ("cache", "data", "config"))
+
+
+def test_memory_and_fonts_are_readable():
+    assert host.ram_available_mb() > 0 and host.peak_ram_mb() > 0
+    families = host.font_families()
+    assert families and Path(host.font_file(families[0], 700)).is_file()
+
+
+def test_network_folder_is_refused_before_it_is_opened(isolated, monkeypatch):
+    monkeypatch.setattr(host, "WINDOWS", True)
+    for path in (r"\\servidor\pasta\v.mp4", "//servidor/pasta/v.mp4", r"\\?\UNC\servidor\pasta\v.mp4", r" \\servidor\p\v.mp4"):
+        with pytest.raises(OmniError, match="pastas de rede"):
+            safe_path(path)
+
+
+@pytest.mark.skipif(host.LINUX, reason="no Linux os limites existem")
+def test_extensions_do_not_run_without_limits(isolated):
+    from omnivision.extensions import run_extension
+    with pytest.raises(OmniError, match="Extensões ainda não rodam"):
+        run_extension("hello", "greet")

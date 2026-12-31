@@ -21,11 +21,9 @@ from pathlib import Path
 
 import numpy as np
 
-from . import projects, timeline
-from .core import (
-    OmniError, cached, content_id, digest, ffmpeg_input, file_lock, kill, report, run, safe_path, tool,
-    work_dir, write_atomic,
-)
+from . import host, projects, timeline
+from .core import (OmniError, cached, content_id, digest, ffmpeg_input, file_lock, report, run, safe_path, tool,
+                   work_dir, write_atomic)
 from .memory import fold
 from .media import get_metadata
 
@@ -39,7 +37,7 @@ STRONG = ("manual", "term", "visual")
 def _blocks(path: Path, args: list[str], item: int, per_block: int) -> Iterator[bytes]:
     """Saída do ffmpeg em blocos de itens inteiros; o processo morre se a tarefa for cancelada."""
     cmd = [tool("ffmpeg"), "-v", "error", "-nostdin", *ffmpeg_input(path), *args, "pipe:1"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **host.own_group())
     try:
         while chunk := proc.stdout.read(item * per_block):
             if whole := len(chunk) // item * item:
@@ -47,7 +45,7 @@ def _blocks(path: Path, args: list[str], item: int, per_block: int) -> Iterator[
         if proc.wait():
             raise OmniError(f"ffmpeg não conseguiu decodificar {path.name}.")
     finally:
-        kill(proc)
+        host.kill_tree(proc)
         proc.stdout.close()
 
 

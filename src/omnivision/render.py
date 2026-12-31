@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import captions
+from . import captions, host
 from .core import (report, IMAGE_EXT, VIDEO_EXT, OmniError, config, content_id, current_job, digest, ffmpeg_input,
                    file_lock, heavy_slot, run, safe_output, tool)
 from .media import get_metadata
@@ -36,7 +36,10 @@ VOICE_CHAIN = ("highpass=f=80,afftdn=nr=10:nf=-30,deesser=i=0.3,"
 
 def ffesc(value: str) -> str:
     """Escapa um valor (caminho) para uso dentro de um filtergraph."""
-    v = str(value).replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
+    v = str(value)
+    if host.WINDOWS:  # o ffmpeg aceita "/" no Windows, e a barra invertida exigiria outra camada de escape
+        v = v.replace("\\", "/")
+    v = v.replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
     return re.sub(r"([\\'\[\],;])", r"\\\1", v)
 
 

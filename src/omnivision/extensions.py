@@ -24,6 +24,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import host
 from .core import IMAGE_EXT, MEDIA_EXT, OmniError, config, file_lock, run, safe_output, safe_path, write_atomic
 
 MANIFEST = 1
@@ -302,6 +303,8 @@ def _outputs(spec: dict, work: Path, limit: int) -> tuple[dict, list[Path]]:
 
 def run_extension(extension: str, operation: str, params: dict | None = None) -> dict:
     """Executa uma operação de extensão habilitada (processo separado, sem sandbox)."""
+    if not host.EXTENSION_LIMITS:
+        raise OmniError(f"Extensões ainda não rodam no {host.NAME}: os limites de memória e de arquivo só existem no Linux.")
     _installed(extension)
     on = _state().get(extension)
     if not on:

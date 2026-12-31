@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import __version__
+from . import __version__, host
 from .core import Config, OmniError, config, gpu_info, report, run, write_atomic
 
 FLATPAKS = {"natron": "fr.natron.Natron", "material-maker": "io.github.RodZill4.Material-Maker"}
@@ -349,6 +349,6 @@ def list_plugins() -> dict:
         dirs = [Path.home() / f".{fmt}", Path("/usr/lib") / fmt, Path("/usr/local/lib") / fmt]
         found = {p.stem for d in dirs if d.is_dir() for p in (d.rglob(ext) if fmt == "vst" else d.glob(ext)) if os.access(p, os.R_OK)}
         out[fmt] = {"count": len(found), "names": sorted(found)[:60]}
-    js = Path.home() / ".config/REAPER/Effects"
+    js = host.user_config("REAPER") / "Effects"
     out["jsfx"] = {"count": sum(1 for p in js.rglob("*") if p.is_file() and p.suffix in ("", ".jsfx")) if js.is_dir() else 0}
     return out

@@ -123,7 +123,7 @@ def test_video_retrato_e_fps_diferente(tmp_path):
     frames = pixels(r["path"], 540, 960)
     assert r["frames"] == len(frames) == 12 and r["fps"] == 30
     assert np.abs(frames[-1, 500, 270].astype(int) - pixels(bg, 540, 960)[0, 500, 270]).max() <= 6
-    assert (Path(r["project_file"]).with_suffix("").as_posix() + "_media/foreground") in Path(r["project_file"]).read_text()
+    assert (Path(r["project_file"]).with_suffix("").as_posix() + "_media/foreground") in Path(r["project_file"]).read_text(encoding="utf-8")
 
 
 @natron

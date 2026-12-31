@@ -2,7 +2,6 @@
 
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -12,7 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
-from omnivision import adaptive, assets, capabilities, captions, color, director, editing, jobs, memory, ops, projects, quality, sound, store, styles
+from omnivision import adaptive, assets, capabilities, captions, color, director, editing, host, jobs, memory, ops, projects, quality, sound, store, styles
 from omnivision import timeline as T
 from omnivision import typography, workflow
 from omnivision.core import OmniError, config
@@ -226,7 +225,7 @@ def test_davinci_delivery_runs_against_a_fake_resolve(media):
     tl = N(AddMarker=log("marca", True))
     pool = N(ImportMedia=log("midia", [1]), ImportTimelineFromFile=log("timeline", tl))
     project = N(SetSetting=log("ajuste", True), GetMediaPool=lambda: pool)
-    exec(Path(r["script"]).read_text(), {"resolve": N(GetProjectManager=lambda: N(CreateProject=log("projeto", project)))})
+    exec(Path(r["script"]).read_text(encoding="utf-8"), {"resolve": N(GetProjectManager=lambda: N(CreateProject=log("projeto", project)))})
     assert [c[0] for c in calls] == ["projeto", "ajuste", "ajuste", "ajuste", "midia", "timeline", "marca"]
     assert calls[-1][1][0] == 30 and Path(calls[5][1][0]).is_file()
 
@@ -264,7 +263,7 @@ def test_queue_priority_and_cancel():
 
 def _spawn(extra=None):
     env = {k: v for k, v in os.environ.items() if k != "OMNIVISION_NO_WORKER"} | (extra or {})
-    return subprocess.Popen([sys.executable, "-m", "omnivision.cli", "worker"], env=env, start_new_session=True)
+    return subprocess.Popen([sys.executable, "-m", "omnivision.cli", "worker"], env=env, **host.own_group())
 
 
 def _until(jid, states, timeout=40):
@@ -285,8 +284,7 @@ def test_killed_worker_resumes_and_running_job_cancels(textures):
     w = _spawn()
     _until(jid, {"running"})
     time.sleep(1.5)
-    os.killpg(w.pid, signal.SIGKILL)
-    w.wait()
+    host.kill_tree(w)
     assert jobs.get_job(jid)["status"] == "queued"  # a queda é percebida e a tarefa volta à fila
     w = _spawn()
     _until(jid, {"done"}, 90)
@@ -316,7 +314,7 @@ def test_editing_style_against_known_edit(edited):
 def test_color_match_and_correction(textures):
     r = color.match_color(textures[0], textures[1], 1.0)
     assert r["distance_after"] < r["distance_before"] * .75
-    head = Path(r["lut"]).read_text().splitlines()
+    head = Path(r["lut"]).read_text(encoding="utf-8").splitlines()
     assert head[1] == "LUT_3D_SIZE 33" and len([x for x in head if x[:1].isdigit()]) == 33**3
     tl = {"width": 270, "height": 480, "look": {"lut": r["lut"]}, "video": [{"src": textures[0], "duration": .5}]}
     assert render(tl, out("lut.mp4"), "preview")["frames"] == 15

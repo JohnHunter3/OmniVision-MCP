@@ -374,7 +374,7 @@ def main() -> None:
             for case, metric, value, ok in rows:
                 print(f"  {case:10} {metric:26} {value!s:18} {'info' if ok is None else 'ok' if ok else 'FALHA'}")
         if dump:
-            Path(dump).write_text(json.dumps(result, ensure_ascii=False, indent=1, default=float))
+            Path(dump).write_text(json.dumps(result, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
 
 
 if __name__ == "__main__":

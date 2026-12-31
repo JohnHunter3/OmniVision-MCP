@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 
-from . import captions, projects
+from . import captions, host, projects
 from .capabilities import program
 from .core import (IMAGE_EXT, VIDEO_EXT, OmniError, config, digest, ffmpeg_input, file_lock, heavy_slot, report, run,
                    safe_output, safe_path, tool)
@@ -202,7 +202,7 @@ def _remotion_root() -> Path:
             for entry in modules.iterdir():
                 link = root / "node_modules" / entry.name
                 if entry.name not in (".cache", ".remotion") and not link.exists():
-                    link.symlink_to(entry)
+                    host.link(link, entry)
             (root / "ready").touch()
     return root
 

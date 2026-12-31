@@ -9,8 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__
-from .core import OmniError, cache_clean, cache_status, config, gpu_info, ram_available_mb
+from . import __version__, host
+from .core import OmniError, cache_clean, cache_status, config, gpu_info
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -25,7 +25,7 @@ FIX = {"ffmpeg": "sudo pacman -S ffmpeg  |  sudo apt install ffmpeg", "ffprobe":
 
 def _first_line(cmd: list[str]) -> str:
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return out.splitlines()[0] if out else ""
@@ -49,7 +49,7 @@ def doctor() -> int:
     if shutil.which("ffmpeg"):
         version = _first_line(["ffmpeg", "-version"])
         print(f"  {version.split(' Copyright')[0]}")
-        encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=20).stdout
+        encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20).stdout
         print(f"  NVENC no ffmpeg: {'sim' if 'h264_nvenc' in encoders else 'não (render usa CPU)'}")
     free = shutil.disk_usage(config().data_dir).free / 1024**3
     print(f"  disco livre: {free:.1f} GB (mínimo para gravar: {config().min_free_disk_gb} GB)")
@@ -62,7 +62,7 @@ def doctor() -> int:
             print(f"  [FALTA] python: {mod} ({exc})")
     gpu = gpu_info()
     print(f"  GPU: {gpu or 'nenhuma NVIDIA'}")
-    print(f"  RAM disponível: {ram_available_mb()} MB")
+    print(f"  RAM disponível: {host.ram_available_mb()} MB")
     for m in models.status():
         print(f"  [{'ok' if m['installed'] else '--'}] modelo {m['name']} ({m['license']}, {m['size_mb']} MB)")
     if missing := [m["name"] for m in models.status() if not m["installed"] and m["group"] in ("core", "asr")]:
@@ -71,9 +71,9 @@ def doctor() -> int:
     for client, cmd in (("Claude Code", ["claude", "mcp", "get", "omnivision"]),
                         ("Codex", ["codex", "mcp", "get", "omnivision"])):
         if shutil.which(cmd[0]):
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
             print(f"  integração {client}: {'registrado' if r.returncode == 0 else 'não registrado'}")
-    desk = Path.home() / ".config/Claude/claude_desktop_config.json"
+    desk = host.user_config("Claude") / "claude_desktop_config.json"
     if desk.is_file():
         has = "omnivision" in json.loads(desk.read_text()).get("mcpServers", {})
         print(f"  integração Claude Desktop: {'registrado' if has else 'não registrado'}")
@@ -151,14 +151,15 @@ def install_demucs() -> None:
     venv = config().data_dir / "demucs-venv"
     uv = shutil.which("uv") or sys.exit("uv não encontrado")
     subprocess.run([uv, "venv", "--python", "3.13", str(venv)], check=True)
-    subprocess.run([uv, "pip", "install", "--python", str(venv / "bin/python"), "--index-strategy",
+    subprocess.run([uv, "pip", "install", "--python", str(host.venv_python(venv)), "--index-strategy",
                     "unsafe-best-match", "--extra-index-url", "https://download.pytorch.org/whl/cpu",
                     *DEMUCS], check=True)
     # os pesos entram aqui, no comando explícito, e não na primeira separação
-    subprocess.run([str(venv / "bin/python"), "-c", "from demucs.pretrained import get_model; get_model('htdemucs')"], check=True)
+    subprocess.run([str(host.venv_python(venv)), "-c", "from demucs.pretrained import get_model; get_model('htdemucs')"], check=True)
 
 
 def main(argv: list[str] | None = None) -> int:
+    host.utf8_output()
     ap = argparse.ArgumentParser(prog="omnivision", description="OmniVision Unified: análise, música e edição audiovisual locais (MCP).")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -261,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
                 _print(cache_status())
             else:
                 _print({"version": __version__, "cache": cache_status(), "gpu": gpu_info(),
-                        "ram_available_mb": ram_available_mb(),
+                        "ram_available_mb": host.ram_available_mb(),
                         "models": {x["name"]: x["installed"] for x in models.status()}})
         elif cmd == "models":
             from . import models

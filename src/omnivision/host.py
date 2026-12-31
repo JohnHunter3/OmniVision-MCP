@@ -1,0 +1,243 @@
+"""Tudo o que muda de um sistema operacional para outro: pastas, travas, processos, memória, links e fontes.
+
+Nenhum outro módulo pergunta em qual sistema está nem usa fcntl, msvcrt, resource, /proc ou killpg; o teste
+`tests/test_host.py` garante isso. Quem precisar de um comportamento novo por sistema acrescenta uma função aqui.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import functools
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import IO, Any
+
+import psutil
+
+WINDOWS, MACOS, LINUX = sys.platform == "win32", sys.platform == "darwin", sys.platform.startswith("linux")
+NAME = "Windows" if WINDOWS else "macOS" if MACOS else "Linux"
+EXE = ".exe" if WINDOWS else ""
+# O limite de memória e de arquivo das extensões depende do kernel do Linux. Sem ele, extensão não roda.
+EXTENSION_LIMITS = LINUX
+
+
+# --------------------------------------------------------------------------------- pastas
+def _base(kind: str) -> Path:
+    home = Path.home()
+    if WINDOWS:
+        local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
+        return Path(os.environ.get("APPDATA") or home / "AppData/Roaming") if kind == "config" else local
+    if MACOS:
+        return home / ("Library/Caches" if kind == "cache" else "Library/Application Support")
+    return home / {"cache": ".cache", "data": ".local/share", "config": ".config"}[kind]
+
+
+def app_dir(kind: str) -> Path:
+    """Pasta do OmniVision para `cache`, `data` ou `config`. XDG_*_HOME vale em qualquer sistema (testes e isolamento)."""
+    if xdg := os.environ.get(f"XDG_{kind.upper()}_HOME"):
+        return Path(xdg) / "omnivision"
+    # no Windows cache e dados dividem a mesma raiz (LOCALAPPDATA); no macOS, dados e configuração
+    leaf = {"cache": "cache", "data": "data"}.get(kind, "") if WINDOWS else ""
+    return _base(kind) / "omnivision" / leaf
+
+
+def user_config(name: str) -> Path:
+    """Configuração de outro programa do usuário, na pasta padrão do sistema."""
+    return _base("config") / name
+
+
+def temp_dir() -> Path:
+    return Path(tempfile.gettempdir()) if WINDOWS or MACOS else Path("/tmp")
+
+
+def private_dirs() -> list[Path]:
+    """Credenciais e chaves: nunca lidas, mesmo dentro de uma pasta autorizada."""
+    home = Path.home()
+    out = [home / p for p in (".ssh", ".gnupg", ".aws", ".azure", ".config/gh", ".config/gcloud", ".kube", ".docker",
+                              ".local/share/keyrings")]
+    if WINDOWS:
+        roaming, local = _base("config"), _base("data")
+        out += [roaming / p for p in ("gnupg", "gcloud", "GitHub CLI", "Microsoft/Credentials", "Microsoft/Protect",
+                                      "Microsoft/Crypto")]
+        out += [local / p for p in ("Microsoft/Credentials", "Microsoft/Vault")]
+    if MACOS:
+        out += [home / "Library/Keychains"]
+    return out
+
+
+def is_network_path(path: str) -> bool:
+    r"""No Windows, abrir \\servidor\pasta já envia a credencial do usuário para esse servidor: recusar antes de tocar."""
+    return WINDOWS and path.lstrip()[:2].replace("/", "\\") == "\\\\"
+
+
+def venv_python(venv: Path) -> Path:
+    return venv / ("Scripts/python.exe" if WINDOWS else "bin/python")
+
+
+# --------------------------------------------------------------------------------- travas
+def try_lock(fh: IO[Any]) -> bool:
+    """Trava exclusiva entre processos, sem esperar. O sistema a libera se o processo morrer."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            os.lseek(fh.fileno(), 0, os.SEEK_SET)  # a trava do Windows vale para o byte na posição atual
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, PermissionError):
+        return False
+    return True
+
+
+def unlock(fh: IO[Any]) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+        os.lseek(fh.fileno(), 0, os.SEEK_SET)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+# ------------------------------------------------------------------------------- processos
+def own_group() -> dict[str, Any]:
+    """Argumentos do Popen para um processo que `kill_tree` encerra junto com os filhos (e que não abre janela)."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+    return {"start_new_session": True}
+
+
+def kill_tree(proc: subprocess.Popen) -> None:
+    if proc.poll() is not None:
+        return
+    if sys.platform == "win32":
+        with contextlib.suppress(psutil.Error):
+            for child in psutil.Process(proc.pid).children(recursive=True):
+                with contextlib.suppress(psutil.Error):
+                    child.kill()
+        with contextlib.suppress(OSError):
+            proc.kill()
+    else:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    proc.wait()
+
+
+def start_background(cmd: list[str], out: IO[Any]) -> None:
+    """Processo que continua depois que este programa fecha."""
+    args: dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": out, "stderr": out, "cwd": Path(sys.executable).anchor}
+    if sys.platform == "win32":
+        flags = own_group()["creationflags"]
+        with contextlib.suppress(OSError):  # alguns clientes prendem os filhos num job; nem todos deixam sair dele
+            subprocess.Popen(cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **args)
+            return
+        subprocess.Popen(cmd, creationflags=flags, **args)
+    else:
+        subprocess.Popen(cmd, start_new_session=True, **args)
+
+
+def command_line(pid: int) -> str:
+    """Linha de comando de um processo vivo; vazia se ele não existe ou não pode ser lido."""
+    try:
+        return " ".join(psutil.Process(pid).cmdline())
+    except (psutil.Error, OSError):
+        return ""
+
+
+def ram_available_mb() -> int:
+    return psutil.virtual_memory().available // 1024**2
+
+
+def peak_ram_mb() -> int:
+    """Pico de memória deste processo."""
+    if sys.platform == "win32":
+        return psutil.Process().memory_info().peak_wset // 1024**2
+    import resource
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak // (1024**2 if MACOS else 1024)  # o macOS informa bytes; o Linux, KB
+
+
+def utf8_output() -> None:
+    """Terminais do Windows em português usam cp1252, que não tem todos os símbolos das mensagens."""
+    for stream in (sys.stdout, sys.stderr):
+        if WINDOWS and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def can_open_browser() -> bool:
+    return WINDOWS or MACOS or bool(shutil.which("xdg-open"))
+
+
+# ----------------------------------------------------------------------------------- links
+def link(target: Path, source: Path) -> None:
+    """Faz `target` apontar para `source` sem copiar. No Windows, link simbólico exige privilégio: usa junção ou hardlink."""
+    try:
+        target.symlink_to(source, target_is_directory=source.is_dir())
+        return
+    except OSError:
+        if not WINDOWS:
+            raise
+    if sys.platform == "win32":
+        if source.is_dir():
+            import _winapi
+            _winapi.CreateJunction(str(source.resolve()), str(target))
+            return
+        try:
+            os.link(source, target)
+        except OSError:  # outro disco
+            shutil.copyfile(source, target)
+
+
+# ---------------------------------------------------------------------------------- fontes
+def _font_dirs() -> list[Path]:
+    if WINDOWS:
+        return [Path(os.environ.get("SYSTEMROOT") or "C:/Windows") / "Fonts", _base("data") / "Microsoft/Windows/Fonts"]
+    return [Path("/System/Library/Fonts"), Path("/Library/Fonts"), Path.home() / "Library/Fonts"]
+
+
+@functools.lru_cache(maxsize=1)
+def _font_files() -> dict[str, list[tuple[int, str]]]:
+    """Família -> [(peso, arquivo)], sem itálicos. Só onde não há fontconfig."""
+    from PIL import ImageFont
+    weights = {"thin": 100, "light": 300, "medium": 500, "semibold": 600, "demi": 600, "extrabold": 800, "black": 900,
+               "heavy": 900, "bold": 700}
+    out: dict[str, list[tuple[int, str]]] = {}
+    for d in _font_dirs():
+        for p in sorted(d.rglob("*")) if d.is_dir() else []:
+            if p.suffix.lower() not in (".ttf", ".otf", ".ttc"):
+                continue
+            try:
+                family, style = ImageFont.truetype(str(p), 16).getname()
+            except (OSError, ValueError):
+                continue
+            style = (style or "").lower()
+            if family and "italic" not in style and "oblique" not in style:
+                weight = next((v for k, v in weights.items() if k in style.replace(" ", "")), 400)
+                out.setdefault(family, []).append((weight, str(p)))
+    return out
+
+
+def font_families() -> list[str]:
+    if not shutil.which("fc-list"):
+        return sorted(_font_files())
+    r = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    return sorted({line.split(",")[0].strip() for line in r.stdout.splitlines()})
+
+
+@functools.lru_cache(maxsize=256)
+def font_file(family: str, weight: int = 400) -> str:
+    """Arquivo da fonte instalada mais próxima do pedido; vazio se não houver nenhuma."""
+    if shutil.which("fc-match"):
+        fc = {400: 80, 500: 100, 700: 200, 900: 210}[weight]
+        r = subprocess.run(["fc-match", "-f", "%{file}", "--", f"{family}:weight={fc}"], capture_output=True, timeout=30)
+        return os.fsdecode(r.stdout)
+    fonts = {k.lower(): v for k, v in _font_files().items()}
+    wanted = (family, "Segoe UI", "Arial", "Helvetica Neue", "Helvetica")
+    faces = next((fonts[f.lower()] for f in wanted if f.lower() in fonts), next(iter(fonts.values()), []))
+    return min(faces, key=lambda f: abs(f[0] - weight))[1] if faces else ""

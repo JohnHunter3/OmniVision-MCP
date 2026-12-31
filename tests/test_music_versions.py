@@ -20,7 +20,7 @@ def base(isolated):
 
 
 def _plan(version: dict) -> dict:
-    return json.loads(Path(version["plan"]).read_text())
+    return json.loads(Path(version["plan"]).read_text(encoding="utf-8"))
 
 
 def test_new_version_passes_the_fixed_checks_and_leaves_listening_open(base):

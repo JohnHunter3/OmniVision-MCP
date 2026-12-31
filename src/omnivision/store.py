@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from . import host
 from .core import OmniError, config, file_lock
 
 # Cada item é uma migração; nunca editar uma já publicada, só acrescentar.
@@ -122,8 +123,7 @@ def backup(label: str = "") -> dict:
             con.backup(out)
         out.close()
         con.execute("BEGIN")
-    import os
-    conf = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "omnivision/config.toml"
+    conf = host.app_dir("config") / "config.toml"
     if conf.is_file():
         shutil.copy2(conf, target)
     return {"path": str(target), "files": sorted(f.name for f in target.iterdir())}

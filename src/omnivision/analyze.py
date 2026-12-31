@@ -7,9 +7,9 @@ import re
 import time
 import unicodedata
 
-from . import audio, music, ocr, transcribe, video, vision
-from .core import (IMAGE_EXT, Job, OmniError, cached, content_id, current_job, db, digest,
-                   ffmpeg_input, log, ram_available_mb, run, safe_path, tool)
+from . import audio, host, music, ocr, transcribe, video, vision
+from .core import (IMAGE_EXT, Job, OmniError, cached, content_id, current_job, db, digest, ffmpeg_input, log, run,
+                   safe_path, tool)
 from .media import fmt_time, get_metadata, parse_time
 from .models import path_of
 
@@ -30,7 +30,7 @@ def choose_mode(meta: dict, request: str) -> tuple[str, str]:
         mode, why = "quick", "vídeo com mais de 30 min; peça trechos específicos"
     else:
         mode, why = "standard", "duração e pedido comuns"
-    if mode == "deep" and (ram_available_mb() < 1200 or duration > 900):
+    if mode == "deep" and (host.ram_available_mb() < 1200 or duration > 900):
         mode, why = "standard", "recursos/duração não comportam o modo deep"
     return mode, why
 
@@ -136,7 +136,7 @@ def _run(path: str, mode: str, start: float, end: float | None, max_frames: int,
             warnings.append(f"{key}: modelo {model} não instalado")
             return
         need = STAGE_MB.get(key, 0)
-        if need and ((max_memory_mb and need > max_memory_mb) or ram_available_mb() < need // 3):
+        if need and ((max_memory_mb and need > max_memory_mb) or host.ram_available_mb() < need // 3):
             warnings.append(f"{key}: pulado por limite de memória (precisa de ~{need} MB)")
             return
         t0 = time.monotonic()

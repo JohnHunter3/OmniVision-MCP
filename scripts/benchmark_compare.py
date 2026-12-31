@@ -79,4 +79,4 @@ if __name__ == "__main__":
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if a.out:
-        Path(a.out).write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+        Path(a.out).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")

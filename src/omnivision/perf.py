@@ -11,7 +11,8 @@ import time
 
 import psutil
 
-from .core import OmniError, cache_status, config, gpu_info, gpu_usable, ram_available_mb
+from . import host
+from .core import OmniError, cache_status, config, gpu_info, gpu_usable
 
 # analysis: modo de análise; preview_h: lado maior da prévia; preset/crf: render final em CPU;
 # nvenc: preset da GPU; iterations: ciclos de autocorreção.
@@ -39,7 +40,7 @@ def mode(name: str = "") -> dict:
 def gpu_temperature() -> int | None:
     try:
         r = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader"],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         return round(float(r.stdout.split()[0]))
     except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
         return None
@@ -67,7 +68,7 @@ def system_status() -> dict:
     return {
         "cpu": {"cores": os.cpu_count(), "percent": psutil.cpu_percent(0.2),
                 "load_1m": round(os.getloadavg()[0], 2), "temp_c": cpu_temperature()},
-        "ram": {"total_mb": vm.total >> 20, "available_mb": ram_available_mb(),
+        "ram": {"total_mb": vm.total >> 20, "available_mb": host.ram_available_mb(),
                 "swap_used_mb": psutil.swap_memory().used >> 20},
         "gpu": (gpu_info() or {}) | {"temp_c": gpu_temperature(), "usable_now": gpu_usable()},
         "disk": {"free_gb": round(disk.free / 1024**3, 1), "minimum_gb": cfg.min_free_disk_gb},
@@ -76,7 +77,7 @@ def system_status() -> dict:
 
 
 def require_ram(mb: int, what: str) -> None:
-    free = ram_available_mb()
+    free = host.ram_available_mb()
     if free < mb:
         raise OmniError(f"{what}: memória insuficiente ({free} MB livres, precisa de ~{mb} MB). "
                         "Feche programas ou use o modo economy.")

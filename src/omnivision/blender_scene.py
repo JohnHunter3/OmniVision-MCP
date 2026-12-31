@@ -16,7 +16,7 @@ import textwrap
 import threading
 from pathlib import Path
 
-from . import projects
+from . import host, projects
 from .capabilities import blender_path
 from .core import (OmniError, config, current_job, digest, ffmpeg_input, file_lock, gpu_usable, heavy_slot, report, run,
                    safe_output, safe_path, tool)
@@ -115,7 +115,7 @@ def _model(v, where: str) -> str:
             data = json.loads(path.read_text(encoding="utf-8"))
             refs = [x["uri"] for k in ("buffers", "images") for x in data.get(k, []) if "uri" in x]
         elif path.suffix.lower() == ".obj":
-            for line in path.read_text(errors="replace").splitlines():
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.startswith("mtllib "):
                     name = line[7:].strip()
                     refs.append(name)
@@ -993,7 +993,7 @@ def motion_sequence(scenes: list[dict], data: dict | None = None, colors: list |
             for folder, _, _ in cards:
                 for frame in sorted(folder.glob("f*.png")):
                     n += 1
-                    (Path(tmp) / f"f{n:05d}.png").symlink_to(frame)
+                    host.link(Path(tmp) / f"f{n:05d}.png", frame)
             fps = cards[0][1]["fps"]
             try:
                 run([tool("ffmpeg"), "-v", "error", "-n", "-framerate", str(fps), "-i", str(Path(tmp) / "f%05d.png"),

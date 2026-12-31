@@ -20,7 +20,7 @@ from xml.sax.saxutils import escape, quoteattr
 import numpy as np
 from PIL import Image, ImageColor, ImageFont, ImageOps
 
-from . import projects
+from . import host, projects
 from .captions import available_fonts
 from .core import IMAGE_EXT, OmniError, config, heavy_slot, run, safe_output, safe_path, tool
 from .typography import SAFE, contrast_ratio
@@ -126,9 +126,9 @@ def _finish_palette(bg: str, text: str, accent: str) -> dict:
 # ------------------------------------------------------------------------------------ fontes
 @functools.lru_cache(maxsize=128)
 def _font_file(family: str, weight: int) -> str:
-    fc = {400: 80, 500: 100, 700: 200, 900: 210}[weight]
-    r = run([tool("fc-match"), "-f", "%{file}", f"{family}:weight={fc}"], timeout=30)
-    return r.stdout.decode()
+    if path := host.font_file(family, weight):
+        return path
+    raise OmniError("Nenhuma fonte encontrada no sistema.")
 
 
 @functools.lru_cache(maxsize=512)

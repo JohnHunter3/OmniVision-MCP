@@ -106,8 +106,8 @@ def _digest(files) -> str:
 
 
 def environment(models: Path) -> dict:
-    mem = re.search(r"MemTotal:\s+(\d+)", Path("/proc/meminfo").read_text())
-    cpu = re.search(r"model name\s*:\s*(.+)", Path("/proc/cpuinfo").read_text())
+    mem = re.search(r"MemTotal:\s+(\d+)", Path("/proc/meminfo").read_text(encoding="utf-8"))
+    cpu = re.search(r"model name\s*:\s*(.+)", Path("/proc/cpuinfo").read_text(encoding="utf-8"))
     version = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "src/omnivision/__init__.py").read_text())
     ffmpeg = _text("ffmpeg", "-version").splitlines()
     return {

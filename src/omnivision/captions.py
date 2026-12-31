@@ -10,6 +10,7 @@ import subprocess
 from html import escape
 from pathlib import Path
 
+from . import host
 from .ass_fit import line_width
 from .brl import protect_prices
 from .core import SUB_EXT, OmniError, safe_path
@@ -42,9 +43,7 @@ def style_of(style: dict | None) -> dict:
 
 
 def available_fonts(filter_text: str = "") -> list[str]:
-    r = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, timeout=30)
-    names = {line.split(",")[0].strip() for line in r.stdout.splitlines()}
-    return sorted(n for n in names if filter_text.lower() in n.lower())
+    return [n for n in host.font_families() if filter_text.lower() in n.lower()]
 
 
 def group(words: list[dict], aspect: float = 9 / 16, density: str = "normal", max_gap: float = 0.6,
@@ -320,7 +319,7 @@ def check_spelling(words: list[dict]) -> dict:
     if not unique:
         return {"available": True, "suspects": []}
     r = subprocess.run(["hunspell", "-d", found[0], "-i", "UTF-8", "-a"], input="\n".join("^" + u for u in unique),
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     out = []
     for line in r.stdout.splitlines():
         if m := re.match(r"[&#] (\S+) \d+(?: \d+)?:? ?(.*)", line):

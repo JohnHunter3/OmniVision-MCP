@@ -39,7 +39,7 @@ def folder(project: str) -> Path:
 
 def _read(path: Path) -> dict:
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise OmniError(f"Arquivo do projeto ilegível: {path.name} ({type(exc).__name__})") from exc
 

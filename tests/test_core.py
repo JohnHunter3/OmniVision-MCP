@@ -148,7 +148,7 @@ def test_transcription_and_subtitles(media):
     text = t["text"].lower()
     assert "promoção" in text and "aproveite" in text, text  # voz sintética (espeak)
     assert t["segments"][0]["words"]
-    srt = Path(transcribe.export_subtitles(media["vertical"], "srt", "pt")["path"]).read_text()
+    srt = Path(transcribe.export_subtitles(media["vertical"], "srt", "pt")["path"]).read_text(encoding="utf-8")
     assert "-->" in srt and srt.startswith("1\n")
     assert transcribe.align_transcript(media["vertical"], "Hoje a promoção é especial", "pt")[
         "matched_ratio"] >= 0.6

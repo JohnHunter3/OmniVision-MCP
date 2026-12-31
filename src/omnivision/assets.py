@@ -78,7 +78,7 @@ def _describe(p: Path, kind: str) -> tuple[dict, list[str], np.ndarray | None]:
             except OmniError:
                 vec = None  # modelo ausente: a busca por texto continua funcionando
     elif kind == "document" and p.suffix.lower() != ".pdf":
-        info = {"excerpt": p.read_text(errors="replace")[:2000]}
+        info = {"excerpt": p.read_text(encoding="utf-8", errors="replace")[:2000]}
     elif kind == "font":
         from PIL import ImageFont
         try:

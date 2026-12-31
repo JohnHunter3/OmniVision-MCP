@@ -11,6 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import host
 from .core import OmniError, cached, config, ffmpeg_input, heavy_slot, run, safe_path, tool
 from .media import audio_samples, fmt_time, get_metadata, iter_frames
 from .models import path_of, require
@@ -353,7 +354,7 @@ def separate_sources(path: str, stems: str = "2") -> dict:
     p, meta = _source(path)
     if stems not in ("2", "4"):
         raise OmniError("stems deve ser '2' (voz/instrumental) ou '4' (voz/bateria/baixo/outros).")
-    venv = config().data_dir / "demucs-venv" / "bin" / "python"
+    venv = host.venv_python(config().data_dir / "demucs-venv")
     if not venv.is_file() or not demucs_weights():
         raise OmniError("Separação de fontes é opcional: rode 'omnivision models install demucs'.")
     if meta.get("duration_s", 0) > 1200:

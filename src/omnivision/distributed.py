@@ -26,9 +26,8 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import __version__, render
-from .core import (OmniError, config, content_id, current_job, digest, file_lock, heavy_slot, kill, run, tool,
-                   write_atomic)
+from . import __version__, host, render
+from .core import OmniError, config, content_id, current_job, digest, file_lock, heavy_slot, run, tool, write_atomic
 from .store import db, dumps
 from .timeline import FITS, LOOKS, TRANSITIONS, layout, validate
 
@@ -248,12 +247,12 @@ class Worker:
         with (self.folder / "worker.log").open("ab") as log:
             self.proc = subprocess.Popen([sys.executable, "-m", "omnivision.distributed", str(self.folder)],
                                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env, cwd=self.folder,
-                                         start_new_session=True)
+                                         **host.own_group())
         self.lease, self.seen, self.alive = lease, 0, time.monotonic()
 
     def stop(self) -> None:
         if self.proc:
-            kill(self.proc)
+            host.kill_tree(self.proc)
         self.proc = self.lease = None
 
 
@@ -400,7 +399,7 @@ class Coordinator:
                         if not finished and (lease := self.claim(w, ids)):
                             w.start(lease, blobs, self.lease_s / 5)
                             if w.sim.pop("crash", False):  # interrupção no meio da tarefa
-                                kill(w.proc)
+                                host.kill_tree(w.proc)
                     elif w.proc.poll() is not None:
                         self._deliver(w)
                     else:

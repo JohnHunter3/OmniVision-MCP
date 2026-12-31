@@ -31,7 +31,7 @@ def test_development_session_meets_fixed_criteria(dev):
     assert r["highlights"][0]["in"] == 0 and r["highlights"][-1]["out"] == pytest.approx(bench.DEV_SECONDS, abs=0.2)
     second = r["highlights"][1]
     assert second["in"] == pytest.approx(23 - 8, abs=0.5) and second["out"] == pytest.approx(23 + 5, abs=2.5)
-    tl = json.loads(Path(r["timeline_file"]).read_text())
+    tl = json.loads(Path(r["timeline_file"]).read_text(encoding="utf-8"))
     assert len(tl["video"]) == len(r["highlights"]) and tl["markers"]
     assert r["cost"]["seconds_per_media_hour"] > 0
 
