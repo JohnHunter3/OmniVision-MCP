@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import host
 from .core import OmniError, config, file_lock
 
 _HF = "https://huggingface.co"
@@ -111,6 +112,37 @@ def status() -> list[dict]:
     return [{"name": n, "installed": path_of(n) is not None, "group": g, "size_mb": mb,
              "license": lic, "use": desc, "path": str(path_of(n) or "")}
             for n, (_u, _f, desc, lic, mb, g) in CATALOG.items()]
+
+
+# whisper-cli para Windows: não há pacote no winget. No Linux e no macOS vem do gerenciador de pacotes.
+WHISPER_ZIP = ("https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+               "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b", 8)
+
+
+def whisper_package() -> bool:
+    return host.WINDOWS
+
+
+def install_whisper(progress=lambda msg: None) -> Path:
+    """Baixa o whisper.cpp oficial, confere o hash e extrai em data_dir/bin/whisper."""
+    import zipfile
+    url, expected, size = WHISPER_ZIP
+    target = host.app_dir("data") / "bin/whisper"
+    with file_lock(config().models_dir / "whisper-cli.lock"):
+        if not (target / "whisper-cli.exe").is_file():
+            progress("Baixando whisper-cli...")
+            part = _download("whisper-cli", url, size, progress)
+            if hashlib.sha256(part.read_bytes()).hexdigest() != expected:
+                part.unlink()
+                raise OmniError("Checksum do whisper-cli difere do registrado; abortado.")
+            with tempfile.TemporaryDirectory(dir=config().data_dir) as tmp, zipfile.ZipFile(part) as z:
+                for item in z.infolist():  # só os arquivos da pasta Release, sem subpastas nem caminhos absolutos
+                    name = Path(item.filename).name
+                    if not item.is_dir() and Path(item.filename).parent.name == "Release" and name:
+                        (Path(tmp) / name).write_bytes(z.read(item))
+                shutil.copytree(tmp, target, dirs_exist_ok=True)
+            part.unlink()
+    return target / "whisper-cli.exe"
 
 
 def _download(name: str, url: str, size_mb: int, progress) -> Path:

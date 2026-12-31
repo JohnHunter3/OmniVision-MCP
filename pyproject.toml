@@ -43,6 +43,9 @@ path = "src/omnivision/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/omnivision"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "omnivision/skills"
+
 [tool.hatch.build.targets.sdist]
 exclude = ["docs/internal"]  # plano e relatórios internos não vão no pacote
 include = ["src", "tests", "docs", "scripts", "benchmarks/benchmark.py", "examples", "skills", "README.md", "README.pt-BR.md",

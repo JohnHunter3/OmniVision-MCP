@@ -61,3 +61,21 @@ jobs:
       - name: End-to-end demo
         if: always()
         run: omnivision demo
+
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install uv
+      - name: Install, update, broken update, rollback and removal
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/check_install.py

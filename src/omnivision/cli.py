@@ -121,9 +121,31 @@ def report_lines() -> list[str]:
     return lines
 
 
+def _yes(question: str, assume_yes: bool) -> bool:
+    return assume_yes or sys.stdin.isatty() and input(f"{question} [s/N] ").strip().lower() in ("s", "y", "sim", "yes")
+
+
+def install_programs(assume_yes: bool) -> None:
+    """FFmpeg e Whisper. Usa o gerenciador de pacotes que não pede senha (winget, brew); no Linux, mostra o comando."""
+    from . import models
+    for name, use in (("ffmpeg", "obrigatório"), ("whisper-cli", "transcrição")):
+        if host.find_program(name):
+            continue
+        if name == "whisper-cli" and models.whisper_package():
+            if _yes(f"Falta {name} ({use}). Baixar o pacote oficial do whisper.cpp?", assume_yes):
+                print(f"  {models.install_whisper(print)}")
+            continue
+        command = host.install_command(name)
+        if command and _yes(f"Falta {name} ({use}). Rodar '{' '.join(command)}'?", False):
+            subprocess.run(command)  # visível no terminal: os termos do instalador são aceitos pela pessoa
+        elif not host.find_program(name):
+            print(f"Falta {name} ({use}). Instale com: {host.install_hint(name)}")
+
+
 def setup(assume_yes: bool) -> int:
     """Primeira execução e atualização: mostra o que já funciona, o que falta baixar e quanto ocupa; baixa só com confirmação."""
     from . import models
+    install_programs(assume_yes)
     print("\n".join(report_lines()))
     want = [m for m in models.status() if not m["installed"]]
     if not want:
@@ -216,7 +238,8 @@ def main(argv: list[str] | None = None) -> int:
     add("benchmark", "benchmark reproduzível com mídia sintética")
     add("setup", "mostra o que funciona e, com confirmação, baixa os modelos que faltam").add_argument("--yes", action="store_true")
     add("demo", "cria um vídeo curto, analisa e confere o resultado (sem rede nem GPU)")
-    up = add("update", "atualiza a instalação (git pull + dependências + testes), com volta automática se falhar")
+    up = add("update", "atualiza para a última versão publicada, com autoteste e volta automática se falhar")
+    up.add_argument("--check", action="store_true", help="só mostra se há versão nova")
     up.add_argument("--yes", action="store_true", help="não pergunta antes de aplicar")
     add("version", "mostra a versão")
     add("worker", "executa a fila de tarefas até esvaziar (uso interno)")
@@ -230,7 +253,13 @@ def main(argv: list[str] | None = None) -> int:
     add("backup", "copia memória, estilos, acervo e configuração")
     rs = add("restore", "restaura um backup (sem nome: lista os disponíveis)")
     rs.add_argument("name", nargs="?", default="")
+    rb = add("rollback", "volta para a versão anterior instalada")
+    rb.add_argument("version", nargs="?", default="")
+    add("selftest", "confere se esta versão abre os bancos e o servidor MCP")
+    cl = add("clients", "registra o OmniVision nos agentes de IA instalados")
+    cl.add_argument("--remove", action="store_true")
     ins = add("install", "instala ou completa a instalação")
+    ins.add_argument("--wheel", default="", help="pacote .whl local; sem ele, baixa a última versão publicada")
     ins.add_argument("--no-clients", action="store_true")
     ins.add_argument("--no-models", action="store_true")
     add("repair", "reinstala dependências e confere banco, modelos e integrações")
@@ -314,9 +343,29 @@ def main(argv: list[str] | None = None) -> int:
         elif cmd == "restore":
             from .store import list_backups, restore
             _print(restore(args.name) if args.name else {"backups": list_backups()})
-        elif cmd in ("install", "repair", "uninstall", "benchmark", "update") and not (ROOT / "scripts").is_dir():
-            raise OmniError(f"'{cmd}' só existe na instalação a partir do repositório. Instalação por pacote: use o "
-                            "próprio gerenciador (uv tool upgrade / uninstall, ou pipx upgrade / uninstall).")
+        elif cmd == "selftest":
+            from .installer import selftest
+            _print(selftest())
+        elif cmd == "rollback":
+            from .installer import rollback
+            _print(rollback(args.version))
+        elif cmd == "clients":
+            from . import clients
+            clients.apply(args.remove)
+        elif cmd == "install" and (args.wheel or not (ROOT / "scripts").is_dir()):
+            from . import clients, installer
+            _print(installer.install(Path(args.wheel).resolve()) if args.wheel else installer.update(first=True))
+            if not args.no_clients:
+                clients.apply()
+            print("Falta um passo: omnivision setup  (mostra o que falta e baixa os modelos)")
+        elif cmd in ("update", "uninstall") and not (ROOT / "scripts").is_dir():
+            from . import installer
+            if not installer.current():
+                raise OmniError("Esta cópia veio do uv tool ou do pipx: use o próprio gerenciador, ou 'omnivision install' para a "
+                                "instalação com autoteste e volta de versão.")
+            _print(installer.update(args.check) if cmd == "update" else installer.uninstall())
+        elif cmd in ("repair", "benchmark") and not (ROOT / "scripts").is_dir():
+            raise OmniError(f"'{cmd}' só existe no repositório de desenvolvimento. Aqui, 'omnivision install' refaz a instalação.")
         elif cmd in ("install", "repair", "uninstall"):
             script = "uninstall.sh" if cmd == "uninstall" else "install.sh"
             flags = [f"--{k.replace('_', '-')}" for k in ("no_clients", "no_models", "purge", "yes") if getattr(args, k, False)]

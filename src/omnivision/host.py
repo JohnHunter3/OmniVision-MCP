@@ -201,11 +201,11 @@ _PLACES = {
     "davinci-resolve": ("Blackmagic Design/DaVinci Resolve/Resolve.exe", "DaVinci Resolve/DaVinci Resolve.app/Contents/MacOS/Resolve"),
 }
 _INSTALL = {
-    "Linux": {"ffmpeg": "sudo pacman -S ffmpeg  |  sudo apt install ffmpeg", "ffprobe": "vem com o ffmpeg",
+    "Linux": {"uv": "sudo pacman -S uv  |  veja https://docs.astral.sh/uv/getting-started/installation/", "ffmpeg": "sudo pacman -S ffmpeg  |  sudo apt install ffmpeg", "ffprobe": "vem com o ffmpeg",
               "whisper-cli": "Arch: yay -S whisper.cpp  |  compile https://github.com/ggml-org/whisper.cpp (sem ele não há transcrição)"},
-    "Windows": {"ffmpeg": "winget install Gyan.FFmpeg", "ffprobe": "vem com o ffmpeg",
-                "whisper-cli": "baixe https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip, extraia e ponha a pasta Release no PATH (sem ele não há transcrição)"},
-    "macOS": {"ffmpeg": "brew install ffmpeg-full", "ffprobe": "vem com o ffmpeg", "whisper-cli": "brew install whisper-cpp"},
+    "Windows": {"uv": "winget install astral-sh.uv", "ffmpeg": "winget install Gyan.FFmpeg", "ffprobe": "vem com o ffmpeg",
+                "whisper-cli": "omnivision setup  (baixa o pacote oficial do whisper.cpp)"},
+    "macOS": {"uv": "brew install uv", "ffmpeg": "brew install ffmpeg-full", "ffprobe": "vem com o ffmpeg", "whisper-cli": "brew install whisper-cpp"},
 }
 
 
@@ -235,6 +235,8 @@ def find_program(name: str) -> str | None:
         for prefix in ("/opt/homebrew", "/usr/local"):
             if (full := Path(prefix, "opt/ffmpeg-full/bin", name)).is_file():
                 return str(full)
+    if WINDOWS and name == "whisper-cli" and (own := app_dir("data") / "bin/whisper/whisper-cli.exe").is_file():
+        return str(own)
     on_path = shutil.which(name)
     if on_path and (name != "melt" or _is_mlt(on_path)) and not (WINDOWS and name == "inkscape"):
         return on_path
@@ -246,6 +248,17 @@ def find_program(name: str) -> str | None:
         return str(max(hits, key=_numbers))
     # no Windows o inkscape do PATH costuma ser o da janela, que não espera nem responde: só serve se não houver o de terminal
     return on_path if name == "inkscape" else None
+
+
+def install_command(name: str) -> list[str]:
+    """Comando que instala sem pedir senha. Vazio quando só a pessoa pode fazer (sudo) ou quando não há pacote."""
+    if WINDOWS and shutil.which("winget"):
+        package = {"ffmpeg": "Gyan.FFmpeg", "uv": "astral-sh.uv"}.get(name)
+        return ["winget", "install", "--exact", "--id", package] if package else []
+    if MACOS and shutil.which("brew"):
+        package = {"ffmpeg": "ffmpeg-full", "whisper-cli": "whisper-cpp", "uv": "uv"}.get(name)
+        return ["brew", "install", package] if package else []
+    return []
 
 
 def install_hint(name: str) -> str:
@@ -287,6 +300,83 @@ def link(target: Path, source: Path) -> None:
             os.link(source, target)
         except OSError:  # outro disco
             shutil.copyfile(source, target)
+
+
+def remove_link(target: Path) -> None:
+    """Tira o link sem tocar no que ele aponta."""
+    if target.is_symlink():
+        target.unlink()
+    elif WINDOWS and target.is_junction():
+        target.rmdir()
+
+
+def repoint(target: Path, source: Path) -> None:
+    """Troca para onde um link de pasta aponta. No Linux e no macOS a troca é atômica; no Windows, quase: há um instante sem link."""
+    if target.exists() and not target.is_symlink() and not target.is_junction():
+        raise OSError(f"{target} existe e não é um link; não foi alterado")
+    if not WINDOWS:
+        fresh = target.with_name(f".{target.name}.new")
+        remove_link(fresh)
+        fresh.symlink_to(source, target_is_directory=True)
+        os.replace(fresh, target)
+        return
+    remove_link(target)
+    link(target, source)
+
+
+# ------------------------------------------------------------------------- comando no terminal
+def expose(program: Path) -> str:
+    """Deixa `omnivision` disponível no terminal, sem privilégio. Devolve o que foi feito, ou vazio se já havia outro comando."""
+    if os.environ.get("OMNIVISION_NO_PATH"):  # testes: o PATH do usuário fica no registro, fora da pasta temporária
+        return ""
+    if sys.platform == "win32":
+        folder = str(program.parent)
+        parts = _user_path()
+        if folder.lower() not in (p.lower() for p in parts):
+            _set_user_path([*parts, folder])
+        return f"{program} (abra um terminal novo)"
+    launcher = Path.home() / ".local/bin/omnivision"
+    if launcher.exists() and not (launcher.is_symlink() and "omnivision" in str(launcher.readlink())):
+        return ""
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    fresh = launcher.with_name(".omnivision.new")
+    fresh.unlink(missing_ok=True)
+    fresh.symlink_to(program)
+    os.replace(fresh, launcher)
+    return str(launcher)
+
+
+def unexpose(program: Path) -> None:
+    if os.environ.get("OMNIVISION_NO_PATH"):
+        return
+    if sys.platform == "win32":
+        _set_user_path([p for p in _user_path() if p.lower() != str(program.parent).lower()])
+        return
+    launcher = Path.home() / ".local/bin/omnivision"
+    if launcher.is_symlink() and launcher.readlink() == program:
+        launcher.unlink()
+
+
+def _user_path() -> list[str]:
+    if sys.platform != "win32":
+        return []
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+        try:
+            return [p for p in str(winreg.QueryValueEx(key, "Path")[0]).split(";") if p]
+        except FileNotFoundError:
+            return []
+
+
+def _set_user_path(parts: list[str]) -> None:
+    """PATH só do usuário, no registro, mantendo %VARIÁVEIS% como estão. Vale para os próximos programas abertos."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, "Path", 0, winreg.REG_EXPAND_SZ, ";".join(parts))
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 1000, None)  # avisa os programas abertos
 
 
 # ---------------------------------------------------------------------------------- fontes

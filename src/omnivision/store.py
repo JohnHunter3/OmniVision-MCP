@@ -54,13 +54,13 @@ def path() -> Path:
     return config().data_dir / "studio.db"
 
 
-def _migrate(con: sqlite3.Connection) -> None:
+def _migrate(con: sqlite3.Connection, keep_copy: bool = True) -> None:
     version = con.execute("PRAGMA user_version").fetchone()[0]
     if version == len(MIGRATIONS):
         return
     if version > len(MIGRATIONS):
         raise OmniError("O banco foi criado por uma versão mais nova do OmniVision. Atualize o programa.")
-    if version:  # cópia de segurança antes de alterar dados existentes
+    if version and keep_copy:  # cópia de segurança antes de alterar dados existentes
         target = sqlite3.connect(path().with_suffix(f".v{version}.bak"))
         with target:
             con.backup(target)
