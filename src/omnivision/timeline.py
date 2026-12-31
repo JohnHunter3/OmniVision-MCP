@@ -321,13 +321,14 @@ def from_otio(path: str) -> dict:
         track = t.video_tracks()[0]
     except Exception as exc:
         raise OmniError(f"OTIO inválido: {type(exc).__name__}") from exc
-    from urllib.parse import unquote, urlparse
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
     clips = []
     for c in track.find_clips():
         if not isinstance(c.media_reference, otio.schema.ExternalReference):
             continue
         r = c.trimmed_range()
-        clips.append({"src": unquote(urlparse(c.media_reference.target_url).path),
+        clips.append({"src": url2pathname(urlparse(c.media_reference.target_url).path),
                       "in": r.start_time.to_seconds(), "out": r.end_time_exclusive().to_seconds()})
     if not clips:
         raise OmniError("Nenhum clipe com mídia local no OTIO.")

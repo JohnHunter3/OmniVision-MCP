@@ -139,7 +139,7 @@ def test_media_paths_range_and_types(server, image):
         secret.write_bytes(image.read_bytes())
         link = image.parent / "link.png"
         host.link(link, secret)
-        traversal = f"{image.parent}/{'../' * 12}{str(secret).lstrip('/')}"
+        traversal = f"{image.parent}/{'../' * 12}{secret.relative_to(secret.anchor).as_posix()}"
         for p in (secret, link, traversal):
             assert request(server, "GET", f"/api/media?path={quote(str(p))}")[0] == 403
     assert request(server, "GET", f"/api/media?path={SYSTEM_FILE}")[0] == 403

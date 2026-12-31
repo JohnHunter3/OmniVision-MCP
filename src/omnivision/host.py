@@ -235,14 +235,17 @@ def find_program(name: str) -> str | None:
         for prefix in ("/opt/homebrew", "/usr/local"):
             if (full := Path(prefix, "opt/ffmpeg-full/bin", name)).is_file():
                 return str(full)
-    if (on_path := shutil.which(name)) and (name != "melt" or _is_mlt(on_path)):
-        console = Path(on_path).with_suffix(".com")  # no Windows, o inkscape.exe é o da janela; o .com é o de terminal
-        return str(console) if name == "inkscape" and WINDOWS and console.is_file() else on_path
+    on_path = shutil.which(name)
+    if on_path and (name != "melt" or _is_mlt(on_path)) and not (WINDOWS and name == "inkscape"):
+        return on_path
     pattern = _PLACES.get(name, ("", ""))[0 if WINDOWS else 1]
     roots = [Path(p) for v in ("PROGRAMFILES", "PROGRAMFILES(X86)") if (p := os.environ.get(v))] if WINDOWS else [
         Path("/Applications"), Path.home() / "Applications"]
     hits = [p for r in roots if pattern and r.is_dir() for p in r.glob(pattern) if p.is_file()]
-    return str(max(hits, key=_numbers)) if hits else None
+    if hits:
+        return str(max(hits, key=_numbers))
+    # no Windows o inkscape do PATH costuma ser o da janela, que não espera nem responde: só serve se não houver o de terminal
+    return on_path if name == "inkscape" else None
 
 
 def install_hint(name: str) -> str:

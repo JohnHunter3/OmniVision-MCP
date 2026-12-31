@@ -198,14 +198,14 @@ def report(fraction: float, step: str = "") -> None:
 
 
 def run(cmd: list[str], timeout: float | None = None, check: bool = True,
-        env: dict | None = None) -> subprocess.CompletedProcess:
+        env: dict | None = None, cwd: Path | None = None) -> subprocess.CompletedProcess:
     """Executa sem shell, com timeout e cancelamento. stdout/stderr em bytes."""
     job = current_job.get()
     job.check()
     limit = time.monotonic() + (timeout or config().timeout_s)
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
-                                env=env, **host.own_group())
+                                env=env, cwd=cwd, **host.own_group())
         try:
             while True:
                 try:
@@ -241,7 +241,10 @@ def ffmpeg_input(path: Path) -> list[str]:
 # ------------------------------------------------------------------------------- cache
 def _db() -> sqlite3.Connection:
     con = sqlite3.connect(config().cache_dir / "index.db", timeout=30)
-    con.execute("PRAGMA journal_mode=WAL")
+    if con.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+        # trocar para WAL não respeita o timeout do SQLite: dois processos num cache novo davam "database is locked"
+        with file_lock(config().cache_dir / "index.db.setup.lock"):
+            con.execute("PRAGMA journal_mode=WAL")
     con.executescript("""
         CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, size INT, mtime INT, ctime INT, sha TEXT);
         CREATE TABLE IF NOT EXISTS content(sha TEXT PRIMARY KEY, path TEXT, used REAL);

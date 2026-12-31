@@ -936,10 +936,10 @@ def _inkscape(jobs: list[dict]) -> list[dict]:
         actions, outputs = [], []
         for i, job in enumerate(jobs):
             (t / f"{i}.svg").write_text(job["svg"], encoding="utf-8")
-            actions.append(f"file-open:{(t / f'{i}.svg').as_posix()}")
+            actions.append(f"file-open:{i}.svg")
             if job.get("out"):
                 kind = job.get("type", "png")
-                actions += [f"export-filename:{(t / f'{i}.{kind}').as_posix()}", f"export-type:{kind}"]
+                actions += [f"export-filename:{i}.{kind}", f"export-type:{kind}"]
                 if job.get("width"):
                     actions.append(f"export-width:{int(job['width'])}")
                 actions.append("export-do")
@@ -948,7 +948,8 @@ def _inkscape(jobs: list[dict]) -> list[dict]:
                 actions.append("query-all")
             actions.append("file-close")
         with heavy_slot():
-            r = run([tool("inkscape"), f"--actions={';'.join(actions)}"], timeout=180)
+            # nomes relativos: o caminho completo do Windows tem ":" e "\\", que são separadores nas ações do Inkscape
+            r = run([tool("inkscape"), f"--actions={';'.join(actions)}"], timeout=180, cwd=t)
         for made, dest in outputs:
             if not made.is_file():
                 said = " | ".join((r.stderr or r.stdout).decode(errors="replace").strip().splitlines()[-3:])[-400:]

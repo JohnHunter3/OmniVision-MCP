@@ -57,6 +57,17 @@ def exported(isolated, tmp_path_factory):
     return workflow.export_project(pid, formats)["files"]
 
 
+def melt(args: list[str]) -> None:
+    """Renderiza com o MLT. No macOS sem tela ele às vezes trava ao acaso, com projeto que renderiza na vez seguinte."""
+    for left in ((2, 1, 0) if host.MACOS else (0,)):
+        try:
+            subprocess.run([host.find_program("melt"), *args], check=True, capture_output=True, timeout=120 if left else 300)
+            return
+        except subprocess.TimeoutExpired:
+            if not left:
+                raise
+
+
 def local(ref) -> Path:
     return Path(url2pathname(urlparse(ref.target_url).path))
 
@@ -128,8 +139,7 @@ def test_melt_renders_overlay_mute_and_duration(exported, fmt, tmp_path_factory,
     out = tmp_path_factory.mktemp("melt") / f"{fmt}.mp4"
     headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")  # decimais com vírgula já esconderam a sobreposição
-    subprocess.run([host.find_program("melt"), str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
-                   check=True, capture_output=True, timeout=300)
+    melt([str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"])
     meta = media.get_metadata(str(out))
     assert meta["duration_s"] == pytest.approx(FRAMES / 30, abs=.05) and meta["audio_tracks"]
     frame = media.load_frame(str(out), .4, 320)[0].astype(int)[..., ::-1]  # BGR para RGB
@@ -151,8 +161,7 @@ def test_kdenlive_keeps_the_framing_of_the_render(isolated, tmp_path, monkeypatc
     kdenlive.to_kdenlive(tl, project)
     headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
-    subprocess.run([host.find_program("melt"), str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "an=1"],
-                   check=True, capture_output=True, timeout=300)
+    melt([str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "an=1"])
     ours = render.render(tl, core.config().exports_dir / f"quadro_{fit}_{focus[0]}.mp4", force_cpu=True)["path"]
     assert quality.fidelity(ours, str(out))["ssim"] > .95
     assert bool(media.load_frame(str(out), .5, 270)[0][10].max() < 30) is (fit == "contain")  # só o contain tem barra
@@ -173,8 +182,7 @@ def test_kdenlive_really_dissolves_both_ways(isolated, tmp_path, monkeypatch, fi
     kdenlive.to_kdenlive(tl, project)
     headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
-    subprocess.run([host.find_program("melt"), str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "crf=10", "an=1"],
-                   check=True, capture_output=True, timeout=300)
+    melt([str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "crf=10", "an=1"])
     ours = render.render(tl, core.config().exports_dir / f"fusao_{fit}.mp4", force_cpu=True)["path"]
     look = lambda p, t, y=240: media.load_frame(str(p), t, 270)[0].astype(int)[y, 135]
     for t in (.5, 1.8, 3.0):  # corpo de cada clipe
