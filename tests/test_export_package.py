@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from omnivision import media, projects, workflow
+from omnivision import host, media, projects, workflow
 
 
-@pytest.mark.skipif(not shutil.which("melt"), reason="melt ausente")
+@pytest.mark.skipif(not host.find_program("melt"), reason="melt ausente")
 def test_packaged_project_renders_after_being_moved(isolated, tmp_path):
     originals = tmp_path / "Meus Vídeos"
     originals.mkdir()
@@ -26,7 +26,7 @@ def test_packaged_project_renders_after_being_moved(isolated, tmp_path):
     project_file = moved / package.name
     assert str(tmp_path / "Meus") not in project_file.read_text(encoding="utf-8")
     out = tmp_path / "saida.mp4"
-    subprocess.run(["melt", str(project_file), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
+    subprocess.run([host.find_program("melt"), str(project_file), "-consumer", f"avformat:{out}", "vcodec=libx264", "acodec=aac"],
                    check=True, capture_output=True, timeout=300)
     meta = media.get_metadata(str(out))
     assert meta["duration_s"] == pytest.approx(2.0, abs=0.1) and meta["audio_tracks"]

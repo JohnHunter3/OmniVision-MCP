@@ -1,5 +1,6 @@
 """PORT-MUSIC-01: diagnóstico por operação e uso sem o ambiente do mantenedor. Nada aqui precisa de SONORA nem de REAPER."""
 
+import shutil
 import json
 from pathlib import Path
 
@@ -204,6 +205,7 @@ def test_invalid_genres_cannot_certify_sonora(studio, body):
 
 def test_no_ffmpeg_in_summary_and_execution(studio, monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(host, "find_program", shutil.which)  # nem nas pastas padrão do instalador
     caps = capabilities.get_capabilities(details=True)
     info = caps["operations"]["analyze_music"]
     assert info["status"] == "unavailable" and "ffmpeg" in info["missing"]

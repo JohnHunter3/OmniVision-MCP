@@ -172,3 +172,14 @@ def test_another_program_called_melt_is_not_taken_for_mlt(monkeypatch):
     monkeypatch.setattr(host, "_PLACES", {})
     monkeypatch.setattr(host.shutil, "which", lambda n: sys.executable)
     assert host.find_program("melt") is None and host.find_program("inkscape") == sys.executable
+
+
+def test_caption_is_measured_with_the_font_that_draws_it(monkeypatch):
+    monkeypatch.setattr(host.shutil, "which", lambda n: None)
+    monkeypatch.setattr(host, "_font_files", lambda: {"Arial": [(400, "a.ttf"), (700, "ab.ttf")], "Zapf": [(400, "z.ttf")]})
+    host.font_file.cache_clear()
+    try:
+        assert host.render_family("Roboto") == "Arial" and host.font_file("Roboto", 700) == "ab.ttf"
+        assert host.render_family("zapf") == "Zapf" and host.font_file("Zapf", 700) == "z.ttf"
+    finally:
+        host.font_file.cache_clear()

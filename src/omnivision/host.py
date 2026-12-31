@@ -192,7 +192,7 @@ def can_open_browser() -> bool:
 _PLACES = {
     "blender": ("Blender Foundation/Blender*/blender.exe", "Blender.app/Contents/MacOS/Blender"),
     "reaper": ("REAPER*/reaper.exe", "REAPER.app/Contents/MacOS/REAPER"),
-    "inkscape": ("Inkscape/bin/inkscape.exe", "Inkscape.app/Contents/MacOS/inkscape"),
+    "inkscape": ("Inkscape/bin/inkscape.com", "Inkscape.app/Contents/MacOS/inkscape"),
     "krita": ("Krita*/bin/krita.exe", "krita.app/Contents/MacOS/krita"),
     "kdenlive": ("kdenlive/bin/kdenlive.exe", "kdenlive.app/Contents/MacOS/kdenlive"),
     "melt": ("kdenlive/bin/melt.exe", "kdenlive.app/Contents/MacOS/melt"),
@@ -236,7 +236,8 @@ def find_program(name: str) -> str | None:
             if (full := Path(prefix, "opt/ffmpeg-full/bin", name)).is_file():
                 return str(full)
     if (on_path := shutil.which(name)) and (name != "melt" or _is_mlt(on_path)):
-        return on_path
+        console = Path(on_path).with_suffix(".com")  # no Windows, o inkscape.exe é o da janela; o .com é o de terminal
+        return str(console) if name == "inkscape" and WINDOWS and console.is_file() else on_path
     pattern = _PLACES.get(name, ("", ""))[0 if WINDOWS else 1]
     roots = [Path(p) for v in ("PROGRAMFILES", "PROGRAMFILES(X86)") if (p := os.environ.get(v))] if WINDOWS else [
         Path("/Applications"), Path.home() / "Applications"]
@@ -321,6 +322,18 @@ def font_families() -> list[str]:
     return sorted({line.split(",")[0].strip() for line in r.stdout.splitlines()})
 
 
+_FALLBACK = ("Segoe UI", "Arial", "Helvetica Neue", "Helvetica")
+
+
+def render_family(family: str) -> str:
+    """Família que o libass vai mesmo usar. Sem fontconfig, uma fonte ausente seria trocada por outra na hora de
+    desenhar, e a legenda medida com a primeira sairia da margem: aqui a troca é feita antes, uma vez só."""
+    if shutil.which("fc-match"):
+        return family
+    names = {k.lower(): k for k in _font_files()}
+    return next((names[f.lower()] for f in (family, *_FALLBACK) if f.lower() in names), family)
+
+
 @functools.lru_cache(maxsize=256)
 def font_file(family: str, weight: int = 400) -> str:
     """Arquivo da fonte instalada mais próxima do pedido; vazio se não houver nenhuma."""
@@ -329,6 +342,5 @@ def font_file(family: str, weight: int = 400) -> str:
         r = subprocess.run(["fc-match", "-f", "%{file}", "--", f"{family}:weight={fc}"], capture_output=True, timeout=30)
         return os.fsdecode(r.stdout)
     fonts = {k.lower(): v for k, v in _font_files().items()}
-    wanted = (family, "Segoe UI", "Arial", "Helvetica Neue", "Helvetica")
-    faces = next((fonts[f.lower()] for f in wanted if f.lower() in fonts), next(iter(fonts.values()), []))
+    faces = next((fonts[f.lower()] for f in (family, *_FALLBACK) if f.lower() in fonts), next(iter(fonts.values()), []))
     return min(faces, key=lambda f: abs(f[0] - weight))[1] if faces else ""

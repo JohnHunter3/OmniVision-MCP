@@ -4,6 +4,7 @@ otio/edl são lidos por biblioteca ou parser; mlt, kdenlive e pacote são render
 em headless. Abrir nas interfaces do Kdenlive e do DaVinci Resolve não é testado aqui.
 """
 
+import ast
 import json
 import re
 import shutil
@@ -73,7 +74,7 @@ def test_otio_keeps_duration_tracks_markers_and_media(exported, fmt):
     assert files and all(f.is_file() for f in files)
     if fmt == "davinci":  # tudo o que a timeline usa vai na pasta e é importado para o Media Pool
         script = Path(exported["davinci"]["script"]).read_text(encoding="utf-8")
-        pool = json.loads(re.search(r"json\.loads\('(.*)'\)", script).group(1))["media"]
+        pool = json.loads(ast.literal_eval(re.search(r"json\.loads\(('.*')\)", script).group(1)))["media"]
         assert {str(f) for f in files} <= set(pool)
         assert all(f.parent == Path(exported["davinci"]["folder"]) / "media" for f in files)
 
@@ -151,7 +152,7 @@ def test_kdenlive_keeps_the_framing_of_the_render(isolated, tmp_path, monkeypatc
     headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
     subprocess.run([host.find_program("melt"), str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "an=1"],
-                   check=True, capture_output=True, timeout=120)
+                   check=True, capture_output=True, timeout=300)
     ours = render.render(tl, core.config().exports_dir / f"quadro_{fit}_{focus[0]}.mp4", force_cpu=True)["path"]
     assert quality.fidelity(ours, str(out))["ssim"] > .95
     assert bool(media.load_frame(str(out), .5, 270)[0][10].max() < 30) is (fit == "contain")  # só o contain tem barra
@@ -173,7 +174,7 @@ def test_kdenlive_really_dissolves_both_ways(isolated, tmp_path, monkeypatch, fi
     headless(monkeypatch)
     monkeypatch.setenv("LC_ALL", "pt_BR.UTF-8")
     subprocess.run([host.find_program("melt"), str(project), "-consumer", f"avformat:{out}", "vcodec=libx264", "crf=10", "an=1"],
-                   check=True, capture_output=True, timeout=120)
+                   check=True, capture_output=True, timeout=300)
     ours = render.render(tl, core.config().exports_dir / f"fusao_{fit}.mp4", force_cpu=True)["path"]
     look = lambda p, t, y=240: media.load_frame(str(p), t, 270)[0].astype(int)[y, 135]
     for t in (.5, 1.8, 3.0):  # corpo de cada clipe

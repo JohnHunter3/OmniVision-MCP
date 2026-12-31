@@ -219,7 +219,7 @@ def test_edit_exports(media):
         r = integrations.export_edit(media["vertical"], fmt)
         assert Path(r["path"]).stat().st_size > 10, fmt
     xml = integrations.export_edit(media["vertical"], "mlt")["path"]
-    run(["melt", xml, "-consumer", "xml:" + xml + ".check"])
+    run([host.find_program("melt"), xml, "-consumer", "xml:" + xml + ".check"])
     with pytest.raises(OmniError):
         integrations.export_edit(media["vertical"], "edl", [[5, 1]])
 

@@ -44,7 +44,9 @@ def song(path: Path, seconds: float = 16.0, bpm: float = 120.0) -> None:
 
 
 def speech(path: Path, text: str = SPEECH) -> None:
-    subprocess.run([host.find_program("espeak-ng") or "espeak-ng", "-v", "pt-br", "-s", "145", "-w", str(path), text], check=True)
+    # pela saída padrão: no Windows o espeak-ng não grava em pasta com acento
+    r = subprocess.run([host.find_program("espeak-ng") or "espeak-ng", "-v", "pt-br", "-s", "145", "--stdout", text], check=True, capture_output=True)
+    path.write_bytes(r.stdout)
 
 
 def scene(path: Path, color: str, text: str, size: str, dur: float, extra: str = "") -> None:

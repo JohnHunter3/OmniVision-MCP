@@ -142,7 +142,7 @@ def _pick_font(font: str) -> str:
         if font.lower() not in names:
             raise OmniError(f"Fonte não instalada: {font}.")
         return names[font.lower()]
-    return next((names[n] for n in ("roboto", "noto sans", "dejavu sans") if n in names), "sans-serif")
+    return next((names[n] for n in ("roboto", "noto sans", "dejavu sans", "segoe ui", "arial", "helvetica neue") if n in names), "sans-serif")
 
 
 def _width(text: str, family: str, weight: int, size: float, spacing: float = 0.0) -> float:
@@ -936,10 +936,10 @@ def _inkscape(jobs: list[dict]) -> list[dict]:
         actions, outputs = [], []
         for i, job in enumerate(jobs):
             (t / f"{i}.svg").write_text(job["svg"], encoding="utf-8")
-            actions.append(f"file-open:{t / f'{i}.svg'}")
+            actions.append(f"file-open:{(t / f'{i}.svg').as_posix()}")
             if job.get("out"):
                 kind = job.get("type", "png")
-                actions += [f"export-filename:{t / f'{i}.{kind}'}", f"export-type:{kind}"]
+                actions += [f"export-filename:{(t / f'{i}.{kind}').as_posix()}", f"export-type:{kind}"]
                 if job.get("width"):
                     actions.append(f"export-width:{int(job['width'])}")
                 actions.append("export-do")
@@ -951,7 +951,8 @@ def _inkscape(jobs: list[dict]) -> list[dict]:
             r = run([tool("inkscape"), f"--actions={';'.join(actions)}"], timeout=180)
         for made, dest in outputs:
             if not made.is_file():
-                raise OmniError("O Inkscape não gerou o arquivo esperado.")
+                said = " | ".join((r.stderr or r.stdout).decode(errors="replace").strip().splitlines()[-3:])[-400:]
+                raise OmniError(f"O Inkscape não gerou o arquivo esperado. {said}".strip())
             shutil.move(made, dest)
     boxes: list[dict] = []
     root_id = None

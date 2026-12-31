@@ -199,7 +199,7 @@ def test_exports_open_in_real_programs(textures, media):
     back = T.validate(T.from_otio(files["otio"]))
     assert abs(T.duration(back) - 1.8) < .05
     if capabilities.program("melt"):
-        r = subprocess.run(["melt", files["mlt"], "-consumer", "xml"], capture_output=True, text=True, timeout=60, encoding="utf-8")
+        r = subprocess.run([host.find_program("melt"), files["mlt"], "-consumer", "xml"], capture_output=True, text=True, timeout=60, encoding="utf-8")
         assert f'out="{frames - 1}"' in r.stdout
     if "blender" in files:
         script = out("ler.py")

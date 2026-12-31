@@ -12,6 +12,8 @@ from urllib.parse import quote
 import numpy as np
 import pytest
 
+from where import SYSTEM_FILE
+
 from omnivision import dashboard, host, jobs, ops, projects
 from omnivision.core import OmniError
 
@@ -136,11 +138,11 @@ def test_media_paths_range_and_types(server, image):
         secret = Path(outside) / "fora.png"
         secret.write_bytes(image.read_bytes())
         link = image.parent / "link.png"
-        link.symlink_to(secret)
+        host.link(link, secret)
         traversal = f"{image.parent}/{'../' * 12}{str(secret).lstrip('/')}"
         for p in (secret, link, traversal):
             assert request(server, "GET", f"/api/media?path={quote(str(p))}")[0] == 403
-    assert request(server, "GET", "/api/media?path=/etc/passwd")[0] == 403
+    assert request(server, "GET", f"/api/media?path={SYSTEM_FILE}")[0] == 403
     for p in ("/../dashboard.py", "/..%2fdashboard.py", "/dashboard.py", "/web/app.js"):
         assert request(server, "GET", p)[0] == 404
 
