@@ -11,10 +11,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 def isolated(tmp_path_factory):
     """Cache e exportações isolados; modelos reais são reaproveitados via link."""
     root = tmp_path_factory.mktemp("omni")
-    real = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "omnivision/models"
+    from omnivision import host
+    real = host.app_dir("data") / "models"
     (root / "data/omnivision").mkdir(parents=True)
     if real.is_dir():
-        (root / "data/omnivision/models").symlink_to(real)
+        host.link(root / "data/omnivision/models", real)
     os.environ["XDG_CACHE_HOME"] = str(root / "cache")
     os.environ["XDG_DATA_HOME"] = str(root / "data")
     # cada processo de teste compila o numba na sua pasta (persistente, para não recompilar a cada execução)
@@ -38,6 +39,7 @@ def media(tmp_path_factory, isolated):
 # Quem instala sem modelos (--no-models) precisa poder atualizar: esses testes são pulados, não reprovados.
 NEEDS = {"test_transcription_and_subtitles": ["whisper"], "test_speech_detection_and_tags": ["silero-vad", "audio-tagger"],
          "test_speakers": ["diar-segmentation", "diar-embedding"], "test_silence_not_transcribed": ["whisper", "silero-vad"], "test_objects_runs": ["yolox-s"],
+         "test_reframe_follows_the_subject": ["segment-u2netp"],
          "test_gpu_failure_falls_back_to_cpu": ["whisper"], "test_edit_exports": ["whisper"],
          "test_full_analysis_timeline_search_cache": ["whisper", "yolox-s", "audio-tagger"],
          "test_protocol_tools_images_errors": ["whisper", "yolox-s", "audio-tagger"], "test_two_clients_in_parallel": ["whisper", "yolox-s", "audio-tagger"]}

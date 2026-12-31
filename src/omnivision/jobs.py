@@ -7,18 +7,17 @@ conjunto de tarefas ligadas: as etapas prontas são os pontos de retomada.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import signal
-import subprocess
 import sys
 import threading
 import time
 from typing import Any
 
-import fcntl
-
+from . import host
 from .core import Job, OmniError, config, current_job, log, trim_cache
 from .store import db, dumps, new_id
 
@@ -103,11 +102,7 @@ def _public(r, full: bool = False) -> dict:
 def _alive(pid: int | None) -> bool:
     if not pid:
         return False
-    try:
-        with open(f"/proc/{pid}/cmdline", "rb") as fh:
-            return b"worker" in fh.read() or pid == os.getpid()
-    except OSError:
-        return False
+    return pid == os.getpid() or "worker" in host.command_line(pid)
 
 
 def recover() -> int:
@@ -210,10 +205,10 @@ def ensure_worker() -> bool:
         return False
     path = config().data_dir / "worker.log"
     if path.is_file() and path.stat().st_size > 5_000_000:
-        path.replace(path.with_suffix(".log.1"))
+        with contextlib.suppress(OSError):  # outro executor pode estar com o arquivo aberto (Windows não deixa renomear)
+            path.replace(path.with_suffix(".log.1"))
     with open(path, "ab") as out:
-        subprocess.Popen([sys.executable, "-m", "omnivision.cli", "worker"], stdin=subprocess.DEVNULL, stdout=out,
-                         stderr=out, start_new_session=True, cwd="/")
+        host.start_background([sys.executable, "-m", "omnivision.cli", "worker"], out)
     return True
 
 
@@ -256,12 +251,11 @@ def _resolve(value: Any, refs: dict[str, str]) -> Any:
 
 def _wait_resources(job: Job) -> None:
     """Antes de começar: espera a máquina ter folga de memória e temperatura (até 5 minutos)."""
-    from .core import ram_available_mb
     from .perf import gpu_temperature
     began, limit = time.monotonic(), time.monotonic() + 300
-    while (ram_available_mb() < 700 or (gpu_temperature() or 0) > config().max_gpu_temp_c) and time.monotonic() < limit:
+    while (host.ram_available_mb() < 700 or (gpu_temperature() or 0) > config().max_gpu_temp_c) and time.monotonic() < limit:
         if time.monotonic() - began < 3:  # espera calada parecia travamento
-            log().warning("job aguardando recursos: %s MB de RAM livres, GPU %s °C", ram_available_mb(), gpu_temperature())
+            log().warning("job aguardando recursos: %s MB de RAM livres, GPU %s °C", host.ram_available_mb(), gpu_temperature())
         job.check()
         time.sleep(3)
 
@@ -313,12 +307,10 @@ def _shutdown(*_) -> None:
 def work(idle: float = 3.0) -> int:
     """Processa a fila até esvaziar. Chamado por `omnivision worker`."""
     for slot in range(WORKERS):
-        lock = open(config().data_dir / f"worker{slot}.lock", "a")
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock = open(config().data_dir / f"worker{slot}.lock", "a", encoding="utf-8")
+        if host.try_lock(lock):
             break
-        except BlockingIOError:
-            lock.close()
+        lock.close()
     else:
         return 0  # já há executores suficientes
     if threading.current_thread() is threading.main_thread():

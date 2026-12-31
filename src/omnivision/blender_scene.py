@@ -16,7 +16,7 @@ import textwrap
 import threading
 from pathlib import Path
 
-from . import projects
+from . import host, projects
 from .capabilities import blender_path
 from .core import (OmniError, config, current_job, digest, ffmpeg_input, file_lock, gpu_usable, heavy_slot, report, run,
                    safe_output, safe_path, tool)
@@ -115,13 +115,13 @@ def _model(v, where: str) -> str:
             data = json.loads(path.read_text(encoding="utf-8"))
             refs = [x["uri"] for k in ("buffers", "images") for x in data.get(k, []) if "uri" in x]
         elif path.suffix.lower() == ".obj":
-            for line in path.read_text(errors="replace").splitlines():
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.startswith("mtllib "):
                     name = line[7:].strip()
                     refs.append(name)
                     mtl = path.parent / name
                     if mtl.is_file() and mtl.resolve().is_relative_to(path.parent):
-                        refs += [ln.split()[-1] for ln in mtl.read_text(errors="replace").splitlines()
+                        refs += [ln.split()[-1] for ln in mtl.read_text(errors="replace", encoding="utf-8").splitlines()
                                  if ln.strip().lower().startswith(("map_", "bump", "disp", "decal", "refl")) and ln.split()[1:]]
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise OmniError(f"Modelo ilegível: {path.name} ({type(exc).__name__})") from exc
@@ -436,13 +436,13 @@ def _blender(job: dict, blend: Path | None = None) -> dict:
         raise OmniError("Blender não encontrado. Instale-o ou rode 'omnivision doctor'.")
     with tempfile.TemporaryDirectory(dir=config().cache_dir) as tmp:
         job_file, out = Path(tmp) / "job.json", Path(tmp) / "report.json"
-        job_file.write_text(json.dumps(job))
+        job_file.write_text(json.dumps(job), encoding="utf-8")
         cmd = [exe, "-b", "--factory-startup", "--disable-autoexec"]
         cmd += [str(blend)] if blend else []
         cmd += ["--python-exit-code", "3", "-P", str(SCRIPT), "--", str(job_file), str(out)]
         with heavy_slot():
             result = run(cmd, check=False)
-        data = json.loads(out.read_text()) if out.is_file() else {}
+        data = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
     if result.returncode != 0 or "error" in data or not data:
         tail = result.stderr.decode(errors="replace").strip().splitlines()[-3:]
         raise OmniError("Blender falhou: " + (data.get("error") or " | ".join(tail) or f"código {result.returncode}"))
@@ -615,7 +615,7 @@ def _box(name: str, at: list, dims: list, mat: str, **extra) -> dict:
 
 
 def _svg_is_dark(path: str) -> bool:
-    text = safe_path(path, {".svg"}).read_text(errors="replace")
+    text = safe_path(path, {".svg"}).read_text(errors="replace", encoding="utf-8")
     fills = re.findall(r"fill\s*[:=]\s*[\"']?\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}\b|white|black)", text)
 
     def light(c: str) -> float:
@@ -904,11 +904,11 @@ def _card(spec: dict, engine: str, samples, fmt: str) -> tuple[Path, dict, bool]
     base = config().cache_dir / "motion"
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
     exe = blender_path()
-    key = digest([clean, stamps, engine, samples, fmt == "mp4", exe, exe and Path(exe).stat().st_mtime_ns, SCRIPT.read_text()])
+    key = digest([clean, stamps, engine, samples, fmt == "mp4", exe, exe and Path(exe).stat().st_mtime_ns, SCRIPT.read_text(encoding="utf-8")])
     folder, info = base / key, base / key / "card.json"
     with file_lock(base / f"{key}.lock"):
         if info.is_file():
-            data = json.loads(info.read_text())
+            data = json.loads(info.read_text(encoding="utf-8"))
             if (folder / "scene.blend").is_file() and len(list(folder.glob("f*.png"))) == data["frames"]:
                 return folder, data, True
         shutil.rmtree(folder, ignore_errors=True)
@@ -933,7 +933,7 @@ def _card(spec: dict, engine: str, samples, fmt: str) -> tuple[Path, dict, bool]
             shutil.rmtree(folder, ignore_errors=True)
             raise
         data = {"frames": clean["frames"], "size": clean["size"], "fps": clean["fps"], "device": done["device"]}
-        info.write_text(json.dumps(data))
+        info.write_text(json.dumps(data), encoding="utf-8")
     return folder, data, False
 
 
@@ -970,7 +970,7 @@ def motion_sequence(scenes: list[dict], data: dict | None = None, colors: list |
     values = {}
     if project and (file := projects.folder(project) / "brief.json").is_file():
         try:
-            values = dict(json.loads(file.read_text()))
+            values = dict(json.loads(file.read_text(encoding="utf-8")))
         except (OSError, ValueError, TypeError) as exc:
             raise OmniError("brief.json do projeto está ilegível.") from exc
     values |= data or {}
@@ -993,7 +993,7 @@ def motion_sequence(scenes: list[dict], data: dict | None = None, colors: list |
             for folder, _, _ in cards:
                 for frame in sorted(folder.glob("f*.png")):
                     n += 1
-                    (Path(tmp) / f"f{n:05d}.png").symlink_to(frame)
+                    host.link(Path(tmp) / f"f{n:05d}.png", frame)
             fps = cards[0][1]["fps"]
             try:
                 run([tool("ffmpeg"), "-v", "error", "-n", "-framerate", str(fps), "-i", str(Path(tmp) / "f%05d.png"),

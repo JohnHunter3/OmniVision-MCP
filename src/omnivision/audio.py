@@ -8,9 +8,9 @@ import shutil
 from functools import lru_cache
 from pathlib import Path
 
-import cv2
 import numpy as np
 
+from . import host
 from .core import OmniError, cached, config, ffmpeg_input, heavy_slot, run, safe_path, tool
 from .media import audio_samples, fmt_time, get_metadata, iter_frames
 from .models import path_of, require
@@ -333,7 +333,7 @@ def render_audio_image(path: str, kind: str = "spectrogram") -> dict:
         out = art / f"{kind}.png"
         run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y", *ffmpeg_input(p), "-filter_complex",
              f"[0:a:0]{filters[kind]}", "-frames:v", "1", "-update", "1", str(out)])
-        img = cv2.imread(str(out))
+        img = host.read_image(out)
         if img is None:
             raise OmniError("Falha ao gerar imagem de áudio.")
         return {"path": str(out), "width": img.shape[1], "height": img.shape[0]}
@@ -353,7 +353,7 @@ def separate_sources(path: str, stems: str = "2") -> dict:
     p, meta = _source(path)
     if stems not in ("2", "4"):
         raise OmniError("stems deve ser '2' (voz/instrumental) ou '4' (voz/bateria/baixo/outros).")
-    venv = config().data_dir / "demucs-venv" / "bin" / "python"
+    venv = host.venv_python(config().data_dir / "demucs-venv")
     if not venv.is_file() or not demucs_weights():
         raise OmniError("Separação de fontes é opcional: rode 'omnivision models install demucs'.")
     if meta.get("duration_s", 0) > 1200:
@@ -399,7 +399,7 @@ def report_markdown(path: str) -> dict:
     lines += [f"- {k}: {v}" for k, v in a["spectrum_energy_pct"].items()]
     lines += ["", "## Problemas", *([f"- {i}" for i in a["issues"]] or ["- nenhum detectado"])]
     out = export_dir(p) / "audio_report.md"
-    out.write_text("\n".join(lines) + "\n")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return {"path": str(out)}
 
 

@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_short_journey(tmp_path):
     done = subprocess.run([sys.executable, str(ROOT / "benchmarks" / "studio_journey.py"), "--curto",
                            "--manter", str(tmp_path / "jornada")], capture_output=True, text=True, timeout=900,
-                          env=os.environ | {"PYTHONPATH": str(ROOT / "src"), "HF_HUB_OFFLINE": "1"})
+                          env=os.environ | {"PYTHONPATH": str(ROOT / "src"), "HF_HUB_OFFLINE": "1"}, encoding="utf-8")
     assert done.stdout.strip(), done.stderr[-2000:]
     result = json.loads(done.stdout)
     failed = {k: v["evidencia"] for k, v in result["passos"].items() if not v["ok"]}

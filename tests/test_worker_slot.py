@@ -1,8 +1,6 @@
 """Enquanto o executor limpa o cache ele já soltou a vaga: senão um job novo ficava na fila sem ninguém para pegar."""
 
-import fcntl
-
-from omnivision import jobs
+from omnivision import host, jobs
 from omnivision.core import config
 
 
@@ -10,12 +8,8 @@ def test_the_slot_is_free_while_the_cache_is_trimmed(isolated, monkeypatch):
     free = []
 
     def trim():
-        with open(config().data_dir / "worker0.lock", "a") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                free.append(True)
-            except BlockingIOError:
-                free.append(False)
+        with open(config().data_dir / "worker0.lock", "a", encoding="utf-8") as lock:
+            free.append(host.try_lock(lock))
 
     queue = [{"id": "job"}]
     monkeypatch.setattr(jobs, "trim_cache", trim)

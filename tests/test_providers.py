@@ -78,7 +78,7 @@ def test_low_resources(monkeypatch, attr, match):
     if attr == "disk":
         monkeypatch.setattr(config(), "min_free_disk_gb", 10**9)
     else:
-        monkeypatch.setattr(providers, "ram_available_mb", lambda: 10)
+        monkeypatch.setattr(providers.host, "ram_available_mb", lambda: 10)
     with pytest.raises(OmniError, match=match):
         gen()
 

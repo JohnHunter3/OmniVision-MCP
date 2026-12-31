@@ -53,6 +53,15 @@ def _group(t: list[str], i: int) -> tuple[int, int]:
     return value, end
 
 
+# dezena no aumentativo ou no diminutivo é jeito de dizer o preço
+_NICKNAME = re.compile(r"\b(" + "|".join(w[:-1] for w in TENS) + r"|dez|quinze?|cem)(?:inh[oa]s?|zinh[oa]s?|ao|oes|zao|ona)\b(?: (?:reais|real|contos?|pilas?))?( e (?=\w))?")
+
+
+def _plain_number(m: re.Match) -> str:
+    word = next((w for w in (*TENS, "dez", "quinze", "cem") if w.startswith(m[1])), m[1])
+    return f"{word} e " if m[2] else f"{word} reais"
+
+
 def _digits(t: list[str]) -> list[str]:
     """Troca por algarismos o número por extenso que vem antes de reais, centavos, mil ou milhão, ou depois de "custa"."""
     out: list[str] = []
@@ -114,7 +123,8 @@ def canon(number: str) -> str:
 def normal(text: str) -> str:
     """Texto dobrado em que cada quantia em dinheiro vira ¤valor e cada porcentagem, %valor. Leitura duvidosa vira "ambiguo"."""
     text = re.sub(r"\bé\b", "eh", unicodedata.normalize("NFC", text), flags=re.I)  # "é" (verbo) não é "e": "e o frete" não diz o que o valor é
-    text = re.sub(r"(?<=\d) (?=[.,]\d{2,3}(?!\d))", "", re.sub(r"\bveses\b", "vezes", fold(text)))  # "49 ,90" partido entre palavras da transcrição
+    text = _NICKNAME.sub(_plain_number, fold(text))  # "trintão", "oitentinha", "cinquentinha e sete"
+    text = re.sub(r"(?<=\d) (?=[.,]\d{2,3}(?!\d))", "", re.sub(r"\bveses\b", "vezes", text))  # "49 ,90" partido entre palavras da transcrição
     s = " ".join(_digits(re.findall(rf"{NUMBER}|\w+|[^\w\s]", text)))
     s = re.sub(rf"({NUMBER}) mil\b( e\b| {NUMBER})?",
                lambda m: str(int(m[1]) * 1000) if m[1].isdigit() and not m[2] else "ambiguo", s)

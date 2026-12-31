@@ -42,7 +42,7 @@ def backup() -> Path:
         if f.is_file():
             shutil.copy2(f, dest / f"{i}-{f.name}")
             manifest[f"{i}-{f.name}"] = str(f)
-    (dest / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    (dest / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     print(f"backup: {dest}")
     return dest
 
@@ -51,14 +51,14 @@ def desktop(remove: bool) -> None:
     if not DESKTOP.parent.is_dir():
         print("Claude Desktop: não instalado")
         return
-    data = json.loads(DESKTOP.read_text()) if DESKTOP.is_file() else {}
+    data = json.loads(DESKTOP.read_text(encoding="utf-8")) if DESKTOP.is_file() else {}
     servers = data.setdefault("mcpServers", {})
     if remove:
         servers.pop("omnivision", None)
     else:
         servers["omnivision"] = {"command": str(WRAPPER), "args": ["serve"]}
     tmp = DESKTOP.with_suffix(".tmp-omnivision")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     os.chmod(tmp, DESKTOP.stat().st_mode if DESKTOP.is_file() else 0o600)
     tmp.replace(DESKTOP)
     print(f"Claude Desktop: {'removido' if remove else 'registrado'} (reinicie o aplicativo)")
@@ -83,11 +83,11 @@ def codex(remove: bool) -> None:
     if not remove:
         subprocess.run(["codex", "mcp", "add", "omnivision", "--", str(WRAPPER), "serve"], check=True)
         # análises longas passam do tempo padrão de 60 s
-        text = CODEX.read_text()
+        text = CODEX.read_text(encoding="utf-8")
         header = "[mcp_servers.omnivision]\n"
         if header in text:
             CODEX.write_text(text.replace(header, header + "startup_timeout_sec = 30\n"
-                                          "tool_timeout_sec = 900\n", 1))
+                                          "tool_timeout_sec = 900\n", 1), encoding="utf-8")
     print(f"Codex: {'removido' if remove else 'registrado'}")
 
 
@@ -110,17 +110,17 @@ def skills(remove: bool) -> None:
                     continue
                 link.symlink_to(source)
     for doc in (HOME / ".claude/CLAUDE.md", HOME / ".codex/AGENTS.md"):
-        text = doc.read_text() if doc.is_file() else ""
+        text = doc.read_text(encoding="utf-8") if doc.is_file() else ""
         if text.count(MARK) == 1:
             print(f"{doc}: bloco do OmniVision incompleto; não mexi")
         elif remove and MARK in text:
-            doc.write_text(_without_block(text))
+            doc.write_text(_without_block(text), encoding="utf-8")
         elif not remove and doc.is_file():
             if MARK not in text:
-                doc.write_text(text.rstrip("\n") + "\n" + POINTER)
+                doc.write_text(text.rstrip("\n") + "\n" + POINTER, encoding="utf-8")
             elif POINTER not in text:  # troca o bloco no mesmo lugar
                 head, _, rest = text.partition(f"\n{MARK}\n")
-                doc.write_text(head + POINTER + rest.partition(f"{MARK}\n")[2])
+                doc.write_text(head + POINTER + rest.partition(f"{MARK}\n")[2], encoding="utf-8")
     print(f"skills omnivision-analysis e omnivision-studio: {'removidas' if remove else 'instaladas (Claude e Codex)'}")
 
 

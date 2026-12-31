@@ -54,7 +54,7 @@ def test_other_kinds():
     check(design.create_design("identity", title="Estúdio Maré"), (1600, 2300))
     logo = design.create_design("logo", title="Estúdio Maré")
     check(logo, (1600, 1800))
-    assert len(logo["concepts"]) == 3 and len({Path(c["path"]).read_text() for c in logo["concepts"]}) == 3
+    assert len(logo["concepts"]) == 3 and len({Path(c["path"]).read_text(encoding="utf-8") for c in logo["concepts"]}) == 3
     assert Image.open(logo["concepts"][0]["png"]).getpixel((2, 2))[3] == 0
 
 
@@ -71,7 +71,7 @@ def test_carousel_numbering():
     r = design.create_carousel([{"title": "Áudio", "text": "Trate o ruído."}, "Corte no ritmo"], title="Dois erros", cta="Salve")
     assert len(r["slides"]) == 3 and r["validation"]["ok"], r["validation"]["issues"]
     for n, s in enumerate(r["slides"], 1):
-        assert f">{n} / 3<" in Path(s["path"]).read_text()
+        assert f">{n} / 3<" in Path(s["path"]).read_text(encoding="utf-8")
 
 
 def test_infographic_is_proportional_and_checked(tmp_path):
@@ -107,12 +107,12 @@ def test_validate_finds_planted_defects(tmp_path):
 
 def test_text_is_escaped_and_unsafe_svg_rejected(tmp_path, photo):
     r = design.create_design("square", title="<script>alert(1)</script> & \"aspas\"")
-    svg = Path(r["path"]).read_text()
+    svg = Path(r["path"]).read_text(encoding="utf-8")
     assert "<script" not in svg and "&lt;script&gt;" in svg and "&amp;" in svg
     for i, bad in enumerate(("<script/>", '<image href="http://exemplo.invalid/a.png"/>', '<image href="/etc/passwd"/>',
                              '<rect style="fill:url(http://exemplo.invalid/x)"/>')):
         p = tmp_path / f"{i}.svg"
-        p.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">{bad}</svg>')
+        p.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">{bad}</svg>', encoding="utf-8")
         with pytest.raises(OmniError):
             design.validate_design(str(p))
     for kwargs in ({"font": "Fonte Inexistente"}, {"layout": "xyz"}, {"image": "http://exemplo.invalid/a.png"},
@@ -126,7 +126,7 @@ def test_edit_keeps_original_and_exports_layers(photo, tmp_path):
     before = Path(r["path"]).read_bytes()
     e = design.edit_design(r["path"], {"title": {"text": "Novo título com acentuação", "color": "#FFEE00"}})
     assert e["path"] != r["path"] and Path(r["path"]).read_bytes() == before and e["validation"]["ok"], e["validation"]
-    assert "acentuação" in Path(e["path"]).read_text() and "#FFEE00" in Path(e["path"]).read_text()
+    assert "acentuação" in Path(e["path"]).read_text(encoding="utf-8") and "#FFEE00" in Path(e["path"]).read_text(encoding="utf-8")
     with pytest.raises(OmniError):
         design.edit_design(r["path"], {"nao_existe": {"text": "x"}})
     ora = design.export_design(r["path"], "ora", scale=.5)
@@ -153,8 +153,8 @@ def test_variations_and_storyboard_in_project():
              for i, f in enumerate(["close", "plano médio", "detalhe", "plano aberto"])]
     s = design.storyboard_sheet({"title": "Vídeo", "shots": shots}, project="Peças de Teste")
     assert s["shots"] == 4 and s["validation"]["ok"], s["validation"]["issues"]
-    assert "/Projects/pecas-de-teste/editable/" in s["path"] and Path(s["png"]).is_file()
+    assert "/Projects/pecas-de-teste/editable/" in Path(s["path"]).as_posix() and Path(s["png"]).is_file()
     from omnivision import memory
     memory.learn_preference("color.palette", ["#102030", "#FFFFFF", "#FF8800"], project="Peças de Teste")
     own = design.create_design("square", title="Com preferências", project="Peças de Teste")
-    assert own["palette"]["bg"] == "#102030" and "/exports/" in own["png"]
+    assert own["palette"]["bg"] == "#102030" and "/exports/" in Path(own["png"]).as_posix()

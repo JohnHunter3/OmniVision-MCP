@@ -143,7 +143,7 @@ def test_http_requires_token(isolated):
             import httpx2
             from mcp.client.streamable_http import streamable_http_client
 
-            token = (isolated / "data/omnivision/http_token").read_text()
+            token = (isolated / "data/omnivision/http_token").read_text(encoding="utf-8")
             async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
                 async with streamable_http_client(url, http_client=http) as streams:
                     async with ClientSession(streams[0], streams[1]) as session:

@@ -43,6 +43,9 @@ path = "src/omnivision/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/omnivision"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "omnivision/skills"
+
 [tool.hatch.build.targets.sdist]
 exclude = ["docs/internal"]  # plano e relatórios internos não vão no pacote
 include = ["src", "tests", "docs", "scripts", "benchmarks/benchmark.py", "examples", "skills", "README.md", "README.pt-BR.md",
@@ -53,7 +56,9 @@ line-length = 200
 target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "PLE"]
+preview = true
+explicit-preview-rules = true
+select = ["E4", "E7", "E9", "F", "PLE", "PLW1514"]  # PLW1514: sem encoding, o Windows lê e grava em cp1252
 ignore = ["E731", "E741"]  # lambdas curtas e o nome `l` são convenção do projeto
 
 [tool.pytest.ini_options]

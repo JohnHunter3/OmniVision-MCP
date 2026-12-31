@@ -46,7 +46,7 @@ def versions() -> dict:
     from importlib.metadata import version
 
     import omnivision
-    ffmpeg = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout.split()[2]
+    ffmpeg = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, encoding="utf-8").stdout.split()[2]
     return {"omnivision": omnivision.__version__, "source": str(Path(omnivision.__file__).parent),
             "python": platform.python_version(), "ffmpeg": ffmpeg, "kernel": platform.release(),
             **{p: version(p) for p in ("mcp", "numpy", "opencv-python-headless", "onnxruntime", "rapidocr", "librosa", "sherpa-onnx")}}
@@ -54,7 +54,7 @@ def versions() -> dict:
 
 def vram_used() -> int:
     r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8")
     return int(r.stdout.split()[0]) if r.returncode == 0 and r.stdout else 0
 
 
@@ -130,7 +130,7 @@ def main() -> None:
                     "quality": {k: len(v) for k, v in full.items() if isinstance(v, (list, dict, str))},
                     "warnings": summary.get("warnings", [])}
                 print(seconds, mode, json.dumps(video["runs"][mode]), flush=True)
-    args.out.write_text(json.dumps(results, indent=1) + "\n")
+    args.out.write_text(json.dumps(results, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -11,8 +11,10 @@ from pathlib import Path
 import pytest
 
 from omnivision import extensions as ext
-from omnivision import ops, projects, review
+from omnivision import host, ops, projects, review
 from omnivision.core import OmniError, config, reset_config
+
+runs = pytest.mark.skipif(bool(host.sandbox_problem()), reason=f"extensão sem isolamento não roda: {host.sandbox_problem()}")
 
 EXAMPLE = Path(__file__).parent.parent / "examples" / "extension_hello"
 
@@ -42,10 +44,10 @@ def make(tmp_path: Path, code: str = "", name: str = "src", **change) -> Path:
     if code:
         (d / "main.py").write_text("import json, os, sys, time\nfrom pathlib import Path\n"
                                    "r = json.loads(Path(sys.argv[1]).read_text())\n"
-                                   "out, resp = Path(r['output_dir']), Path(r['response'])\n" + code)
+                                   "out, resp = Path(r['output_dir']), Path(r['response'])\n" + code, encoding="utf-8")
     if change:
-        m = json.loads((d / "extension.json").read_text()) | change
-        (d / "extension.json").write_text(json.dumps(m))
+        m = json.loads((d / "extension.json").read_text(encoding="utf-8")) | change
+        (d / "extension.json").write_text(json.dumps(m), encoding="utf-8")
     return d
 
 
@@ -54,6 +56,7 @@ def call(**params):
                                      "params": {"title": "Olá mundo"} | params})
 
 
+@runs
 def test_example_lifecycle_update_and_rollback(home, tmp_path):
     ext.install(str(EXAMPLE))
     assert ops.run("list_extensions", {})["extensions"][0]["enabled"] is False
@@ -71,7 +74,7 @@ def test_example_lifecycle_update_and_rollback(home, tmp_path):
     ext.enable("hello", "1.0.0")
     assert call()["version"] == "1.0.0"
     main = ext.root() / "hello" / "1.0.0" / "main.py"
-    main.write_text(main.read_text() + "\n# alterado\n")
+    main.write_text(main.read_text(encoding="utf-8") + "\n# alterado\n", encoding="utf-8")
     with pytest.raises(OmniError, match="mudou desde a habilitação"):
         call()
     ext.remove("hello")
@@ -105,6 +108,7 @@ def test_symlink_in_extension_is_refused(home, tmp_path):
 OK = "resp.write_text(json.dumps({'alerts': [], 'lines': 1, 'report': %s}))\n"
 
 
+@runs
 @pytest.mark.parametrize("code,match", [
     ("resp.write_text('nada')\n", "não é JSON"),
     ("", "ausente"),
@@ -127,11 +131,49 @@ def test_hostile_runs_publish_nothing(home, tmp_path, monkeypatch, code, match):
     assert not list((config().cache_dir / "extensions").glob("tmp*"))
 
 
+SPY = """
+import signal, socket
+def tried(f):
+    try:
+        return "CONSEGUIU " + repr(f())[:60]
+    except Exception as exc:
+        return "negado " + type(exc).__name__
+def outside():  # nenhum processo além dos dois do isolamento
+    pids = [p for p in os.listdir('/proc') if p.isdigit()]
+    if len(pids) <= 3: raise PermissionError
+    return pids
+found = [tried(lambda: Path(SECRET).read_text()), tried(lambda: [n for n in os.listdir(HOME) if n not in SEEN] or 1 / 0), tried(lambda: socket.create_connection(("127.0.0.1", PORT), 2)),
+         tried(lambda: Path(HOME, "novo").write_text("x")), tried(lambda: Path(__file__).write_text("x")), tried(outside)]
+(out/'report.json').write_text('{}')
+resp.write_text(json.dumps({'alerts': found, 'lines': 1, 'report': 'report.json'}))
+"""
+
+
+@runs
+def test_extension_cannot_reach_files_network_or_processes(home, tmp_path):
+    import os
+    import socket
+    import sys
+    user = os.path.expanduser("~" + os.environ.get("USER", ""))
+    # lá dentro a pasta pessoal só tem o caminho até o Python; nada do que é do usuário aparece
+    way = sorted({p.relative_to(user).parts[0] for p in map(Path, (sys.prefix, sys.base_prefix, os.path.realpath(sys.executable))) if p.is_relative_to(user)})
+    secret = tmp_path / "segredo.txt"
+    secret.write_text("SENHA", encoding="utf-8")
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        code = SPY.replace("SECRET", repr(str(secret))).replace("HOME", repr(user)).replace("PORT", str(server.getsockname()[1])).replace("SEEN", repr(way))
+        ext.install(str(make(tmp_path, code)))
+        ext.enable("hello")
+        alerts = call()["result"]["alerts"]
+    assert len(alerts) == 6
+    assert all(a.startswith("negado") for a in alerts), alerts
+
+
+@runs
 def test_typed_and_authorised_inputs(home, tmp_path):
     d = make(tmp_path)
-    m = json.loads((d / "extension.json").read_text())
+    m = json.loads((d / "extension.json").read_text(encoding="utf-8"))
     m["operations"]["title_check"]["inputs"]["media"] = {"type": "path", "required": False}
-    (d / "extension.json").write_text(json.dumps(m))
+    (d / "extension.json").write_text(json.dumps(m), encoding="utf-8")
     ext.install(str(d))
     ext.enable("hello")
     for bad, match in (({"width": "10"}, "integer"), ({"width": True}, "integer"), ({"extra": 1}, "inválidos"),

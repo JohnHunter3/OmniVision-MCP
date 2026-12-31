@@ -49,15 +49,15 @@ def main() -> int:
             shutil.copytree(Path(version["plan"]).parent, out / label)
         shutil.copytree(sheet["folder"], out / "escuta")
         # o gabarito vale dentro do pacote, não na área temporária
-        key = json.loads((out / "escuta/gabarito.json").read_text())
+        key = json.loads((out / "escuta/gabarito.json").read_text(encoding="utf-8"))
         for entry in key.values():
             entry["plan"] = "../versao_base/plan.json" if entry["id"] == a["id"] else "../versao_derivada/plan.json"
-        (out / "escuta/gabarito.json").write_text(json.dumps(key, ensure_ascii=False, indent=1))
-        checks = {label: json.loads((out / label / "plan.json").read_text())["checks"] for label in ("versao_base", "versao_derivada")}
+        (out / "escuta/gabarito.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
+        checks = {label: json.loads((out / label / "plan.json").read_text(encoding="utf-8"))["checks"] for label in ("versao_base", "versao_derivada")}
         report = {"checks": checks, "level_match": sheet["level_match"], "same_seed_same_plan": repeat["id"] == a["id"],
                   "changed_in_derived": b["changed"], "seconds": a["seconds"], "bpm": a["bpm"], "key": a["key"],
                   "human_listening": "pendente", "not_evaluated": music_studio.NOT_EVALUATED, "package": str(out)}
-        (out / "relatorio_tecnico.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
+        (out / "relatorio_tecnico.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=1))
     passed = report["same_seed_same_plan"] and report["level_match"]["ok"] and all(v["ok"] is not False for c in checks.values() for v in c.values())
     return 0 if passed else 1

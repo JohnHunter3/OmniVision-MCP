@@ -233,9 +233,9 @@ ACTIONS = {
 }
 
 if __name__ == "__main__":
-    ask, answer = json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2])
+    ask, answer = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")), Path(sys.argv[2])
     try:
         out = {"ok": ACTIONS[ask.pop("action")](ask)}
     except (Exception, SystemExit) as exc:  # a trava de repetição do estúdio usa SystemExit
         out = {"error": f"{type(exc).__name__}: {exc}"}
-    answer.write_text(json.dumps(out, ensure_ascii=False, default=str))
+    answer.write_text(json.dumps(out, ensure_ascii=False, default=str), encoding="utf-8")

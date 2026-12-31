@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
-from . import core, models, voice as voices
-from .core import OmniError, config, digest, heavy_slot, ram_available_mb, safe_output, write_atomic
+from . import core, host, models, voice as voices
+from .core import OmniError, config, digest, heavy_slot, safe_output, write_atomic
 
 MAX_CHARS = 5000
 MAX_OUTPUT_MB = 200
@@ -54,7 +54,7 @@ def _missing(p: Provider) -> list[str]:
         out.append("pacote Python sherpa-onnx")
     if not models.path_of("tts-supertonic"):
         out.append("modelo tts-supertonic (omnivision models install tts-supertonic)")
-    if not shutil.which("ffmpeg"):
+    if not host.find_program("ffmpeg"):
         out.append("ffmpeg")
     return out
 
@@ -65,7 +65,7 @@ def _unavailable(p: Provider, language: str = "") -> str:
         return "falta " + ", ".join(missing)
     if language and not p.simulator and language not in voices.LANGS:
         return f"idioma '{language}' não suportado"
-    if (free := ram_available_mb()) < p.ram_mb:
+    if (free := host.ram_available_mb()) < p.ram_mb:
         return f"memória insuficiente: {free} MB livres, precisa de {p.ram_mb} MB"
     data = config().data_dir
     need = p.disk_mb + config().min_free_disk_gb * 1024
@@ -80,7 +80,7 @@ def _tested_file() -> Path:
 
 def _tested() -> dict:
     try:
-        data = json.loads(_tested_file().read_text())
+        data = json.loads(_tested_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -189,7 +189,7 @@ def generate_asset(text: str, modality: str = "narration", voice: str = "F1", la
     with heavy_slot(), tempfile.TemporaryDirectory(prefix=".gen-", dir=out.parent) as stage:
         staged = Path(stage) / "out.wav"
         job = Path(stage) / "job.json"
-        job.write_text(json.dumps(request | {"out": str(staged)}))
+        job.write_text(json.dumps(request | {"out": str(staged)}), encoding="utf-8")
         done = core.run(_command(job), timeout=timeout_s, env=env)
         data = _response(done.stdout)
         info = _validate(staged, data["duration_s"])
@@ -223,7 +223,7 @@ def _supertonic(req: dict) -> dict:
     real = cfg.models_dir
     cfg.data_dir = stage / "data"  # a narração nasce no estágio: nada em exports é tocado
     cfg.data_dir.mkdir()
-    cfg.models_dir.symlink_to(real)
+    host.link(cfg.models_dir, real)
     core._heavy_held.set(True)  # o pai já segura a fila
     r = voices.narrate(req["text"], req["voice"], req["language"], req["speed"])
     os.replace(r["path"], req["out"])
@@ -231,11 +231,9 @@ def _supertonic(req: dict) -> dict:
 
 
 def _main(job: str) -> None:
-    import resource
-    req = json.loads(Path(job).read_text())
+    req = json.loads(Path(job).read_text(encoding="utf-8"))
     result = {"simulator": _simulate, "supertonic": _supertonic}[req["provider"]](req)
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
-    print("\n" + json.dumps({"ok": True, "peak_ram_mb": peak, **result}))
+    print("\n" + json.dumps({"ok": True, "peak_ram_mb": host.peak_ram_mb(), **result}))
 
 
 if __name__ == "__main__":

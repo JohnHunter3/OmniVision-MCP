@@ -23,7 +23,8 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu fontconfig
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu fontconfig bubblewrap
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0  # o Ubuntu do GitHub barra o isolamento das extensões
       - run: pip install -e ".[dev]"
       - name: Lint
         run: ruff check src tests benchmarks scripts

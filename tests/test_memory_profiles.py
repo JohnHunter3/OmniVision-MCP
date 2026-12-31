@@ -149,7 +149,7 @@ def test_survives_restart_and_cache_cleanup():
     reset_config()
     code = ("import json; from omnivision.memory import get_profile;"
             "print(json.dumps(get_profile(domain='profissional')['preferences']))")
-    out = subprocess.run([sys.executable, "-c", code], env=os.environ, capture_output=True, text=True, check=True)
+    out = subprocess.run([sys.executable, "-c", code], env=os.environ, capture_output=True, text=True, check=True, encoding="utf-8")
     assert json.loads(out.stdout)["caption.density"]["value"] == "low"
 
 

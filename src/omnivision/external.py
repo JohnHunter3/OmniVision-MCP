@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
 
-from . import captions, projects
+from . import captions, host, projects
 from .capabilities import program
 from .core import (IMAGE_EXT, VIDEO_EXT, OmniError, config, digest, ffmpeg_input, file_lock, heavy_slot, report, run,
                    safe_output, safe_path, tool)
@@ -187,7 +187,7 @@ def remotion_available() -> bool:
 def _remotion_root() -> Path:
     """Projeto de trabalho próprio: cópia das composições + links para os pacotes (o cache do bundle fica aqui)."""
     source = BRIDGES / "remotion"
-    files = {p.name: p.read_text() for p in sorted(source.glob("*.ts*"))}
+    files = {p.name: p.read_text(encoding="utf-8") for p in sorted(source.glob("*.ts*"))}
     modules = config().remotion_dir / "node_modules"
     base = config().cache_dir / "remotion"
     base.mkdir(parents=True, exist_ok=True)
@@ -197,12 +197,12 @@ def _remotion_root() -> Path:
             (root / "src").mkdir(parents=True, exist_ok=True)
             (root / "node_modules").mkdir(exist_ok=True)
             for name, text in files.items():
-                (root / "src" / name).write_text(text)
-            (root / "package.json").write_text('{"private": true}')
+                (root / "src" / name).write_text(text, encoding="utf-8")
+            (root / "package.json").write_text('{"private": true}', encoding="utf-8")
             for entry in modules.iterdir():
                 link = root / "node_modules" / entry.name
                 if entry.name not in (".cache", ".remotion") and not link.exists():
-                    link.symlink_to(entry)
+                    host.link(link, entry)
             (root / "ready").touch()
     return root
 
@@ -255,7 +255,7 @@ def render_remotion(template: str, props: dict, duration: float = 4, size: tuple
         root = _remotion_root()
         work = _scratch("remotion")
         try:
-            (work / "props.json").write_text(json.dumps(clean, ensure_ascii=False))
+            (work / "props.json").write_text(json.dumps(clean, ensure_ascii=False), encoding="utf-8")
             out = work / f"out.{fmt}"
             cli = config().remotion_dir / "node_modules/@remotion/cli/remotion-cli.js"
             cmd = [tool("node"), str(cli), "still" if fmt == "png" else "render", str(root / "src/index.ts"),
@@ -374,7 +374,7 @@ def _run_natron(spec: dict, work: Path, readable: list[Path], writable: list[Pat
     shutil.copyfile(BRIDGES / "natron_comp.py", script)
     spec_file, result = work / "spec.json", work / "result.json"
     result.unlink(missing_ok=True)
-    spec_file.write_text(json.dumps(spec | {"result": str(result)}, ensure_ascii=False))
+    spec_file.write_text(json.dumps(spec | {"result": str(result)}, ensure_ascii=False), encoding="utf-8")
     env = dict(os.environ)
     data_home = Path(env.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     if not (data_home / "flatpak/app" / FLATPAK_ID).is_dir():  # XDG isolado esconderia a instalação do usuário
@@ -392,7 +392,7 @@ def _run_natron(spec: dict, work: Path, readable: list[Path], writable: list[Pat
               and "OpenGL" not in ln and "init.py" not in ln]
     if not result.is_file():
         raise OmniError("O Natron terminou sem resultado: " + " | ".join(errors[-5:])[:900])
-    data = json.loads(result.read_text())
+    data = json.loads(result.read_text(encoding="utf-8"))
     if not data.get("ok"):
         raise OmniError(f"Natron: {data.get('error', 'falha desconhecida')} " + " | ".join(errors[-3:])[:600])
     return data

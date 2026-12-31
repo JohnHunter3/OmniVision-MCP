@@ -10,6 +10,7 @@ import subprocess
 from html import escape
 from pathlib import Path
 
+from . import host
 from .ass_fit import line_width
 from .brl import protect_prices
 from .core import SUB_EXT, OmniError, safe_path
@@ -42,9 +43,7 @@ def style_of(style: dict | None) -> dict:
 
 
 def available_fonts(filter_text: str = "") -> list[str]:
-    r = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, timeout=30)
-    names = {line.split(",")[0].strip() for line in r.stdout.splitlines()}
-    return sorted(n for n in names if filter_text.lower() in n.lower())
+    return [n for n in host.font_families() if filter_text.lower() in n.lower()]
 
 
 def group(words: list[dict], aspect: float = 9 / 16, density: str = "normal", max_gap: float = 0.6,
@@ -128,7 +127,7 @@ def to_ass(words: list[dict], width: int, height: int, style: dict | None = None
     x, y = width // 2, round(height * s["position"])
     margin = round(width * 0.08)
     fmt = lambda name, fs, color, second, border: (
-        f"Style: {name},{s['font']},{fs},{_ass_color(color)},{_ass_color(second)},{_ass_color(s['outline'])},"
+        f"Style: {name},{host.render_family(s['font'])},{fs},{_ass_color(color)},{_ass_color(second)},{_ass_color(s['outline'])},"
         f"{_ass_color(s['outline'], 0x50)},{-1 if s['bold'] else 0},0,0,0,100,100,0,0,{border},{outline if border == 1 else round(size * .28)},"
         f"{max(1, outline // 3) if border == 1 else 0},5,{margin},{margin},0,1")
     head = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}", f"PlayResY: {height}", "WrapStyle: 2",
@@ -148,7 +147,7 @@ def to_ass(words: list[dict], width: int, height: int, style: dict | None = None
         edges = [0, *b["lines"], len(b["words"])]
         rows = [" ".join(word(w) for w in b["words"][i:j]) for i, j in zip(edges, edges[1:])]
         pad = round(size * .28) if box else outline
-        span = line_width(rows, s["font"], s["bold"], 1.18 if s["style"] == "pop" else 1.0)
+        span = line_width(rows, host.render_family(s["font"]), s["bold"], 1.18 if s["style"] == "pop" else 1.0)
         fit = max(1, min(size, int((width - 2 * (margin + pad)) / span)))
         pos = rf"{{\an5\pos({x},{y})\fs{fit}\fad({s['fade_ms']},{s['fade_ms'] // 2})}}"
         nopop = rf"{{\an5\pos({x},{y})\fs{fit}}}"
@@ -192,7 +191,7 @@ def to_ass(words: list[dict], width: int, height: int, style: dict | None = None
         lines = _wrap(protect_prices(value), max(6, int((width - 2 * margin) / (max(fs, 1) * 0.56))))
         scale = 1.04 if o.get("animation") == "pop" else 1.0
         room = width - 2 * (margin + outline)
-        span = line_width(lines, s["font"], s["bold"], scale)
+        span = line_width(lines, host.render_family(s["font"]), s["bold"], scale)
         fs = max(1, min(fs, int(room / span)))
         inset = margin + outline + math.ceil(span * fs / 2)
         tx = min(width - inset, max(inset, tx))
@@ -320,7 +319,7 @@ def check_spelling(words: list[dict]) -> dict:
     if not unique:
         return {"available": True, "suspects": []}
     r = subprocess.run(["hunspell", "-d", found[0], "-i", "UTF-8", "-a"], input="\n".join("^" + u for u in unique),
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     out = []
     for line in r.stdout.splitlines():
         if m := re.match(r"[&#] (\S+) \d+(?: \d+)?:? ?(.*)", line):

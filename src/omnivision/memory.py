@@ -424,7 +424,7 @@ def import_profile(path: str) -> dict:
     from .core import safe_path
     p = safe_path(path, {".json"})
     try:
-        data = json.loads(p.read_text())
+        data = json.loads(p.read_text(encoding="utf-8"))
         items = data["items"]
         if data["format"] != "omnivision.profile" or data["version"] != 1:
             raise ValueError("formato")

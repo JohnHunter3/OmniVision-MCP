@@ -916,14 +916,14 @@ def verify(job):
 
 def main():
     job_file, report_file = sys.argv[sys.argv.index("--") + 1:][:2]
-    job = json.loads(Path(job_file).read_text())
+    job = json.loads(Path(job_file).read_text(encoding="utf-8"))
     mode = {"build": build, "render": render, "inspect": inspect, "export": export, "verify": verify}[job["mode"]]
     try:
         out = mode(job) | {"warnings": WARN}
     except Exception as exc:
-        Path(report_file).write_text(json.dumps({"error": str(exc)[:500]}))
+        Path(report_file).write_text(json.dumps({"error": str(exc)[:500]}), encoding="utf-8")
         raise
-    Path(report_file).write_text(json.dumps(out, ensure_ascii=False))
+    Path(report_file).write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
 
 
 main()

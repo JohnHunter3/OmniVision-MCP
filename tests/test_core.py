@@ -5,10 +5,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import cv2
 import pytest
 
-from omnivision import analyze as az
+from omnivision import analyze as az, host
 from omnivision import audio, integrations, music, ocr, ops, social, transcribe, video, vision
 from omnivision.core import (Job, OmniError, cache_clean, cache_status, cached, current_job, run,
                              safe_path)
@@ -47,7 +46,7 @@ def test_security(media, tmp_path):
     with pytest.raises(OmniError):
         safe_path(link)
     playlist = Path(media["vertical"]).parent / "malicioso.mp4"
-    playlist.write_text("#EXTM3U\n#EXTINF:1,\nhttp://127.0.0.1:9/x.ts\n#EXT-X-ENDLIST\n")
+    playlist.write_text("#EXTM3U\n#EXTINF:1,\nhttp://127.0.0.1:9/x.ts\n#EXT-X-ENDLIST\n", encoding="utf-8")
     with pytest.raises(OmniError):
         get_metadata(str(playlist))
 
@@ -57,7 +56,7 @@ def test_frames_match_timestamps(media):
     for t in (1.5, 4.5, 7.5):
         info = extract_frame(media["vertical"], t, 270)
         assert info["time_s"] == pytest.approx(t, abs=0.05)
-        colors.append(cv2.imread(info["path"])[10, 10])
+        colors.append(host.read_image(info["path"])[10, 10])
     assert colors[0][0] > colors[0][2]  # azul
     assert colors[1][2] > colors[1][0]  # vermelho
     assert colors[2][1] > colors[2][2]  # verde
@@ -67,7 +66,7 @@ def test_frames_match_timestamps(media):
 
 
 def test_rotated_frame_orientation(media):
-    img = cv2.imread(extract_frame(media["rotated"], 1.0)["path"])
+    img = host.read_image(extract_frame(media["rotated"], 1.0)["path"])
     assert img.shape[0] > img.shape[1]
 
 
@@ -97,7 +96,7 @@ def test_frozen_and_camera(media):
 
 def test_contact_sheet_and_compare(media):
     sheet = video.contact_sheet(media["vertical"], [1.0, 4.0, 7.0], columns=3, tile_width=200)
-    assert cv2.imread(sheet["path"]).shape[1] == 600
+    assert host.read_image(sheet["path"]).shape[1] == 600
     same = video.compare_frames(media["vertical"], 1.0, media["duplicate"], 1.0)
     diff = video.compare_frames(media["vertical"], 1.0, media["vertical"], 4.0)
     assert same["ssim"] > 0.99 > diff["ssim"]
@@ -148,7 +147,7 @@ def test_transcription_and_subtitles(media):
     text = t["text"].lower()
     assert "promoção" in text and "aproveite" in text, text  # voz sintética (espeak)
     assert t["segments"][0]["words"]
-    srt = Path(transcribe.export_subtitles(media["vertical"], "srt", "pt")["path"]).read_text()
+    srt = Path(transcribe.export_subtitles(media["vertical"], "srt", "pt")["path"]).read_text(encoding="utf-8")
     assert "-->" in srt and srt.startswith("1\n")
     assert transcribe.align_transcript(media["vertical"], "Hoje a promoção é especial", "pt")[
         "matched_ratio"] >= 0.6
@@ -220,7 +219,8 @@ def test_edit_exports(media):
         r = integrations.export_edit(media["vertical"], fmt)
         assert Path(r["path"]).stat().st_size > 10, fmt
     xml = integrations.export_edit(media["vertical"], "mlt")["path"]
-    run(["melt", xml, "-consumer", "xml:" + xml + ".check"])
+    if melt := host.find_program("melt"):
+        run([melt, xml, "-consumer", "xml:" + xml + ".check"])
     with pytest.raises(OmniError):
         integrations.export_edit(media["vertical"], "edl", [[5, 1]])
 
@@ -281,13 +281,15 @@ def test_timeout(media):
         az.analyze(media["vertical"], "standard", max_processing_time=0.001, max_frames=7)
 
 
-def test_gpu_failure_falls_back_to_cpu(media, monkeypatch, tmp_path):
-    """whisper-cli falso que falha com GPU e funciona com -ng."""
-    real = __import__("shutil").which("whisper-cli")
-    fake = tmp_path / "whisper-cli"
-    fake.write_text(f'#!/bin/sh\ncase " $* " in *" -ng "*) exec {real} "$@";; esac\nexit 1\n')
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:{__import__('os').environ['PATH']}")
+def test_gpu_failure_falls_back_to_cpu(media, monkeypatch):
+    """whisper-cli que falha com a GPU e funciona com -ng."""
+    real = transcribe.run
+
+    def run_without_gpu(cmd, *args, **kwargs):
+        if "whisper-cli" in Path(cmd[0]).name and "-ng" not in cmd:
+            return __import__("subprocess").CompletedProcess(cmd, 1, b"", b"sem GPU")  # como `run(check=False)` devolve uma falha
+        return real(cmd, *args, **kwargs)
+    monkeypatch.setattr(transcribe, "run", run_without_gpu)
     monkeypatch.setattr(transcribe, "gpu_usable", lambda: True)
     t = transcribe.transcribe(media["voice"], "pt", force=True)
     assert t["device"] == "cpu" and t["segments"]

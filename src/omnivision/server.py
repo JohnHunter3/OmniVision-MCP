@@ -336,8 +336,8 @@ def serve(transport: str = "stdio", port: int = 8765) -> None:
     token_file = config().data_dir / "http_token"
     if not token_file.is_file():
         token_file.touch(mode=0o600)
-        token_file.write_text(secrets.token_urlsafe(32))
-    token = token_file.read_text().strip()
+        token_file.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+    token = token_file.read_text(encoding="utf-8").strip()
     inner = mcp.streamable_http_app(host="127.0.0.1")
 
     async def app(scope, receive, send):

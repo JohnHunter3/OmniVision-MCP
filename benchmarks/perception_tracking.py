@@ -11,11 +11,12 @@ import argparse
 import json
 import os
 import random
-import resource
 import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
+
+from omnivision import host
 
 INTERVAL = 0.5
 FRAMES = 16
@@ -196,7 +197,7 @@ def real_detector() -> dict:
                      "labels": sorted({d["label"] for f in seen for d in f}), "tracks": len(tracks),
                      "switches": sum(a != b for t in ids for a, b in zip(t, t[1:], strict=False)),
                      "seconds": round(elapsed, 2)}
-    out["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
+    out["peak_rss_mb"] = host.peak_ram_mb()
     return out
 
 

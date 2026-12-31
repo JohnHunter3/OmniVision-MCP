@@ -10,7 +10,6 @@ import inspect
 import json
 import mimetypes
 import secrets
-import shutil
 import threading
 import time
 import webbrowser
@@ -21,8 +20,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import __version__, capabilities, jobs, models, ops, perf, projects
-from .core import IMAGE_EXT, MEDIA_EXT, VIDEO_EXT, OmniError, cache_status, config, log, safe_path
+from . import __version__, capabilities, host, jobs, models, ops, perf, projects
+from .core import IMAGE_EXT, MEDIA_EXT, VIDEO_EXT, OmniError, cache_status, config, local_path, log, safe_path
 from .media import get_metadata
 from .timeline import duration, layout, validate
 
@@ -195,7 +194,7 @@ def media_path(raw: str) -> Path:
         raise OmniError("Caminho vazio ou inválido.")
     cfg = config()
     try:
-        p = Path(raw).expanduser().resolve(strict=True)
+        p = local_path(raw).resolve(strict=True)
     except (OSError, RuntimeError):
         raise HttpError(404, "Arquivo não encontrado.") from None
     own = (cfg.studio_dir, cfg.exports_dir, cfg.cache_dir / "content")
@@ -243,6 +242,7 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, port: int):
+        self.allow_reuse_address = not host.WINDOWS
         super().__init__(("127.0.0.1", port), Handler)
         self.port = self.server_address[1]
         self.token, self.csrf = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
@@ -252,6 +252,10 @@ class Server(ThreadingHTTPServer):
         self.base = f"/s-{secrets.token_urlsafe(16)}"
         self.hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
         self.url = f"http://127.0.0.1:{self.port}/?token={self.token}"
+
+    def server_bind(self) -> None:
+        host.exclusive_port(self.socket)
+        super().server_bind()
 
     def handle_error(self, request, client_address) -> None:
         log().info("painel: conexão encerrada pelo navegador")
@@ -454,7 +458,7 @@ def serve(port: int = 8766, open_browser: bool = True) -> int:
     """Inicia o painel e bloqueia até Ctrl+C."""
     server = make_server(port)
     print(f"Painel OmniVision: {server.url}\n(acesso só nesta máquina; Ctrl+C encerra)", flush=True)
-    if open_browser and shutil.which("xdg-open"):
+    if open_browser and host.can_open_browser():
         threading.Thread(target=lambda: (time.sleep(0.2), webbrowser.open(server.url)), daemon=True).start()
     try:
         server.serve_forever()

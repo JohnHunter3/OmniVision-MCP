@@ -1,0 +1,81 @@
+# The same code and the same tests on Windows and macOS. Linux is covered by ci.yml.
+name: Platforms
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # a prova de migração lê do histórico os projetos da versão anterior
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Programs the tests use (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg inkscape espeak-ng --no-progress -y
+          $zip = "$env:RUNNER_TEMP/whisper.zip"
+          Invoke-WebRequest https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b') { throw 'whisper.zip: hash' }
+          Expand-Archive $zip "$env:RUNNER_TEMP/whisper"
+          (Get-ChildItem "$env:RUNNER_TEMP/whisper" -Recurse -Filter whisper-cli.exe).DirectoryName >> $env:GITHUB_PATH
+      - name: Programs the tests use (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install --quiet ffmpeg-full espeak-ng mlt whisper-cpp
+          brew install --quiet --cask inkscape
+          echo "$(brew --prefix)/opt/ffmpeg-full/bin" >> "$GITHUB_PATH"  # os testes chamam o ffmpeg pelo nome
+      - run: pip install -e ".[dev]"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/AppData/Local/omnivision/data/models
+            ~/Library/Application Support/omnivision/models
+          key: models-${{ runner.os }}-${{ hashFiles('src/omnivision/models.py') }}
+      - name: Models, the way a user installs them
+        run: omnivision setup --yes
+      - name: The doctor finds nothing missing
+        run: omnivision doctor
+      - name: Operating system layer
+        run: pytest -q tests/test_host.py tests/test_worker_slot.py
+      - name: Whole suite (tests whose models or programs are absent are skipped)
+        if: always()
+        run: pytest -q -n auto -ra --maxfail=200
+      - name: End-to-end demo
+        if: always()
+        run: omnivision demo
+
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install uv
+      - name: Install, update, broken update, rollback and removal
+        env:
+          PYTHONUTF8: "1"
+        run: python scripts/check_install.py

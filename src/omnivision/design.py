@@ -20,7 +20,7 @@ from xml.sax.saxutils import escape, quoteattr
 import numpy as np
 from PIL import Image, ImageColor, ImageFont, ImageOps
 
-from . import projects
+from . import host, projects
 from .captions import available_fonts
 from .core import IMAGE_EXT, OmniError, config, heavy_slot, run, safe_output, safe_path, tool
 from .typography import SAFE, contrast_ratio
@@ -126,9 +126,9 @@ def _finish_palette(bg: str, text: str, accent: str) -> dict:
 # ------------------------------------------------------------------------------------ fontes
 @functools.lru_cache(maxsize=128)
 def _font_file(family: str, weight: int) -> str:
-    fc = {400: 80, 500: 100, 700: 200, 900: 210}[weight]
-    r = run([tool("fc-match"), "-f", "%{file}", f"{family}:weight={fc}"], timeout=30)
-    return r.stdout.decode()
+    if path := host.font_file(family, weight):
+        return path
+    raise OmniError("Nenhuma fonte encontrada no sistema.")
 
 
 @functools.lru_cache(maxsize=512)
@@ -142,7 +142,7 @@ def _pick_font(font: str) -> str:
         if font.lower() not in names:
             raise OmniError(f"Fonte não instalada: {font}.")
         return names[font.lower()]
-    return next((names[n] for n in ("roboto", "noto sans", "dejavu sans") if n in names), "sans-serif")
+    return next((names[n] for n in ("roboto", "noto sans", "dejavu sans", "segoe ui", "arial", "helvetica neue") if n in names), "sans-serif")
 
 
 def _width(text: str, family: str, weight: int, size: float, spacing: float = 0.0) -> float:
@@ -936,10 +936,10 @@ def _inkscape(jobs: list[dict]) -> list[dict]:
         actions, outputs = [], []
         for i, job in enumerate(jobs):
             (t / f"{i}.svg").write_text(job["svg"], encoding="utf-8")
-            actions.append(f"file-open:{t / f'{i}.svg'}")
+            actions.append(f"file-open:{i}.svg")
             if job.get("out"):
                 kind = job.get("type", "png")
-                actions += [f"export-filename:{t / f'{i}.{kind}'}", f"export-type:{kind}"]
+                actions += [f"export-filename:{i}.{kind}", f"export-type:{kind}"]
                 if job.get("width"):
                     actions.append(f"export-width:{int(job['width'])}")
                 actions.append("export-do")
@@ -948,10 +948,12 @@ def _inkscape(jobs: list[dict]) -> list[dict]:
                 actions.append("query-all")
             actions.append("file-close")
         with heavy_slot():
-            r = run([tool("inkscape"), f"--actions={';'.join(actions)}"], timeout=180)
+            # nomes relativos: o caminho completo do Windows tem ":" e "\\", que são separadores nas ações do Inkscape
+            r = run([tool("inkscape"), f"--actions={';'.join(actions)}"], timeout=180, cwd=t)
         for made, dest in outputs:
             if not made.is_file():
-                raise OmniError("O Inkscape não gerou o arquivo esperado.")
+                said = " | ".join((r.stderr or r.stdout).decode(errors="replace").strip().splitlines()[-3:])[-400:]
+                raise OmniError(f"O Inkscape não gerou o arquivo esperado. {said}".strip())
             shutil.move(made, dest)
     boxes: list[dict] = []
     root_id = None

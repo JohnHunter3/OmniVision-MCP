@@ -2,7 +2,6 @@
 
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -12,7 +11,9 @@ import cv2
 import numpy as np
 import pytest
 
-from omnivision import adaptive, assets, capabilities, captions, color, director, editing, jobs, memory, ops, projects, quality, sound, store, styles
+from where import SYSTEM_FILE
+
+from omnivision import adaptive, assets, capabilities, captions, color, director, editing, host, jobs, memory, ops, projects, quality, sound, store, styles
 from omnivision import timeline as T
 from omnivision import typography, workflow
 from omnivision.core import OmniError, config
@@ -38,7 +39,7 @@ def textures(tmp_path_factory):
                 cv2.circle(img, (x, y), k // 2, c, -1)
             else:
                 cv2.rectangle(img, (x, y), (x + k, y + int(r.integers(6, 80))), c, -1)
-        cv2.imwrite(str(d / f"t{seed}.png"), img)
+        host.write_image(d / f"t{seed}.png", img)
         out.append(str(d / f"t{seed}.png"))
     return out
 
@@ -137,7 +138,7 @@ def test_timeline_validation_messages(textures):
     assert tl == T.validate(tl)  # idempotente
     for bad, msg in (({"video": []}, "ao menos um clipe"), (ok | {"xyz": 1}, "desconhecidos"), (ok | {"fps": "abc"}, "número"),
                      ({"video": [{"src": textures[0], "transition": "nada"}, {"src": textures[0], "transition": "nada"}]}, "Transição"),
-                     ({"video": [{"src": "/etc/passwd"}]}, "autorizados|suportado"), ({"video": [{"src": "color:red"}]}, "Cor")):
+                     ({"video": [{"src": SYSTEM_FILE}]}, "autorizados|suportado"), ({"video": [{"src": "color:red"}]}, "Cor")):
         with pytest.raises(OmniError, match=msg):
             T.validate(bad)
 
@@ -198,12 +199,12 @@ def test_exports_open_in_real_programs(textures, media):
     back = T.validate(T.from_otio(files["otio"]))
     assert abs(T.duration(back) - 1.8) < .05
     if capabilities.program("melt"):
-        r = subprocess.run(["melt", files["mlt"], "-consumer", "xml"], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([host.find_program("melt"), files["mlt"], "-consumer", "xml"], capture_output=True, text=True, timeout=60, encoding="utf-8")
         assert f'out="{frames - 1}"' in r.stdout
     if "blender" in files:
         script = out("ler.py")
-        script.write_text("import bpy\ns=bpy.context.scene\nprint('TIRAS',len(s.sequence_editor.strips),s.frame_end)\n")
-        r = subprocess.run([capabilities.blender_path(), "-b", files["blender"], "-P", str(script)], capture_output=True, text=True, timeout=90)
+        script.write_text("import bpy\ns=bpy.context.scene\nprint('TIRAS',len(s.sequence_editor.strips),s.frame_end)\n", encoding="utf-8")
+        r = subprocess.run([capabilities.blender_path(), "-b", files["blender"], "-P", str(script)], capture_output=True, text=True, timeout=90, encoding="utf-8")
         assert f"TIRAS 6 {frames}" in r.stdout, r.stdout[-500:]
 
 
@@ -217,7 +218,7 @@ def test_davinci_delivery_runs_against_a_fake_resolve(media):
                                  "markers": [{"t": 1, "name": "gancho"}]})
     r = workflow.export_project(pid, ["davinci"])["files"]["davinci"]
     movs = list((Path(r["folder"]) / "media").glob("*.mov"))
-    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name:format=duration", "-of", "csv=p=0", movs[0]], capture_output=True, text=True).stdout
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name:format=duration", "-of", "csv=p=0", movs[0]], capture_output=True, text=True, encoding="utf-8").stdout
     assert len(movs) == 1 and "dnxhd" in probe and "pcm_s16le" in probe
     back = T.from_otio(r["otio"])
     assert abs(T.duration(back) - 2.5) < .05 and back["video"][0]["src"] == str(movs[0]) and abs(back["video"][0]["in"] - 1) < .05
@@ -226,7 +227,7 @@ def test_davinci_delivery_runs_against_a_fake_resolve(media):
     tl = N(AddMarker=log("marca", True))
     pool = N(ImportMedia=log("midia", [1]), ImportTimelineFromFile=log("timeline", tl))
     project = N(SetSetting=log("ajuste", True), GetMediaPool=lambda: pool)
-    exec(Path(r["script"]).read_text(), {"resolve": N(GetProjectManager=lambda: N(CreateProject=log("projeto", project)))})
+    exec(Path(r["script"]).read_text(encoding="utf-8"), {"resolve": N(GetProjectManager=lambda: N(CreateProject=log("projeto", project)))})
     assert [c[0] for c in calls] == ["projeto", "ajuste", "ajuste", "ajuste", "midia", "timeline", "marca"]
     assert calls[-1][1][0] == 30 and Path(calls[5][1][0]).is_file()
 
@@ -264,7 +265,7 @@ def test_queue_priority_and_cancel():
 
 def _spawn(extra=None):
     env = {k: v for k, v in os.environ.items() if k != "OMNIVISION_NO_WORKER"} | (extra or {})
-    return subprocess.Popen([sys.executable, "-m", "omnivision.cli", "worker"], env=env, start_new_session=True)
+    return subprocess.Popen([sys.executable, "-m", "omnivision.cli", "worker"], env=env, **host.own_group())
 
 
 def _until(jid, states, timeout=40):
@@ -285,8 +286,7 @@ def test_killed_worker_resumes_and_running_job_cancels(textures):
     w = _spawn()
     _until(jid, {"running"})
     time.sleep(1.5)
-    os.killpg(w.pid, signal.SIGKILL)
-    w.wait()
+    host.kill_tree(w)
     assert jobs.get_job(jid)["status"] == "queued"  # a queda é percebida e a tarefa volta à fila
     w = _spawn()
     _until(jid, {"done"}, 90)
@@ -316,7 +316,7 @@ def test_editing_style_against_known_edit(edited):
 def test_color_match_and_correction(textures):
     r = color.match_color(textures[0], textures[1], 1.0)
     assert r["distance_after"] < r["distance_before"] * .75
-    head = Path(r["lut"]).read_text().splitlines()
+    head = Path(r["lut"]).read_text(encoding="utf-8").splitlines()
     assert head[1] == "LUT_3D_SIZE 33" and len([x for x in head if x[:1].isdigit()]) == 33**3
     tl = {"width": 270, "height": 480, "look": {"lut": r["lut"]}, "video": [{"src": textures[0], "duration": .5}]}
     assert render(tl, out("lut.mp4"), "preview")["frames"] == 15
@@ -324,7 +324,7 @@ def test_color_match_and_correction(textures):
 
 
 def test_identity_lut_keeps_image(textures):
-    img = cv2.imread(textures[0])
+    img = host.read_image(textures[0])
     assert np.abs(color.apply_lut(img, color._grid()).astype(int) - img).max() <= 1
 
 
@@ -410,7 +410,7 @@ def test_reframe_follows_the_subject(tmp_path_factory):
     d = tmp_path_factory.mktemp("foco")
     img = np.full((720, 1280, 3), 235, np.uint8)
     cv2.circle(img, (1050, 360), 150, (20, 20, 200), -1)
-    cv2.imwrite(str(d / "assunto.png"), img)
+    host.write_image(d / "assunto.png", img)
     r = director.auto_reframe({"video": [{"src": str(d / "assunto.png"), "duration": 1}]}, "reels")
     assert r["clips"][0]["focus"][0] > .8 and (r["timeline"]["width"], r["timeline"]["height"]) == (1080, 1920)
 
@@ -463,9 +463,9 @@ def test_library_index_search_and_dedupe(tmp_path_factory, textures):
     d = tmp_path_factory.mktemp("acervo")
     blue = np.zeros((300, 300, 3), np.uint8)
     blue[:] = (220, 40, 10)
-    cv2.imwrite(str(d / "praia_verao.png"), blue)
-    cv2.imwrite(str(d / "copia.png"), blue)
-    cv2.imwrite(str(d / "fogo.png"), np.full((300, 300, 3), (10, 30, 220), np.uint8))
+    host.write_image(d / "praia_verao.png", blue)
+    host.write_image(d / "copia.png", blue)
+    host.write_image(d / "fogo.png", np.full((300, 300, 3), (10, 30, 220), np.uint8))
     assert assets.index_folder(str(d))["indexed"] == 3
     assert assets.index_folder(str(d))["unchanged"] == 3
     assert "azul" in assets.search_assets("imagem com iluminação azul")["items"][0]["tags"]

@@ -171,7 +171,7 @@ def main(root: Path, full: bool) -> dict:
     moved = root / "reaberto çã é" / "campanha"
     shutil.copytree(package["path"], moved)
     checked = timed("C_reabrir", campaign.verify_campaign_package, str(moved))
-    texts = " ".join(f.read_text(errors="replace") for f in (moved / "pecas").rglob("*")
+    texts = " ".join(f.read_text(errors="replace", encoding="utf-8") for f in (moved / "pecas").rglob("*")
                      if f.suffix in (".srt", ".svg", ".kdenlive"))
     heard = " ".join(transcribe.transcribe(str(f), language="pt")["text"] for f in sorted(moved.glob("pecas/*/video.mp4")))
     read = " ".join(json.dumps(ocr.extract_text(str(f)), ensure_ascii=False) for f in sorted(moved.glob("pecas/car_preco/*.png")))

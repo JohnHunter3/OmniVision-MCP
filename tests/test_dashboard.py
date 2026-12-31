@@ -9,11 +9,12 @@ import threading
 from pathlib import Path
 from urllib.parse import quote
 
-import cv2
 import numpy as np
 import pytest
 
-from omnivision import dashboard, jobs, ops, projects
+from where import SYSTEM_FILE
+
+from omnivision import dashboard, host, jobs, ops, projects
 from omnivision.core import OmniError
 
 
@@ -33,7 +34,7 @@ def server(isolated):
 @pytest.fixture(scope="module")
 def image(tmp_path_factory, isolated):
     f = tmp_path_factory.mktemp("painel mídia") / "quadro com espaço.png"
-    cv2.imwrite(str(f), np.random.default_rng(1).integers(0, 255, (120, 200, 3), np.uint8))
+    host.write_image(f, np.random.default_rng(1).integers(0, 255, (120, 200, 3), np.uint8))
     return f
 
 
@@ -85,8 +86,8 @@ def test_cookie_is_scoped_to_a_secret_path(server):
 
 
 def test_host_csrf_origin_and_body_limits(server):
-    for host in ("evil.example", f"evil.example:{server.port}", "127.0.0.1:1"):
-        assert request(server, "GET", "/api/session", headers={"Host": host})[0] == 421
+    for name in ("evil.example", f"evil.example:{server.port}", "127.0.0.1:1"):
+        assert request(server, "GET", "/api/session", headers={"Host": name})[0] == 421
     assert request(server, "GET", "/api/session", headers={"Host": f"localhost:{server.port}"})[0] == 200
     call = {"operation": "list_projects"}
     for bad in ({"X-OmniVision-CSRF": None}, {"X-OmniVision-CSRF": "x"}, {"Origin": None}, {"Origin": "null"},
@@ -137,11 +138,11 @@ def test_media_paths_range_and_types(server, image):
         secret = Path(outside) / "fora.png"
         secret.write_bytes(image.read_bytes())
         link = image.parent / "link.png"
-        link.symlink_to(secret)
-        traversal = f"{image.parent}/{'../' * 12}{str(secret).lstrip('/')}"
+        host.link(link, secret)
+        traversal = f"{image.parent}/{'../' * 12}{secret.relative_to(secret.anchor).as_posix()}"
         for p in (secret, link, traversal):
             assert request(server, "GET", f"/api/media?path={quote(str(p))}")[0] == 403
-    assert request(server, "GET", "/api/media?path=/etc/passwd")[0] == 403
+    assert request(server, "GET", f"/api/media?path={SYSTEM_FILE}")[0] == 403
     for p in ("/../dashboard.py", "/..%2fdashboard.py", "/dashboard.py", "/web/app.js"):
         assert request(server, "GET", p)[0] == 404
 
@@ -149,7 +150,7 @@ def test_media_paths_range_and_types(server, image):
 def test_studio_artifacts_are_never_active_documents(server):
     root = projects.studio_root()
     for name, expected in (("pagina.html", 403), ("desenho.svg", 200), ("relatorio.json", 200)):
-        (root / "Exports" / name).write_text("<svg onload='alert(1)'/>")
+        (root / "Exports" / name).write_text("<svg onload='alert(1)'/>", encoding="utf-8")
         status, headers, _ = request(server, "GET", f"/api/media?path={quote(str(root / 'Exports' / name))}")
         assert status == expected, name
         if status == 200:
@@ -184,7 +185,7 @@ def test_queries_projects_operations_and_config(server):
 
 
 def test_frontend_uses_only_real_routes_and_operations(server):
-    sources = "".join(f.read_text() for f in dashboard.WEB.glob("*.js"))
+    sources = "".join(f.read_text(encoding="utf-8") for f in dashboard.WEB.glob("*.js"))
     assert "innerHTML" not in sources.replace("nunca innerHTML", "")
     flat = re.sub(r"\$\{[^{}]*\?[^{}]*\}", "", sources)  # trechos opcionais (ternários)
     flat = re.sub(r"\$\{[^{}]*\}", "x", flat)

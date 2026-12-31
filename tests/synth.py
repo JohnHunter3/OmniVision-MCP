@@ -9,8 +9,9 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-FONT = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:bold"], capture_output=True,
-                      text=True, check=True).stdout
+from omnivision import host
+
+FONT = host.font_file("DejaVu Sans", 700).replace("\\", "/").replace(":", r"\\:")  # escapado para o filtro drawtext
 SPEECH = "Olá! Hoje a promoção é especial. Aproveite e garanta o seu desconto agora."
 SR = 22050
 
@@ -43,7 +44,9 @@ def song(path: Path, seconds: float = 16.0, bpm: float = 120.0) -> None:
 
 
 def speech(path: Path, text: str = SPEECH) -> None:
-    subprocess.run(["espeak-ng", "-v", "pt-br", "-s", "145", "-w", str(path), text], check=True)
+    # pela saída padrão: no Windows o espeak-ng não grava em pasta com acento
+    r = subprocess.run([host.find_program("espeak-ng") or "espeak-ng", "-v", "pt-br", "-s", "145", "--stdout", text], check=True, capture_output=True)
+    path.write_bytes(r.stdout)
 
 
 def scene(path: Path, color: str, text: str, size: str, dur: float, extra: str = "") -> None:
@@ -58,7 +61,7 @@ def scene(path: Path, color: str, text: str, size: str, dur: float, extra: str =
 
 def concat(parts: list[Path], out: Path, audio: Path | None = None) -> None:
     lst = out.with_suffix(".txt")
-    lst.write_text("".join(f"file '{p.name}'\n" for p in parts))
+    lst.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
     args = ["-f", "concat", "-safe", "0", "-i", lst]
     if audio:
         args += ["-i", audio, "-c:a", "aac", "-b:a", "128k", "-shortest"]

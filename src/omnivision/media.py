@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import tempfile
@@ -13,8 +12,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .core import (AUDIO_EXT, IMAGE_EXT, OmniError, cached, content_id, current_job, ffmpeg_input,
-                   kill, run, safe_path, tool)
+from . import host
+from .core import AUDIO_EXT, IMAGE_EXT, OmniError, cached, content_id, current_job, ffmpeg_input, run, safe_path, tool
 
 PTS_RE = re.compile(rb"Parsed_showinfo.*?\bn:\s*\d+.*?\bpts_time:\s*(-?[\d.]+)")
 
@@ -197,13 +196,14 @@ def iter_frames(path: Path, width: int = 192, start: float = 0.0, end: float | N
     chain = ([f"fps={fps}"] if fps else []) + \
         ([f"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,{every:.4f})'"] if every else []) + \
         [f"scale={w}:{h}", "showinfo"]
-    with tempfile.TemporaryFile() as err:
+    # log lido por outra abertura do arquivo: cada uma tem a sua posição, e o ffmpeg segue escrevendo na dele
+    with tempfile.TemporaryDirectory() as tmp, open(Path(tmp) / "log", "wb") as err, open(Path(tmp) / "log", "rb", buffering=0) as seen:
         cmd = [tool("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats",
                *seek, "-copyts", *limit, *ffmpeg_input(path), "-map", "0:v:0", "-vf", ",".join(chain),
                "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1"]
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
-                                start_new_session=True)
-        size, pos, buf_log, times, index = w * h * 3, 0, b"", [], 0
+                                **host.own_group())
+        size, buf_log, times, index = w * h * 3, b"", [], 0
         try:
             while True:
                 current_job.get().check()
@@ -214,10 +214,7 @@ def iter_frames(path: Path, width: int = 192, start: float = 0.0, end: float | N
                 for _ in range(200):
                     if index < len(times):
                         break
-                    # pread não move o offset compartilhado com o processo ffmpeg
-                    chunk = os.pread(err.fileno(), 1 << 20, pos)
-                    pos += len(chunk)
-                    buf_log += chunk
+                    buf_log += seen.read(1 << 20)
                     cut = buf_log.rfind(b"\n") + 1
                     times += [float(t) for t in PTS_RE.findall(buf_log[:cut])]
                     buf_log = buf_log[cut:]
@@ -228,12 +225,12 @@ def iter_frames(path: Path, width: int = 192, start: float = 0.0, end: float | N
                 yield times[index] - offset, np.frombuffer(raw, np.uint8).reshape(h, w, 3)
                 index += 1
             if proc.wait(30) != 0 and index == 0:
-                err.seek(0)
+                seen.seek(0)
                 raise OmniError("Falha ao decodificar o vídeo: "
-                                + err.read().decode(errors="replace").strip()[-300:])
+                                + seen.read().decode(errors="replace").strip()[-300:])
         finally:
             proc.stdout.close()
-            kill(proc)
+            host.kill_tree(proc)
 
 
 def extract_frame(path: str, time_s: float, max_width: int = 960, out_dir: Path | None = None) -> dict:
@@ -269,7 +266,7 @@ def extract_frame(path: str, time_s: float, max_width: int = 960, out_dir: Path 
 
 def load_frame(path: str, time_s: float, max_width: int = 960) -> tuple[np.ndarray, float]:
     info = extract_frame(path, time_s, max_width)
-    img = cv2.imread(info["path"])
+    img = host.read_image(info["path"])
     if img is None:
         raise OmniError("Quadro em cache ilegível; rode 'omnivision cache clean'.")
     return img, info["time_s"]

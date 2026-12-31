@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from . import host
 from .core import OmniError, config, file_lock
 
 # Cada item é uma migração; nunca editar uma já publicada, só acrescentar.
@@ -53,13 +54,13 @@ def path() -> Path:
     return config().data_dir / "studio.db"
 
 
-def _migrate(con: sqlite3.Connection) -> None:
+def _migrate(con: sqlite3.Connection, keep_copy: bool = True) -> None:
     version = con.execute("PRAGMA user_version").fetchone()[0]
     if version == len(MIGRATIONS):
         return
     if version > len(MIGRATIONS):
         raise OmniError("O banco foi criado por uma versão mais nova do OmniVision. Atualize o programa.")
-    if version:  # cópia de segurança antes de alterar dados existentes
+    if version and keep_copy:  # cópia de segurança antes de alterar dados existentes
         target = sqlite3.connect(path().with_suffix(f".v{version}.bak"))
         with target:
             con.backup(target)
@@ -122,8 +123,7 @@ def backup(label: str = "") -> dict:
             con.backup(out)
         out.close()
         con.execute("BEGIN")
-    import os
-    conf = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "omnivision/config.toml"
+    conf = host.app_dir("config") / "config.toml"
     if conf.is_file():
         shutil.copy2(conf, target)
     return {"path": str(target), "files": sorted(f.name for f in target.iterdir())}

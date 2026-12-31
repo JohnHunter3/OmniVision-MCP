@@ -103,7 +103,7 @@ def isolate(root: Path) -> None:
 
 def child(code: str, argument: str, source: Path, env: dict | None = None) -> dict:
     done = subprocess.run([sys.executable, "-c", code, argument], capture_output=True, text=True, timeout=900,
-                          env=os.environ | {"PYTHONPATH": str(source)} | (env or {}), cwd=tempfile.gettempdir())
+                          env=os.environ | {"PYTHONPATH": str(source)} | (env or {}), cwd=tempfile.gettempdir(), encoding="utf-8")
     if done.returncode:
         raise RuntimeError(done.stderr[-1500:])
     return json.loads(done.stdout.strip().splitlines()[-1])

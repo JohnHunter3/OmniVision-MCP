@@ -39,7 +39,7 @@ def folder(project: str) -> Path:
 
 def _read(path: Path) -> dict:
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise OmniError(f"Arquivo do projeto ilegível: {path.name} ({type(exc).__name__})") from exc
 
@@ -99,7 +99,7 @@ def list_projects(archived: bool = False) -> list[dict]:
     out = []
     for f in root.glob("*/project.json"):
         try:
-            m = json.loads(f.read_text())
+            m = json.loads(f.read_text(encoding="utf-8"))
         except ValueError:
             continue
         out.append({k: m.get(k) for k in ("id", "name", "domain", "updated", "timeline_version")})
@@ -129,7 +129,7 @@ def get_project(project: str) -> dict:
         sources.append({"path": s["path"], "state": state})
     files = {f: sorted(str(x.relative_to(d)) for x in (d / f).iterdir() if x.is_file())
              for f in ("previews", "exports", "editable", "reports")}
-    hist = (d / "history.jsonl").read_text().splitlines()[-8:] if (d / "history.jsonl").is_file() else []
+    hist = (d / "history.jsonl").read_text(encoding="utf-8").splitlines()[-8:] if (d / "history.jsonl").is_file() else []
     return m | {"path": str(d), "sources": sources, "files": files, "versions": list_versions(project),
                 "brief": _read(d / "brief.json") if (d / "brief.json").is_file() else None,
                 "recent": [json.loads(h) for h in hist]}

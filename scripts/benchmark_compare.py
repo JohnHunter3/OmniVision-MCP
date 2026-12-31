@@ -22,7 +22,7 @@ CODE = ("import json,sys,time; from omnivision import analyze as a; t=time.monot
 
 
 def vram() -> int:
-    r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True)
+    r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True, encoding="utf-8")
     return int(r.stdout.split()[0]) if r.returncode == 0 and r.stdout.strip() else 0
 
 
@@ -34,7 +34,7 @@ def measure(src: Path, video: str, mode: str, cache: Path, models: Path) -> dict
     env = os.environ | {"PYTHONPATH": str(src / "src"), "XDG_CACHE_HOME": str(cache), "XDG_DATA_HOME": str(data), "XDG_CONFIG_HOME": str(cache / "cfg"),
                         "OMNIVISION_STUDIO_DIR": str(cache / "studio"), "OMNIVISION_ALLOWED_DIRS": str(Path(video).parent)}
     base, t0 = vram(), time.monotonic()
-    p = subprocess.Popen([sys.executable, "-c", CODE, video, mode], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    p = subprocess.Popen([sys.executable, "-c", CODE, video, mode], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
     me, ram, gpu, cpu, n = psutil.Process(p.pid), 0, 0, {}, 0
     while p.poll() is None:
         try:
@@ -79,4 +79,4 @@ if __name__ == "__main__":
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if a.out:
-        Path(a.out).write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+        Path(a.out).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")

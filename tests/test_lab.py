@@ -9,6 +9,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / "benchmarks"))
 import lab  # noqa: E402
 
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="ferramenta de desenvolvimento: mede com os.wait4")
+
 # benchmark de mentira: imprime o relatório que o teste mandar
 SCRIPT = """import json, os, sys
 from pathlib import Path
@@ -23,10 +25,10 @@ GOOD = {"price": {"ok": True}, "events": {"recall": 0.9, "false_cuts": 0}, "rend
 @pytest.fixture
 def bench(tmp_path):
     script, data = tmp_path / "fake.py", tmp_path / "data.json"
-    script.write_text(SCRIPT)
+    script.write_text(SCRIPT, encoding="utf-8")
 
     def go(metrics, exit_code=0):
-        data.write_text(json.dumps({"metrics": metrics, "exit": exit_code}))
+        data.write_text(json.dumps({"metrics": metrics, "exit": exit_code}), encoding="utf-8")
         return lab.run(cases={"fake": ("quick", str(script), [str(data)])})
     return go
 
@@ -70,7 +72,7 @@ def test_product_case_lines_and_command_line(tmp_path, capsys):
     b = json.loads(json.dumps(a))
     b["cases"]["c"]["metrics"]["ok"] = False
     for name, report in (("a", a), ("b", b)):
-        (tmp_path / f"{name}.json").write_text(json.dumps(report))
+        (tmp_path / f"{name}.json").write_text(json.dumps(report), encoding="utf-8")
     assert lab.main(["compare", str(tmp_path / "a.json"), str(tmp_path / "a.json")]) == 0
     assert lab.main(["compare", str(tmp_path / "a.json"), str(tmp_path / "b.json")]) == 1
     assert '"metric": "ok"' in capsys.readouterr().out

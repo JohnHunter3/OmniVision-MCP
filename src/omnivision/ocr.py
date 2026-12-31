@@ -59,7 +59,12 @@ def engine():
 _SAME_SHAPE = re.compile(r"(?<!\w)[scovwxz](?=[^\W\d_a-zà-öø-ÿ]+(?!\w))")
 
 
+# "H0JE": zero cercado de maiúsculas numa palavra sem outro algarismo é a letra O. Códigos ("A0B1", "X200") ficam como estão
+_ZERO = re.compile(r"(?<!\w)(?=[^\W\da-zà-öø-ÿ_]*0)(?:[^\W\da-zà-öø-ÿ_]|0){4,}(?!\w)")
+
+
 def _case(text: str) -> str:
+    text = _ZERO.sub(lambda m: re.sub(r"(?<=[^\W\d_])0(?=[^\W\d_])", "O", m[0]), text)
     return _SAME_SHAPE.sub(lambda m: m[0].upper(), text)
 
 

@@ -34,7 +34,7 @@ def test_times_are_reported_on_the_original_clock(isolated, tmp_path, monkeypatc
             Path(cmd[-1]).write_bytes(b"wav")
         if "-of" in cmd and "-ojf" in cmd:
             Path(cmd[cmd.index("-of") + 1] + ".json").write_text(json.dumps({"result": {"language": "pt"}, "transcription": [
-                {"text": " olá", "offsets": {"from": 500, "to": 1500}, "tokens": [{"text": " olá", "p": 0.9, "offsets": {"from": 500, "to": 1500}}]}]}))
+                {"text": " olá", "offsets": {"from": 500, "to": 1500}, "tokens": [{"text": " olá", "p": 0.9, "offsets": {"from": 500, "to": 1500}}]}]}), encoding="utf-8")
         return Done()
 
     monkeypatch.setattr(transcribe, "run", fake_run)
@@ -48,3 +48,34 @@ def test_times_are_reported_on_the_original_clock(isolated, tmp_path, monkeypatc
     ffmpeg = commands[0]
     assert ffmpeg[ffmpeg.index("-ss") + 1] == "11.300" and ffmpeg[ffmpeg.index("-t") + 1] == "3.400"
     assert (result["segments"][0]["start"], result["segments"][0]["words"][0]["start"]) == (11.8, 11.8)
+
+
+def test_wrong_language_that_transcribes_nothing_is_tried_again(isolated, tmp_path, monkeypatch):
+    src = tmp_path / "fala2.wav"
+    src.write_bytes(b"RIFF-fala2")
+    asked = []
+
+    class Done:
+        returncode, stderr = 0, b"auto-detected language: en (p = 0.95)"
+
+    def fake_run(cmd, **_):
+        if "-ojf" in cmd:
+            asked.append(code := cmd[cmd.index("-l") + 1])
+            said = [{"text": " olá", "offsets": {"from": 0, "to": 900}, "tokens": [{"text": " olá", "p": 0.9, "offsets": {"from": 0, "to": 900}}]}]
+            note = [{"text": " (speaking in Portuguese)", "offsets": {"from": 0, "to": 900}, "tokens": [{"text": " (", "p": 0.99}]}]
+            Path(cmd[cmd.index("-of") + 1] + ".json").write_text(json.dumps(
+                {"result": {"language": "en" if code == "auto" else code}, "transcription": said if code == "pt" else note}), encoding="utf-8")
+        else:
+            Path(cmd[-1]).write_bytes(b"wav")
+        return Done()
+
+    monkeypatch.setattr(transcribe, "run", fake_run)
+    monkeypatch.setattr(transcribe, "tool", lambda name: name)
+    monkeypatch.setattr(transcribe, "gpu_usable", lambda: False)
+    monkeypatch.setattr(transcribe, "_system_language", lambda: "en")
+    monkeypatch.setattr(transcribe, "find_whisper_model", lambda: Path("modelo.bin"))
+    monkeypatch.setattr(transcribe, "path_of", lambda name: Path("vad"))
+    monkeypatch.setattr(transcribe, "get_metadata", lambda path: {"audio_tracks": [{}], "duration_s": 2.0})
+    monkeypatch.setattr(audio, "detect_speech", lambda path: {"segments": [{"start": 0.0, "end": 1.0}]})
+    r = transcribe.transcribe(str(src), "auto")
+    assert r["text"] == "olá" and r["language"] == "pt" and asked == ["auto", "pt", "es"]

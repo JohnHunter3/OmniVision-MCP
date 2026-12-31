@@ -413,7 +413,7 @@ def export_reaper(path: str) -> dict:
     m = analyze_music(str(p))
     out = audio.export_dir(p)
     bpm = m["tempo"]["bpm"] or 120.0
-    with (out / "reaper_markers.csv").open("w", newline="") as fh:
+    with (out / "reaper_markers.csv").open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["#", "Name", "Start", "End", "Length"])
         for i, s in enumerate(m["structure"], 1):
@@ -425,7 +425,7 @@ def export_reaper(path: str) -> dict:
         name = (s.get("role_guess") or s["label"]).replace("\\", "").replace('"', "")
         lua.append(f'reaper.AddProjectMarker2(0, true, {s["start"]}, {s["end"]}, "{name}", -1, 0)')
     lua.append("reaper.UpdateArrange()")
-    (out / "reaper_import.lua").write_text("\n".join(lua) + "\n")
+    (out / "reaper_import.lua").write_text("\n".join(lua) + "\n", encoding="utf-8")
     events = []
     for c in m["chords"]:
         root = c["chord"][:2] if c["chord"][1:2] == "#" else c["chord"][:1]

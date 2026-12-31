@@ -50,7 +50,7 @@ def test_argumentos_e_operacoes_invalidos():
 
 def test_inspect_nao_aceita_entidades(isolated, tmp_path):
     bad = tmp_path / "x.ntp"
-    bad.write_text('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>')
+    bad.write_text('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>', encoding="utf-8")
     with pytest.raises(OmniError, match="entidades"):
         external.inspect_natron(str(bad))
 
@@ -123,7 +123,7 @@ def test_video_retrato_e_fps_diferente(tmp_path):
     frames = pixels(r["path"], 540, 960)
     assert r["frames"] == len(frames) == 12 and r["fps"] == 30
     assert np.abs(frames[-1, 500, 270].astype(int) - pixels(bg, 540, 960)[0, 500, 270]).max() <= 6
-    assert (Path(r["project_file"]).with_suffix("").as_posix() + "_media/foreground") in Path(r["project_file"]).read_text()
+    assert (Path(r["project_file"]).with_suffix("").as_posix() + "_media/foreground") in Path(r["project_file"]).read_text(encoding="utf-8")
 
 
 @natron

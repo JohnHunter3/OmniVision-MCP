@@ -6,15 +6,14 @@ import os
 import numpy as np
 import pytest
 
-from omnivision import assets, ops
+from omnivision import assets, host, ops
 from omnivision.core import OmniError, content_id, work_dir
 from omnivision.store import db
 
 
 def _image(path, value):
-    import cv2
     path.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(path), np.full((64, 96, 3), value, np.uint8))
+    host.write_image(path, np.full((64, 96, 3), value, np.uint8))
     return path
 
 
@@ -22,10 +21,10 @@ def _analysis(path, speech=(), screen=(), objects=()):
     """Simula o que transcrição, OCR e detector deixam no cache por conteúdo."""
     base = work_dir(content_id(path))
     seg = [{"start": a, "end": b, "text": t} for a, b, t in speech]
-    (base / "transcript-t.json").write_text(json.dumps({"segments": seg}))
-    (base / "ocr-t.json").write_text(json.dumps({"texts": [{"start": a, "end": b, "text": t} for a, b, t in screen]}))
+    (base / "transcript-t.json").write_text(json.dumps({"segments": seg}), encoding="utf-8")
+    (base / "ocr-t.json").write_text(json.dumps({"texts": [{"start": a, "end": b, "text": t} for a, b, t in screen]}), encoding="utf-8")
     (base / "objects-t.json").write_text(json.dumps(
-        {"frames": [{"time_s": a, "objects": [{"label": x}]} for a, x in objects]}))
+        {"frames": [{"time_s": a, "objects": [{"label": x}]} for a, x in objects]}), encoding="utf-8")
 
 
 @pytest.fixture
@@ -111,7 +110,7 @@ def test_forget_incremental_and_reversible_tables(library):
 
 
 def test_symlink_outside_folder_is_not_indexed(tmp_path):
-    (tmp_path / "fora.txt").write_text("segredo")
+    (tmp_path / "fora.txt").write_text("segredo", encoding="utf-8")
     folder = tmp_path / "dentro"
     folder.mkdir()
     os.symlink(tmp_path / "fora.txt", folder / "atalho.txt")

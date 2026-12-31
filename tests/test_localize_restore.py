@@ -150,14 +150,14 @@ def test_dubbed_video_timing_and_overflow():
     assert made["dub"]["overlaps"] == 0 and made["dub"]["max_sync_error_ms"] <= 100
     assert Path(made["folder"], "video.mp4").is_file() and Path(made["folder"], "voz.wav").is_file()
     assert made["validation"]["ok"]
-    assert json.loads(Path(made["folder"], "timeline.json").read_text())["fps"] == 24
+    assert json.loads(Path(made["folder"], "timeline.json").read_text(encoding="utf-8"))["fps"] == 24
     print("DUB", json.dumps(made["dub"]))
     long = "The plan costs R$ 337.30, and you can read every single detail of it carefully before you decide."
     localize.set_translations(loc, "en", {"s1": long + " Take all the time that you need to think about it."})
     over = localize.build_localization(loc, ["en"])["built"]["en"]
     assert over["dub"]["status"] == "estouro" and over["dub"]["overflow"][0]["id"] == "s1"
     assert not Path(over["folder"], "voz.wav").exists() and Path(over["folder"], "legendas.srt").is_file()
-    assert "think about it" in Path(over["folder"], "legendas.srt").read_text().replace("\n", " ")
+    assert "think about it" in Path(over["folder"], "legendas.srt").read_text(encoding="utf-8").replace("\n", " ")
 
 
 @needs_voice

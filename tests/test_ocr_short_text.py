@@ -34,3 +34,10 @@ def test_busy_scene_does_not_trigger_extra_reads(tmp_path, isolated):
     video = _clip(tmp_path / "agitado.mp4", lambda t: noise[:360, int(t * 100):int(t * 100) + 640].copy())
     got = ocr.extract_text_timeline(video)
     assert got["extra_reads"] == 0 and got["frames_read"] <= 9
+
+
+def test_zero_inside_a_capital_word_is_the_letter():
+    from omnivision.ocr import _case
+    assert _case("SÓ H0JE 50% OFF") == "SÓ HOJE 50% OFF" and _case("PR0M0ÇÃ0") == "PROMOÇÃ0"
+    for same in ("X200", "A0B1", "R$ 100", "SALA 101", "OFF", "2026", "K0"):
+        assert _case(same) == same

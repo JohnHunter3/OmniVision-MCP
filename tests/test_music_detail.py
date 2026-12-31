@@ -121,12 +121,12 @@ def test_first_use_by_many_processes_keeps_compiled_cache_healthy(tmp_path, medi
 
     def run(src):
         logs.append(tmp_path / f"erro{len(logs)}.txt")
-        with logs[-1].open("w") as err:
-            return subprocess.Popen([sys.executable, "-c", code, str(src)], env=env, stdout=subprocess.PIPE, stderr=err, text=True)
+        with logs[-1].open("w", encoding="utf-8") as err:
+            return subprocess.Popen([sys.executable, "-c", code, str(src)], env=env, stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8")
     first = [run(media[k]) for k in ("music", "vertical", "horizontal") if k in media]
     assert len(first) >= 2
     got = [(p.communicate(timeout=150)[0].strip()[-4:], p.returncode) for p in first]
-    assert got.count(("True", 0)) == len(first), [log.read_text()[-1500:] for log in logs]
+    assert got.count(("True", 0)) == len(first), [log.read_text(encoding="utf-8")[-1500:] for log in logs]
     again = run(media["vertical"])
     assert again.communicate(timeout=100)[0] and again.returncode == 0
     assert list((tmp_path / "numba").rglob("*.nbi"))
