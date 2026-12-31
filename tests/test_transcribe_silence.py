@@ -62,8 +62,9 @@ def test_wrong_language_that_transcribes_nothing_is_tried_again(isolated, tmp_pa
         if "-ojf" in cmd:
             asked.append(code := cmd[cmd.index("-l") + 1])
             said = [{"text": " olá", "offsets": {"from": 0, "to": 900}, "tokens": [{"text": " olá", "p": 0.9, "offsets": {"from": 0, "to": 900}}]}]
+            note = [{"text": " (speaking in Portuguese)", "offsets": {"from": 0, "to": 900}, "tokens": [{"text": " (", "p": 0.99}]}]
             Path(cmd[cmd.index("-of") + 1] + ".json").write_text(json.dumps(
-                {"result": {"language": "en" if code == "auto" else code}, "transcription": said if code == "pt" else []}), encoding="utf-8")
+                {"result": {"language": "en" if code == "auto" else code}, "transcription": said if code == "pt" else note}), encoding="utf-8")
         else:
             Path(cmd[-1]).write_bytes(b"wav")
         return Done()

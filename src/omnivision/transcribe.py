@@ -112,6 +112,11 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
             m = re.search(rb"auto-detected language: \w+ \(p = ([\d.]+)\)", r.stderr)
             return raw, float(m.group(1)) if m else 1.0
 
+        def spoken(raw: dict) -> list[dict]:
+            """Só o que é fala: "[música]" e "(speaking in Portuguese)" são anotações do modelo."""
+            return [s for s in raw.get("transcription", []) if s["text"].strip()
+                    and not re.fullmatch(r"[\[(*♪].*[\])*♪]?", s["text"].strip())]
+
         def certainty(raw: dict) -> float:
             ps = [t.get("p", 0) for s in raw.get("transcription", []) for t in s.get("tokens", [])
                   if not t.get("text", "").startswith("[_")]
@@ -126,17 +131,15 @@ def transcribe(path: str, language: str | None = None, start: float = 0.0,
                 other, _ = execute(home)
                 if certainty(other) >= certainty(data):
                     data = other
-            if lang == "auto" and voiced and not certainty(data):
+            if lang == "auto" and voiced and not spoken(data):
                 # há voz e nada foi transcrito: idioma errado. Tenta os outros e fica com a versão mais segura
                 tried = {data.get("result", {}).get("language"), home}
                 others = [execute(code)[0] for code in ("pt", "en", "es") if code not in tried]
-                data = max([data, *others], key=certainty)
+                data = max([data, *others], key=lambda raw: (bool(spoken(raw)), certainty(raw)))
         wav.unlink()
         segments = []
-        for s in data.get("transcription", []):
+        for s in spoken(data):
             text = s["text"].strip()
-            if not text or re.fullmatch(r"[\[(*♪].*[\])*♪]?", text):
-                continue
             toks = [t for t in s.get("tokens", []) if t.get("text", "").strip()
                     and not t["text"].startswith("[_")]
             conf = float(np.mean([t.get("p", 0) for t in toks])) if toks else 0.0
