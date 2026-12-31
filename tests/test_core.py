@@ -219,7 +219,8 @@ def test_edit_exports(media):
         r = integrations.export_edit(media["vertical"], fmt)
         assert Path(r["path"]).stat().st_size > 10, fmt
     xml = integrations.export_edit(media["vertical"], "mlt")["path"]
-    run([host.find_program("melt"), xml, "-consumer", "xml:" + xml + ".check"])
+    if melt := host.find_program("melt"):
+        run([melt, xml, "-consumer", "xml:" + xml + ".check"])
     with pytest.raises(OmniError):
         integrations.export_edit(media["vertical"], "edl", [[5, 1]])
 
@@ -280,13 +281,15 @@ def test_timeout(media):
         az.analyze(media["vertical"], "standard", max_processing_time=0.001, max_frames=7)
 
 
-def test_gpu_failure_falls_back_to_cpu(media, monkeypatch, tmp_path):
-    """whisper-cli falso que falha com GPU e funciona com -ng."""
-    real = __import__("shutil").which("whisper-cli")
-    fake = tmp_path / "whisper-cli"
-    fake.write_text(f'#!/bin/sh\ncase " $* " in *" -ng "*) exec {real} "$@";; esac\nexit 1\n', encoding="utf-8")
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:{__import__('os').environ['PATH']}")
+def test_gpu_failure_falls_back_to_cpu(media, monkeypatch):
+    """whisper-cli que falha com a GPU e funciona com -ng."""
+    real = transcribe.run
+
+    def run_without_gpu(cmd, *args, **kwargs):
+        if "whisper-cli" in Path(cmd[0]).name and "-ng" not in cmd:
+            return __import__("subprocess").CompletedProcess(cmd, 1, b"", b"sem GPU")  # como `run(check=False)` devolve uma falha
+        return real(cmd, *args, **kwargs)
+    monkeypatch.setattr(transcribe, "run", run_without_gpu)
     monkeypatch.setattr(transcribe, "gpu_usable", lambda: True)
     t = transcribe.transcribe(media["voice"], "pt", force=True)
     assert t["device"] == "cpu" and t["segments"]
